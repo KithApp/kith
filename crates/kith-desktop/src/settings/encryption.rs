@@ -1,0 +1,227 @@
+use gpui::{Context, Window};
+use kith_core::{RecoveryStatus, SecurityCommand};
+
+use crate::{files, icons};
+
+use super::{
+    controls::{Page, button, danger_button, group, note, page, row, status},
+    prompt::Ask,
+    view::{SettingsEvent, SettingsView},
+};
+
+impl SettingsView {
+    pub fn set_recovery(&mut self, status: RecoveryStatus, cx: &mut Context<Self>) {
+        self.recovery = status;
+        cx.notify();
+    }
+
+    pub fn set_keys(&mut self, saved: bool, backup: bool, cx: &mut Context<Self>) {
+        self.keys = Some((saved, backup));
+        cx.notify();
+    }
+
+    fn this_device_verified(&self) -> Option<bool> {
+        self.sessions
+            .as_ref()?
+            .iter()
+            .find(|session| session.device.current)
+            .map(|session| session.device.verified)
+    }
+
+    pub(super) fn render_encryption(&self, cx: &mut Context<Self>) -> Page {
+        let recovery = self.recovery;
+        let verified = self.this_device_verified();
+        let locked = recovery == RecoveryStatus::Incomplete;
+        let checking = "Checking";
+        let summary = vec![
+            match verified {
+                Some(true) => status(icons::SHIELD_CHECK, "This device", "Verified", true),
+                Some(false) => status(icons::SHIELD_ALERT, "This device", "Not verified", false),
+                None => status(icons::SHIELD_LOCK, "This device", checking, true),
+            },
+            match recovery {
+                RecoveryStatus::Unknown => status(icons::KEY, "Cross-signing", checking, true),
+                RecoveryStatus::Incomplete | RecoveryStatus::Unverified => {
+                    status(icons::KEY, "Cross-signing", "Locked on this device", false)
+                }
+                _ => status(icons::KEY, "Cross-signing", "Ready", true),
+            },
+            match recovery {
+                RecoveryStatus::Enabled => status(icons::LOCK, "Recovery", "Set up", true),
+                RecoveryStatus::Disabled | RecoveryStatus::Unverified => {
+                    status(icons::LOCK, "Recovery", "Not set up", false)
+                }
+                RecoveryStatus::Incomplete => status(
+                    icons::LOCK,
+                    "Recovery",
+                    "Set up, needs your key here",
+                    false,
+                ),
+                RecoveryStatus::Unfinished => {
+                    status(icons::LOCK, "Recovery", "Not fully saved", false)
+                }
+                RecoveryStatus::Unknown => status(icons::LOCK, "Recovery", checking, true),
+            },
+            match self.keys {
+                Some((true, _)) => status(icons::KEY, "Recovery key in keyring", "Saved", true),
+                Some((false, _)) => status(
+                    icons::KEY,
+                    "Recovery key in keyring",
+                    "Not saved",
+                    recovery != RecoveryStatus::Enabled,
+                ),
+                None => status(icons::KEY, "Recovery key in keyring", checking, true),
+            },
+            match self.keys {
+                Some((_, true)) => status(icons::DOWNLOAD, "Key backup", "On", true),
+                Some((_, false)) => status(icons::DOWNLOAD, "Key backup", "Off", locked),
+                None => status(icons::DOWNLOAD, "Key backup", checking, true),
+            },
+        ];
+        let mut actions = Vec::new();
+        match recovery {
+            RecoveryStatus::Incomplete => actions.push(row(
+                "Unlock with your recovery key",
+                "Enter the key you saved when you set up recovery. It is then kept in your keyring so this device unlocks by itself.",
+                button("open-encryption", "Unlock", true, Box::new(|_, _, _, cx| cx.emit(SettingsEvent::OpenEncryption)), cx),
+            )),
+            RecoveryStatus::Disabled => actions.push(row(
+                "Set up recovery",
+                "Makes a recovery key so you can read your messages on new devices. The key is kept in your keyring.",
+                button("open-encryption", "Set up", true, Box::new(|_, _, _, cx| cx.emit(SettingsEvent::OpenEncryption)), cx),
+            )),
+            RecoveryStatus::Unfinished => actions.push(row(
+                "Finish setting up recovery",
+                "This device can read your messages, but your key backup is not fully saved in recovery. This saves it again with a new recovery key.",
+                button("finish-recovery", "Finish", true, Box::new(|this, _, _, cx| {
+                    this.client.security(SecurityCommand::ChangeRecoveryKey);
+                    cx.emit(SettingsEvent::Close);
+                }), cx),
+            )),
+            RecoveryStatus::Enabled | RecoveryStatus::Unverified | RecoveryStatus::Unknown => {}
+        }
+        if verified == Some(false) || locked {
+            actions.push(row(
+                "Verify this device",
+                "Unlock your messages without a key by scanning a code or comparing emoji with another device where you are signed in.",
+                button("verify-device", "Verify", recovery == RecoveryStatus::Unverified || !locked, Box::new(|this, _, _, cx| {
+                    this.client.security(SecurityCommand::VerifyOwnDevice(None));
+                    cx.emit(SettingsEvent::Close);
+                }), cx),
+            ));
+        }
+        if self.keys.is_some_and(|(saved, _)| saved) {
+            actions.push(row(
+                "Show recovery key",
+                "Shows the key saved in your keyring, so you can copy it somewhere safe.",
+                button(
+                    "show-key",
+                    "Show",
+                    false,
+                    Box::new(|this, _, _, cx| {
+                        this.client.security(SecurityCommand::ShowRecoveryKey);
+                        cx.emit(SettingsEvent::Close);
+                    }),
+                    cx,
+                ),
+            ));
+        }
+        if actions.is_empty() {
+            actions.push(note("Everything is set up. There is nothing to do here."));
+        }
+        let mut advanced = Vec::new();
+        if matches!(
+            recovery,
+            RecoveryStatus::Enabled | RecoveryStatus::Unfinished
+        ) {
+            advanced.push(row(
+                "Change recovery key",
+                "Makes a new key and saves it in your keyring. The old key stops working.",
+                button(
+                    "change-key",
+                    "Change",
+                    false,
+                    Box::new(|this, _, _, cx| {
+                        this.client.security(SecurityCommand::ChangeRecoveryKey);
+                        cx.emit(SettingsEvent::Close);
+                    }),
+                    cx,
+                ),
+            ));
+        }
+        advanced.push(row(
+            "Reset encryption",
+            "Last resort when you have no other device and no recovery key. Messages you could not read before stay unreadable.",
+            danger_button("reset-encryption", "Reset", Box::new(|this, _, window, cx| this.ask(Ask::ResetEncryption, window, cx)), cx),
+        ));
+        let backup = self.keys.is_some_and(|(_, backup)| backup);
+        let keys = vec![
+            row(
+                "Key backup",
+                "Keeps your message keys on your homeserver, encrypted, so new devices can read older messages.",
+                if backup {
+                    danger_button(
+                        "backup-off",
+                        "Turn off",
+                        Box::new(|this, _, window, cx| this.ask(Ask::BackupOff, window, cx)),
+                        cx,
+                    )
+                } else {
+                    button(
+                        "backup-on",
+                        "Turn on",
+                        false,
+                        Box::new(|this, _, _, _| {
+                            this.client.security(SecurityCommand::SetKeyBackup(true))
+                        }),
+                        cx,
+                    )
+                },
+            ),
+            row(
+                "Export keys",
+                "Saves your message keys to a file, protected with a passphrase.",
+                button(
+                    "export-keys",
+                    "Export",
+                    false,
+                    Box::new(|this, _, window, cx| this.ask(Ask::ExportKeys, window, cx)),
+                    cx,
+                ),
+            ),
+            row(
+                "Import keys",
+                "Reads a key file from Kith, Element or another Matrix app.",
+                button(
+                    "import-keys",
+                    "Import",
+                    false,
+                    Box::new(|this, _, window, cx| this.import_keys(window, cx)),
+                    cx,
+                ),
+            ),
+        ];
+        page(
+            "Encryption",
+            "Keep your encrypted messages readable on every device you sign in to.",
+            vec![
+                group("Status", summary),
+                group("Actions", actions),
+                group("Message keys", keys),
+                group("Advanced", advanced),
+            ],
+        )
+    }
+
+    fn import_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let window = window.window_handle();
+        files::pick_one("Import", cx, move |_, path, cx| {
+            let view = cx.entity();
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    view.update(cx, |this, cx| this.ask(Ask::ImportKeys(path), window, cx))
+                });
+            });
+        });
+    }
+}

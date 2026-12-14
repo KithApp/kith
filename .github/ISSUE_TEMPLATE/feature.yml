@@ -1,0 +1,35 @@
+name: Feature
+description: Something Kith should do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do that Kith makes hard or impossible?
+      description: Describe the situation, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: A sketch, a screenshot of another app or a link to a Matrix proposal (MSC) helps.
+  - type: dropdown
+    id: system
+    attributes:
+      label: Which systems is it for?
+      multiple: true
+      options:
+        - All of them
+        - Linux
+        - Windows
+        - macOS
+        - Android
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Do you want to build it?
+      options:
+        - label: Yes, I'd like to work on this

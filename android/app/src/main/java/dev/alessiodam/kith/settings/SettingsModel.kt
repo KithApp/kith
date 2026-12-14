@@ -1,0 +1,140 @@
+package dev.alessiodam.kith.settings
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.alessiodam.kith.core.AccountDetails
+import dev.alessiodam.kith.core.AccountEvent
+import dev.alessiodam.kith.core.AccountInfo
+import dev.alessiodam.kith.core.AdminEvent
+import dev.alessiodam.kith.core.AdminUser
+import dev.alessiodam.kith.core.ClientInterface
+import dev.alessiodam.kith.core.Device
+import dev.alessiodam.kith.core.IdentityEvent
+import dev.alessiodam.kith.core.IdentityServer
+import dev.alessiodam.kith.core.Policies
+import dev.alessiodam.kith.core.Problem
+import dev.alessiodam.kith.core.QrLoginEvent
+import dev.alessiodam.kith.core.RecoveryStatus
+import dev.alessiodam.kith.core.SecurityCommand
+import dev.alessiodam.kith.core.SecurityEvent
+import dev.alessiodam.kith.core.StorageProtection
+import dev.alessiodam.kith.core.Verification
+import dev.alessiodam.kith.core.VerificationStage
+import dev.alessiodam.kith.ui.Toasts
+
+@Stable
+class SettingsModel(
+    private val client: ClientInterface,
+    private val toasts: Toasts,
+    private val failed: (Problem) -> Unit,
+) {
+    var accounts by mutableStateOf(emptyList<AccountInfo>())
+    var active by mutableStateOf<String?>(null)
+    var devices by mutableStateOf<List<Device>?>(null)
+        private set
+    var keySaved by mutableStateOf<Boolean?>(null)
+        private set
+    var keyBackup by mutableStateOf<Boolean?>(null)
+        private set
+    var recovery by mutableStateOf(RecoveryStatus.UNKNOWN)
+    var recoveryKey by mutableStateOf<String?>(null)
+    var unlocking by mutableStateOf(false)
+    var unlockProblem by mutableStateOf<String?>(null)
+    var details by mutableStateOf<AccountDetails?>(null)
+        private set
+    var protection by mutableStateOf<StorageProtection?>(null)
+    var identity by mutableStateOf<IdentityServer?>(null)
+        private set
+    var admin by mutableStateOf<AdminUser?>(null)
+        private set
+    var policies by mutableStateOf<Policies?>(null)
+    var verification by mutableStateOf<Verification?>(null)
+    var qrOffered by mutableStateOf(false)
+        private set
+    var qr by mutableStateOf<QrLoginEvent?>(null)
+    var onKeysExported: (() -> Unit)? = null
+
+    fun account(event: AccountEvent) {
+        when (event) {
+            is AccountEvent.Details -> details = event.value
+            AccountEvent.PasswordChanged -> toasts.info("Your password is changed.")
+            else -> Unit
+        }
+    }
+
+    fun admin(event: AdminEvent) {
+        when (event) {
+            is AdminEvent.User -> admin = event.value
+            is AdminEvent.Failed -> failed(event.value)
+        }
+    }
+
+    fun identity(event: IdentityEvent) {
+        when (event) {
+            is IdentityEvent.Server -> identity = event.value
+            is IdentityEvent.Published ->
+                toasts.info("People can find you with ${contactText(event.value)} now.")
+            is IdentityEvent.Unpublished ->
+                toasts.info("${contactText(event.value)} is no longer on the identity server.")
+            is IdentityEvent.EmailInvited -> toasts.info("Invited ${event.email}.")
+            is IdentityEvent.Failed -> failed(event.value)
+        }
+    }
+
+    fun recovered(problem: Problem?) {
+        unlocking = false
+        unlockProblem = problem?.let { "That key didn't work. Check it and try again. (${it.message})" }
+        if (problem == null) {
+            toasts.info("Your encrypted messages unlock in a moment.")
+        }
+    }
+
+    fun security(event: SecurityEvent) {
+        when (event) {
+            is SecurityEvent.Devices -> devices = event.value
+            is SecurityEvent.Keys -> {
+                keySaved = event.saved
+                keyBackup = event.backup
+            }
+            is SecurityEvent.SavedKey -> {
+                recoveryKey = event.value
+                if (event.value == null) {
+                    toasts.error("No recovery key is saved on this phone.")
+                }
+            }
+            is SecurityEvent.QrLoginOffered -> qrOffered = event.value
+            is SecurityEvent.Verification -> verificationChanged(event.value)
+            is SecurityEvent.SignedOut -> client.security(SecurityCommand.LoadDevices)
+            SecurityEvent.KeysExported -> {
+                onKeysExported?.invoke()
+                onKeysExported = null
+                toasts.info("Your keys are in Download/Kith. Keep the file and its passphrase safe.")
+            }
+            is SecurityEvent.KeysImported -> toasts.info(
+                when {
+                    event.total == 0u -> "The file has no keys in it."
+                    event.imported == 0u -> "You already had all the keys in this file."
+                    else -> "Imported ${event.imported} of ${event.total} keys."
+                },
+            )
+            is SecurityEvent.ScanFrame -> Unit
+            is SecurityEvent.Failed -> failed(event.value)
+        }
+    }
+
+    private fun verificationChanged(next: Verification) {
+        val known = verification
+        val incoming = next.stage is VerificationStage.Incoming
+        when {
+            known == null || known.id == next.id -> {
+                val ended = next.stage is VerificationStage.Cancelled &&
+                    (known == null || known.stage is VerificationStage.Incoming)
+                verification = if (ended) null else next
+            }
+            incoming || known.stage is VerificationStage.Done ||
+                known.stage is VerificationStage.Cancelled -> verification = next
+        }
+    }
+}

@@ -1,0 +1,85 @@
+use std::sync::Arc;
+
+use gpui::{Context, Pixels, Point, Window};
+use kith_core::ChannelKind;
+
+use crate::icons;
+
+use super::{Entry, Item, MenuAction};
+use crate::chat::{ChatView, server::ServerAction};
+
+const DEEPEST: u8 = 7;
+
+impl ChatView {
+    pub fn open_category_menu(
+        &mut self,
+        id: Arc<str>,
+        depth: u8,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(space_id) = self.selected_space.clone() else {
+            return;
+        };
+        let item =
+            |icon, label: &'static str, action| Item::new(icon, label, MenuAction::Server(action));
+        let create = |kind| ServerAction::CreateChannel {
+            space_id: space_id.clone(),
+            kind,
+            parent: Some(id.clone()),
+        };
+        let shift = |up| ServerAction::MoveChannel {
+            space_id: space_id.clone(),
+            room_id: id.clone(),
+            up,
+        };
+        let entries = vec![
+            Entry::Item(item(
+                icons::CHANNEL,
+                "Create room",
+                create(ChannelKind::Room),
+            )),
+            Entry::Item(
+                item(
+                    icons::FOLDER_MOVE,
+                    "Create category inside",
+                    create(ChannelKind::Category),
+                )
+                .enabled(depth < DEEPEST),
+            ),
+            Entry::Separator,
+            Entry::Item(item(
+                icons::SETTINGS,
+                "Category settings",
+                ServerAction::ChannelSettings {
+                    room_id: id.clone(),
+                },
+            )),
+            Entry::Item(item(icons::CHEVRON_UP, "Move up", shift(true))),
+            Entry::Item(item(icons::CHEVRON_DOWN, "Move down", shift(false))),
+            Entry::Item(Item::new(
+                icons::FOLDER_MOVE,
+                "Move to category",
+                MenuAction::MoveMenu {
+                    space_id: space_id.clone(),
+                    room_id: id.clone(),
+                    position,
+                },
+            )),
+            Entry::Separator,
+            Entry::Item(
+                item(
+                    icons::DELETE,
+                    "Delete category",
+                    ServerAction::DeleteChannel {
+                        space_id: space_id.clone(),
+                        room_id: id.clone(),
+                    },
+                )
+                .danger(),
+            ),
+        ];
+        self.open_menu(position, entries, window, cx);
+    }
+}

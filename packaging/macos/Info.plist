@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>dev.alessiodam.kith</string>
+    <key>CFBundleName</key>
+    <string>Kith</string>
+    <key>CFBundleDisplayName</key>
+    <string>Kith</string>
+    <key>CFBundleExecutable</key>
+    <string>kith</string>
+    <key>CFBundleIconFile</key>
+    <string>kith</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@VERSION@</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.social-networking</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>@MINIMUM@</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Kith uses the microphone for calls and voice messages.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Kith uses the camera for video calls.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Kith records the sound of your Mac when you share your screen with audio.</string>
+</dict>
+</plist>

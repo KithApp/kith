@@ -1,0 +1,297 @@
+use std::{
+    fs::File,
+    io,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use matrix_sdk::{Client, reqwest, ruma::MxcUri, ruma::events::room::MediaSource};
+use matrix_sdk_base::crypto::AttachmentDecryptor;
+use rustc_hash::FxHashMap;
+use tokio::{
+    io::AsyncWriteExt,
+    sync::mpsc::UnboundedSender,
+    task::{AbortHandle, JoinError},
+};
+
+use crate::{Error, Event, MediaRef, folders::data_directory};
+
+const ACTION: &str = "download the file";
+const OPEN_DIRECTORY: &str = "open-media";
+const PART_SUFFIX: &str = ".part";
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
+const ENDPOINTS: [&str; 2] = [
+    "_matrix/client/v1/media/download",
+    "_matrix/media/v3/download",
+];
+
+#[derive(Debug)]
+pub enum MediaCommand {
+    Open(MediaRef),
+    Close(Arc<str>),
+    Save { media: MediaRef, path: PathBuf },
+}
+
+#[derive(Debug)]
+pub enum MediaEvent {
+    Progress {
+        key: Arc<str>,
+        received: u64,
+        total: Option<u64>,
+    },
+    Opened {
+        key: Arc<str>,
+        path: PathBuf,
+    },
+    Saved {
+        key: Arc<str>,
+        path: PathBuf,
+    },
+    Failed {
+        key: Arc<str>,
+        error: Error,
+    },
+}
+
+#[derive(Default)]
+pub(crate) struct Downloads {
+    running: Mutex<FxHashMap<Arc<str>, AbortHandle>>,
+}
+
+impl Downloads {
+    pub fn handle(&self, client: &Client, command: MediaCommand, events: &UnboundedSender<Event>) {
+        match command {
+            MediaCommand::Open(media) => match open_path(&media.key) {
+                Ok(path) => self.start(client, media, path, events, |key, path| {
+                    MediaEvent::Opened { key, path }
+                }),
+                Err(error) => {
+                    let key = media.key;
+                    let _ = events.send(Event::Media(MediaEvent::Failed { key, error }));
+                }
+            },
+            MediaCommand::Save { media, path } => {
+                self.start(client, media, path, events, |key, path| MediaEvent::Saved {
+                    key,
+                    path,
+                })
+            }
+            MediaCommand::Close(key) => {
+                if let Some(running) = self.lock().remove(&key) {
+                    running.abort();
+                }
+                if let Ok(path) = open_path(&key) {
+                    let _ = std::fs::remove_file(part_path(&path));
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+        }
+    }
+
+    fn start(
+        &self,
+        client: &Client,
+        media: MediaRef,
+        path: PathBuf,
+        events: &UnboundedSender<Event>,
+        finished: fn(Arc<str>, PathBuf) -> MediaEvent,
+    ) {
+        let key = media.key.clone();
+        let (client, events) = (client.clone(), events.clone());
+        let task = tokio::spawn(async move {
+            let key = media.key.clone();
+            let result = download(&client, &media, &path, &events).await;
+            let _ = events.send(Event::Media(match result {
+                Ok(()) => finished(key, path),
+                Err(error) => MediaEvent::Failed { key, error },
+            }));
+        });
+        if let Some(previous) = self.lock().insert(key, task.abort_handle()) {
+            previous.abort();
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, FxHashMap<Arc<str>, AbortHandle>> {
+        self.running.lock().expect("downloads lock is not poisoned")
+    }
+}
+
+impl Drop for Downloads {
+    fn drop(&mut self) {
+        for running in self.lock().values() {
+            running.abort();
+        }
+    }
+}
+
+pub(crate) fn clear_open() {
+    if let Ok(directory) = open_directory() {
+        let _ = std::fs::remove_dir_all(directory);
+    }
+}
+
+fn open_directory() -> Result<PathBuf, Error> {
+    Ok(data_directory()?.join(OPEN_DIRECTORY))
+}
+
+fn open_path(key: &str) -> Result<PathBuf, Error> {
+    let directory = open_directory()?;
+    create_private(&directory).map_err(Error::Storage)?;
+    let name: String = key
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    Ok(directory.join(name))
+}
+
+#[cfg(unix)]
+fn create_private(directory: &Path) -> io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)
+}
+
+#[cfg(not(unix))]
+fn create_private(directory: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(directory)
+}
+
+fn part_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(PART_SUFFIX);
+    path.with_file_name(name)
+}
+
+async fn download(
+    client: &Client,
+    media: &MediaRef,
+    path: &Path,
+    events: &UnboundedSender<Event>,
+) -> Result<(), Error> {
+    let part = part_path(path);
+    let result = fetch(client, media, &part, path, events).await;
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(&part).await;
+    }
+    result
+}
+
+async fn fetch(
+    client: &Client,
+    media: &MediaRef,
+    part: &Path,
+    path: &Path,
+    events: &UnboundedSender<Event>,
+) -> Result<(), Error> {
+    let uri = match &media.source {
+        MediaSource::Plain(uri) => uri,
+        MediaSource::Encrypted(file) => &file.url,
+    };
+    let mut response = request(client, uri).await?;
+    let total = response.content_length();
+    let mut file = tokio::fs::File::create(part)
+        .await
+        .map_err(Error::Storage)?;
+    let mut received = 0;
+    let mut reported = Instant::now();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| Error::matrix(ACTION)(&error))?
+    {
+        file.write_all(&chunk).await.map_err(Error::Storage)?;
+        received += chunk.len() as u64;
+        if reported.elapsed() >= PROGRESS_INTERVAL {
+            reported = Instant::now();
+            let _ = events.send(Event::Media(MediaEvent::Progress {
+                key: media.key.clone(),
+                received,
+                total,
+            }));
+        }
+    }
+    file.flush().await.map_err(Error::Storage)?;
+    drop(file);
+    let MediaSource::Encrypted(encrypted) = &media.source else {
+        return tokio::fs::rename(part, path).await.map_err(Error::Storage);
+    };
+    let info = encrypted.as_ref().clone().into();
+    let (source, target) = (part.to_owned(), path.to_owned());
+    tokio::task::spawn_blocking(move || {
+        let mut input = File::open(&source)?;
+        let decrypted = AttachmentDecryptor::new(&mut input, info)
+            .map_err(io::Error::other)
+            .and_then(|mut reader| io::copy(&mut reader, &mut File::create(&target)?));
+        if decrypted.is_err() {
+            let _ = std::fs::remove_file(&target);
+        }
+        let _ = std::fs::remove_file(&source);
+        decrypted
+    })
+    .await
+    .map_err(|error: JoinError| Error::Storage(io::Error::other(error)))?
+    .map(drop)
+    .map_err(Error::Storage)
+}
+
+async fn request(client: &Client, uri: &MxcUri) -> Result<reqwest::Response, Error> {
+    let (server, id) = uri.parts().map_err(|error| Error::matrix(ACTION)(&error))?;
+    let mut refreshed = false;
+    let mut endpoints = ENDPOINTS.iter();
+    let mut endpoint = endpoints.next().expect("there is an endpoint");
+    loop {
+        let url = format!("{}{endpoint}/{server}/{id}", client.homeserver());
+        let mut request = client.http_client().raw().get(url);
+        if let Some(token) = client.access_token() {
+            request = request.bearer_auth(token);
+        }
+        let response = request
+            .send()
+            .await
+            .map_err(|error| Error::matrix(ACTION)(&error))?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED && !refreshed {
+            refreshed = true;
+            client
+                .refresh_access_token()
+                .await
+                .map_err(|error| Error::matrix(ACTION)(&error))?;
+            continue;
+        }
+        if response.status() == reqwest::StatusCode::NOT_FOUND
+            && let Some(next) = endpoints.next()
+        {
+            endpoint = next;
+            continue;
+        }
+        return match response.error_for_status_ref() {
+            Ok(_) => Ok(response),
+            Err(_) => Err(Error::Refused {
+                action: ACTION,
+                reason: "The homeserver couldn't find it. It may have been deleted.",
+            }),
+        };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_files_sit_next_to_the_final_one() {
+        assert_eq!(
+            part_path(Path::new("/tmp/cat.video.mp4")),
+            Path::new("/tmp/cat.video.mp4.part")
+        );
+    }
+}

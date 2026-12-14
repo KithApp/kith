@@ -1,0 +1,158 @@
+use std::sync::Arc;
+
+use gpui::{Context, Pixels, Point, Window};
+use kith_core::{ChannelKind, RoomSummary};
+
+use crate::icons;
+
+use super::{Entry, Item, MenuAction, notification_entry};
+use crate::chat::{ChatView, navigation::home_rooms, server::ServerAction};
+
+fn unread(rooms: &[&RoomSummary]) -> Vec<Arc<str>> {
+    rooms
+        .iter()
+        .filter(|room| room.unread_messages > 0 || room.unread_mentions > 0 || room.marked_unread)
+        .map(|room| room.id.clone())
+        .collect()
+}
+
+impl ChatView {
+    pub fn open_space_menu(
+        &mut self,
+        index: usize,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(item) = self.navigation.rail.get(index) else {
+            return;
+        };
+        let Some(space_id) = item.id.clone() else {
+            let rooms = unread(&home_rooms(&self.rooms, &self.spaces));
+            let entries = vec![
+                Entry::Item(
+                    Item::new(
+                        icons::CHECK_ALL,
+                        "Mark all as read",
+                        MenuAction::MarkRead(rooms),
+                    )
+                    .enabled(item.unread || item.mentions > 0),
+                ),
+                Entry::Item(Item::new(
+                    icons::ADD,
+                    "Create a space",
+                    MenuAction::Server(ServerAction::CreateServer),
+                )),
+            ];
+            self.open_menu(position, entries, window, cx);
+            return;
+        };
+        let space_rooms: Vec<&RoomSummary> = self
+            .spaces
+            .iter()
+            .find(|space| space.id == space_id)
+            .map(|space| {
+                let selected = self.selected_space.as_ref() == Some(&space_id);
+                self.rooms
+                    .iter()
+                    .filter(|room| {
+                        space.rooms.contains(&room.id)
+                            || selected && self.channels.iter().any(|channel| channel.id == room.id)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let server =
+            |icon, label, action| Entry::Item(Item::new(icon, label, MenuAction::Server(action)));
+        let entries = vec![
+            Entry::Item(
+                Item::new(
+                    icons::CHECK_ALL,
+                    "Mark all as read",
+                    MenuAction::MarkRead(unread(&space_rooms)),
+                )
+                .enabled(item.unread || item.mentions > 0),
+            ),
+            Entry::Item(Item::new(
+                icons::LINK,
+                "Copy link",
+                MenuAction::Link {
+                    room_id: space_id.clone(),
+                    event_id: None,
+                },
+            )),
+            notification_entry(
+                space_rooms.iter().map(|room| room.id.clone()).collect(),
+                position,
+                cx,
+            ),
+            Entry::Separator,
+            server(
+                icons::ACCOUNT_PLUS,
+                "Invite people",
+                ServerAction::Invite {
+                    room_id: space_id.clone(),
+                },
+            ),
+            server(
+                icons::SETTINGS,
+                "Space settings",
+                ServerAction::ServerSettings {
+                    space_id: space_id.clone(),
+                },
+            ),
+            Entry::Item(Item::new(
+                icons::ACCOUNT_EDIT,
+                "Space profile",
+                MenuAction::ServerProfile {
+                    space_id: space_id.clone(),
+                    name: item.name.clone(),
+                },
+            )),
+            server(
+                icons::CHANNEL,
+                "Create room",
+                ServerAction::CreateChannel {
+                    space_id: space_id.clone(),
+                    kind: ChannelKind::Room,
+                    parent: None,
+                },
+            ),
+            server(
+                icons::FOLDER_PLUS,
+                "Create category",
+                ServerAction::CreateChannel {
+                    space_id: space_id.clone(),
+                    kind: ChannelKind::Category,
+                    parent: None,
+                },
+            ),
+            server(
+                icons::CHEVRON_UP,
+                "Move up",
+                ServerAction::MoveServer {
+                    space_id: space_id.clone(),
+                    up: true,
+                },
+            ),
+            server(
+                icons::CHEVRON_DOWN,
+                "Move down",
+                ServerAction::MoveServer {
+                    space_id: space_id.clone(),
+                    up: false,
+                },
+            ),
+            Entry::Separator,
+            Entry::Item(
+                Item::new(
+                    icons::DOOR_OPEN,
+                    "Leave space",
+                    MenuAction::Server(ServerAction::LeaveServer { space_id }),
+                )
+                .danger(),
+            ),
+        ];
+        self.open_menu(position, entries, window, cx);
+    }
+}

@@ -1,0 +1,249 @@
+package dev.alessiodam.kith.settings
+
+import androidx.compose.runtime.Composable
+import dev.alessiodam.kith.contactLines
+import dev.alessiodam.kith.core.AccountCommand
+import dev.alessiodam.kith.core.AccountPage as BrowserPage
+import dev.alessiodam.kith.core.Contact
+import dev.alessiodam.kith.core.ContactKind
+import dev.alessiodam.kith.core.StorageProtection
+import dev.alessiodam.kith.state.AppState
+import dev.alessiodam.kith.state.Overlay
+import dev.alessiodam.kith.theme.LocalType
+import dev.alessiodam.kith.theme.Palette
+import dev.alessiodam.kith.theme.Sizes
+import dev.alessiodam.kith.ui.Avatar
+import dev.alessiodam.kith.ui.Button
+import dev.alessiodam.kith.ui.ButtonKind
+import dev.alessiodam.kith.ui.Line
+import dev.alessiodam.kith.ui.ListRow
+import dev.alessiodam.kith.ui.Note
+import dev.alessiodam.kith.ui.SwitchRow
+
+fun contactText(contact: Contact) = when (contact.kind) {
+    ContactKind.EMAIL -> contact.address
+    ContactKind.PHONE -> "+" + contact.address.trimStart('+')
+}
+
+@Composable
+fun AccountsPage(state: AppState, back: () -> Unit) {
+    val model = state.settings
+    SettingsPage(
+        "Accounts",
+        "The Matrix accounts signed in on this phone. Switching keeps every account signed in.",
+        back,
+    ) {
+        Group("Signed in") {
+            model.accounts.forEach { account ->
+                ListRow(
+                    account.userId,
+                    detail = account.homeserver,
+                    leading = { Avatar(account.userId, null, Sizes.AvatarTimeline) },
+                ) {
+                    if (account.id == model.active) {
+                        Line("Current", style = LocalType.current.label, color = Palette.Muted)
+                    } else {
+                        Button("Switch", {
+                            state.page = null
+                            state.client.switchAccount(account.id)
+                        })
+                    }
+                }
+            }
+        }
+        Group("Add another") {
+            ActionRow(
+                "Add an account",
+                "Sign in to another Matrix account, on any homeserver.",
+                "Add",
+                { state.addAccount() },
+            )
+        }
+        AppPassword(state)
+    }
+}
+
+@Composable
+private fun AppPassword(state: AppState) {
+    val protection = state.settings.protection
+    if (protection == null || protection == StorageProtection.KEYRING) {
+        return
+    }
+    val on = protection == StorageProtection.PASSWORD
+    val choose = {
+        state.overlay = Overlay.Asked(
+            Form(
+                "Choose an app password",
+                "You enter it each time Kith starts. If you forget it, you have to log in again.",
+                "Save",
+                listOf(Input("App password", true), Input("App password again", true)),
+                repeats = true,
+            ) { values, _ -> state.client.protectStorage(values[0]) },
+        )
+    }
+    Group("App password") {
+        SwitchRow("Ask for a password when Kith starts", on, { wanted ->
+            if (wanted) {
+                choose()
+            } else {
+                state.overlay = Overlay.Confirm(
+                    "Remove the app password?",
+                    "Remove",
+                    "Your login is then only protected by the key store of your phone.",
+                    danger = true,
+                ) { state.client.protectStorage(null) }
+            }
+        })
+        if (on) {
+            ActionRow(
+                "Change the app password",
+                "The new one counts from the next start.",
+                "Change",
+                choose,
+            )
+        }
+    }
+}
+
+@Composable
+fun AccountPage(state: AppState, back: () -> Unit) {
+    val details = state.settings.details
+    val client = state.client
+    val ask = { form: Form -> state.overlay = Overlay.Asked(form) }
+    SettingsPage(
+        "Login and contact",
+        "Your login, how to reach you, and who can invite you.",
+        back,
+    ) {
+        if (details == null) {
+            Note("Asking your homeserver what you can change.")
+            return@SettingsPage
+        }
+        val open = { page: BrowserPage -> client.account(AccountCommand.OpenPage(page)) }
+        Group("Login") {
+            when {
+                details.managedInBrowser -> ActionRow(
+                    "Password and login",
+                    "Your homeserver handles these on its own page.",
+                    "Open in browser",
+                    { open(BrowserPage.PROFILE) },
+                )
+                details.canChangePassword -> ActionRow(
+                    "Password",
+                    "Changing it can log out your other devices.",
+                    "Change",
+                    { ask(passwordForm(state)) },
+                )
+                else -> Note("Your homeserver does not let you change the password.")
+            }
+        }
+        if (details.canChangeContacts || details.contacts.isNotEmpty()) {
+            Contacts(state, details.contacts, details.canChangeContacts)
+        }
+        Group("Invites") {
+            SwitchRow(
+                "Block all invites",
+                details.invitesBlocked,
+                { client.account(AccountCommand.SetInvitesBlocked(it)) },
+                detail = "Nobody can invite you to rooms or spaces, and your homeserver turns them away.",
+            )
+        }
+        val lines = contactLines(state.support)
+        if (lines.isNotEmpty()) {
+            Group("Homeserver contacts") { lines.forEach { Note(it) } }
+        }
+        Group("Leaving") {
+            ActionRow(
+                "Log out everywhere",
+                "Ends every session of this account, this one too.",
+                "Log out",
+                {
+                    state.overlay = Overlay.Confirm(
+                        "Log out everywhere?",
+                        "Log out everywhere",
+                        "All your devices are logged out, this one too. Make sure you have your recovery key, or you lose your encrypted messages.",
+                        danger = true,
+                    ) { client.logoutEverywhere() }
+                },
+                danger = true,
+            )
+            if (details.managedInBrowser) {
+                ActionRow(
+                    "Deactivate account",
+                    "Your homeserver handles this on its own page.",
+                    "Open in browser",
+                    { open(BrowserPage.DEACTIVATE) },
+                )
+            } else if (details.canDeactivate) {
+                ActionRow(
+                    "Deactivate account",
+                    "Closes your account for good.",
+                    "Deactivate",
+                    { ask(deactivateForm(state)) },
+                    danger = true,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Contacts(state: AppState, contacts: List<Contact>, editable: Boolean) {
+    val client = state.client
+    Group("Email and phone") {
+        if (contacts.isEmpty()) {
+            Note("None yet. With an email address you can set a new password when you forget it.")
+        }
+        contacts.forEach { contact ->
+            ActionRow(
+                contactText(contact),
+                if (contact.kind == ContactKind.EMAIL) "Email" else "Phone",
+                "Remove",
+                { client.account(AccountCommand.RemoveContact(contact)) },
+            )
+        }
+        if (editable) {
+            Button("Add email address", {
+                state.overlay = Overlay.Asked(
+                    Form(
+                        "Add an email address",
+                        "Your homeserver sends a link to it. It helps you get back in when you forget your password.",
+                        "Add",
+                        listOf(Input("Email address")),
+                    ) { values, _ -> client.account(AccountCommand.AddEmail(values[0])) },
+                )
+            }, kind = ButtonKind.Quiet)
+            Button("Add phone number", {
+                state.overlay = Overlay.Asked(
+                    Form(
+                        "Add a phone number",
+                        "Your homeserver sends a code to it by text message. Use the two letter code of the country.",
+                        "Add",
+                        listOf(Input("Country, like BE"), Input("Phone number")),
+                    ) { values, _ ->
+                        client.account(AccountCommand.AddPhone(values[0], values[1]))
+                    },
+                )
+            }, kind = ButtonKind.Quiet)
+        }
+    }
+}
+
+private fun passwordForm(state: AppState) = Form(
+    "Change your password",
+    "Your homeserver asks for the current one next.",
+    "Change password",
+    listOf(Input("New password", true), Input("New password again", true)),
+    option = "Log out all other devices",
+    repeats = true,
+) { values, option ->
+    state.client.account(AccountCommand.ChangePassword(null, values[0], option))
+}
+
+private fun deactivateForm(state: AppState) = Form(
+    "Deactivate your account?",
+    "This can't be undone. You leave all rooms, and nobody can use this Matrix ID again.",
+    "Deactivate",
+    option = "Also hide my messages from people who join later",
+    danger = true,
+) { _, option -> state.client.account(AccountCommand.Deactivate(null, option)) }

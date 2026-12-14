@@ -1,0 +1,63 @@
+package dev.alessiodam.kith
+
+import dev.alessiodam.kith.core.Block
+import dev.alessiodam.kith.core.BlockKind
+import dev.alessiodam.kith.core.Message
+import dev.alessiodam.kith.core.MessageBody
+import dev.alessiodam.kith.core.MessageId
+import dev.alessiodam.kith.core.RichText
+import dev.alessiodam.kith.core.SendState
+import dev.alessiodam.kith.core.Span
+import dev.alessiodam.kith.core.SpanStyle
+
+fun styleOf(
+    spoiler: Boolean = false,
+) = SpanStyle(
+    bold = false,
+    italic = false,
+    code = false,
+    strike = false,
+    underline = false,
+    spoiler = spoiler,
+    superscript = false,
+    subscript = false,
+    math = false,
+    color = null,
+    background = null,
+)
+
+fun spanOf(text: String, style: SpanStyle = styleOf(), link: String? = null) =
+    Span(text, style, link, null)
+
+fun richOf(vararg spans: Span) =
+    RichText(listOf(Block(BlockKind.PARAGRAPH, spans.toList(), 0u, null, 0u, null, false)), false)
+
+fun textBody(text: String) = MessageBody.Text(text, richOf(spanOf(text)))
+
+fun sampleMessage(
+    id: String,
+    sender: String,
+    minutes: Int,
+    body: MessageBody = textBody("message $id"),
+) = Message(
+    id = MessageId(id, true),
+    senderId = "@${sender.lowercase()}:localhost",
+    senderName = sender,
+    senderAvatar = null,
+    timestampMs = 1_797_000_000_000uL + minutes.toULong() * 60_000uL,
+    body = body,
+    edited = false,
+    own = sender == "Alice",
+    mentionsMe = false,
+    state = SendState.SENT,
+    failure = null,
+    uploadPercent = null,
+    warning = null,
+    editable = sender == "Alice",
+    notice = false,
+    forwarded = null,
+    reply = null,
+    reactions = emptyList(),
+    thread = null,
+    readBy = emptyList(),
+)

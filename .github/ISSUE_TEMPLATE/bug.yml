@@ -1,0 +1,51 @@
+name: Bug
+description: Something in Kith is broken or behaves in an unexpected way
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please look through the open issues first. Report security problems [in private](https://github.com/alessiodam/kith/security/advisories/new), not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: And what did you expect instead? Screenshots and recordings help. Hide names and messages you don't want to share.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Open a room with a poll
+        2. Vote
+        3. Restart Kith
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - Linux
+        - Windows
+        - macOS
+        - Android
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: About your Kith
+      description: Open the settings, go to About and press "Copy all". If Kith doesn't start, write down its version and your system.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: On the desktop, start Kith from a terminal with `KITH_LOG=warn`. Read the log before you paste it, it can contain room and user IDs.
+      render: text

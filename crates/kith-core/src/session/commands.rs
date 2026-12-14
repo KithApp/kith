@@ -1,0 +1,261 @@
+use std::{sync::Arc, time::Duration};
+
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::{
+    AccountCommand, Error, Event, GifCommand, MediaRef, account, avatar, drafts,
+    emoji::EmojiCommand,
+    encryption,
+    engine::Signal,
+    ignored, inbox, media, members,
+    membership::{self, MembershipChange},
+    notification_settings::NotificationCommand,
+    people,
+    profile::ProfileCommand,
+    search::{Search, SearchRequest},
+    secrets::{self, SecretKind},
+    security::{self, SecurityCommand},
+    spaces,
+};
+
+use super::{KLIPY_ACCOUNT, Session};
+
+const FIRST_EVENTS_WAIT: Duration = Duration::from_secs(30);
+
+impl Session {
+    pub fn set_ignored(&self, user_id: Arc<str>, ignored: bool, events: &UnboundedSender<Event>) {
+        ignored::set(&self.client, user_id, ignored, events);
+    }
+
+    pub async fn save_draft(
+        &self,
+        room_id: &str,
+        thread_id: Option<&str>,
+        draft: drafts::Draft,
+        events: &UnboundedSender<Event>,
+    ) {
+        drafts::save(&self.client, room_id, thread_id, draft, events).await;
+    }
+
+    pub fn load_channels(&self, space_id: Arc<str>, events: &UnboundedSender<Event>) {
+        tokio::spawn(spaces::send_channels(
+            self.client.clone(),
+            self.spaces.clone(),
+            space_id,
+            events.clone(),
+        ));
+    }
+
+    pub fn recover(&self, key: String, events: &UnboundedSender<Event>) {
+        let client = self.client.clone();
+        let events = events.clone();
+        tokio::spawn(async move {
+            let result = encryption::recover(&client, &key).await.err();
+            let _ = events.send(Event::Recovered(result));
+        });
+    }
+
+    pub fn enable_recovery(&self, events: &UnboundedSender<Event>) {
+        let client = self.client.clone();
+        let events = events.clone();
+        tokio::spawn(async move {
+            let _ = events.send(match encryption::enable(&client).await {
+                Ok(key) => Event::RecoveryKey(key),
+                Err(error) => Event::Failed(error),
+            });
+        });
+    }
+
+    pub fn load_members(&self, room_id: Arc<str>, events: &UnboundedSender<Event>) {
+        let client = self.client.clone();
+        let synced = self.synced_members.clone();
+        let events = events.clone();
+        tokio::spawn(async move {
+            if let Err(error) = members::load(&client, room_id, &synced, &events).await {
+                let _ = events.send(Event::Failed(error));
+            }
+        });
+    }
+
+    pub fn load_avatar(&self, media: MediaRef, size: u32, events: &UnboundedSender<Event>) {
+        avatar::load(self.client.clone(), media, size, events.clone());
+    }
+
+    pub fn load_media(&self, media: MediaRef, thumbnail: bool, events: &UnboundedSender<Event>) {
+        let client = self.client.clone();
+        let events = events.clone();
+        tokio::spawn(async move {
+            let bytes = media::load(&client, &media, thumbnail)
+                .await
+                .ok()
+                .map(Arc::from);
+            let _ = events.send(Event::MediaLoaded {
+                key: media.key,
+                thumbnail,
+                bytes,
+            });
+        });
+    }
+
+    pub fn load_inbox(&self, request: crate::InboxRequest, events: &UnboundedSender<Event>) {
+        inbox::spawn(self.client.clone(), request, events.clone());
+    }
+
+    pub fn policy(&self, command: crate::PolicyCommand) {
+        self.policies.handle(command);
+    }
+
+    pub fn preview_link(&self, url: Arc<str>, events: &UnboundedSender<Event>) {
+        self.link_previews.load(&self.client, url, events);
+    }
+
+    pub fn media(&self, command: crate::MediaCommand, events: &UnboundedSender<Event>) {
+        self.downloads.handle(&self.client, command, events);
+    }
+
+    pub fn change_membership(&self, change: MembershipChange, events: &UnboundedSender<Event>) {
+        let client = self.client.clone();
+        let events = events.clone();
+        let mentions = self.thread_mentions.clone();
+        let address = match &change {
+            MembershipChange::JoinAddress(address) => Some(Arc::from(address.as_str())),
+            _ => None,
+        };
+        let signals = self.signals.clone();
+        tokio::spawn(async move {
+            let direct_invite = membership::direct_invite(&client, &change).await;
+            match membership::apply(&client, &mentions, change).await {
+                Ok(Some(room_id)) => {
+                    let _ = events.send(Event::Joined { room_id, address });
+                    if let Some(room_id) = direct_invite {
+                        let _ = signals.send(Signal::VerificationStarted(room_id.clone()));
+                        tokio::time::sleep(FIRST_EVENTS_WAIT).await;
+                        let _ = signals.send(Signal::VerificationEnded(room_id));
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    let _ = events.send(Event::MembershipFailed { error, address });
+                }
+            }
+        });
+    }
+
+    pub fn set_klipy_key(&self, key: Option<String>, events: &UnboundedSender<Event>) {
+        let applied = key.clone();
+        let events = events.clone();
+        tokio::spawn(async move {
+            let saved = match key.as_deref().map(str::trim).filter(|key| !key.is_empty()) {
+                Some(key) => secrets::store(SecretKind::KlipyKey, KLIPY_ACCOUNT, key).await,
+                None => {
+                    secrets::delete(SecretKind::KlipyKey, KLIPY_ACCOUNT).await;
+                    true
+                }
+            };
+            if !saved {
+                let _ = events.send(Event::Failed(Error::Matrix {
+                    action: "save the Klipy key",
+                    message: "the system keyring is not available".into(),
+                }));
+            }
+        });
+        self.gifs.handle(GifCommand::SetKlipyKey(applied), None);
+    }
+
+    pub fn gifs(&self, command: GifCommand) {
+        let room_id = self.open_room.as_ref().map(|room| room.room_id.clone());
+        self.gifs.handle(command, room_id);
+    }
+
+    pub fn emoji(&self, command: EmojiCommand) {
+        self.emojis.handle(command);
+    }
+
+    pub fn server(&self, command: crate::ServerCommand, events: &UnboundedSender<Event>) {
+        crate::server::spawn(
+            self.client.clone(),
+            self.spaces.clone(),
+            self.member_pages.clone(),
+            command,
+            events.clone(),
+        );
+    }
+
+    pub fn profile(&self, command: ProfileCommand) {
+        self.profiles.handle(command);
+    }
+
+    pub fn notifications(&self, command: NotificationCommand) {
+        self.notifications.handle(command);
+    }
+
+    pub fn search(&mut self, request: Option<SearchRequest>, events: &UnboundedSender<Event>) {
+        self.search =
+            request.map(|request| Search::start(self.client.clone(), request, events.clone()));
+    }
+
+    pub fn explore(&self, command: crate::ExploreCommand, events: &UnboundedSender<Event>) {
+        crate::explore::spawn(
+            self.client.clone(),
+            self.spaces.clone(),
+            command,
+            events.clone(),
+        );
+    }
+
+    pub fn search_more(&self) {
+        if let Some(search) = &self.search {
+            search.more();
+        }
+    }
+
+    pub fn set_nickname(&self, user_id: Arc<str>, nickname: Option<String>) {
+        self.nicknames.set(user_id, nickname);
+    }
+
+    pub fn load_people(&self, events: &UnboundedSender<Event>) {
+        let client = self.client.clone();
+        let events = events.clone();
+        tokio::spawn(async move {
+            let _ = events.send(Event::People(people::load(&client).await));
+        });
+    }
+
+    pub fn security(&self, command: SecurityCommand) {
+        security::spawn(
+            self.client.clone(),
+            self.auth.clone(),
+            self.camera.clone(),
+            command,
+            self.verifier.clone(),
+        );
+    }
+
+    pub fn admin(&self, command: crate::AdminCommand, events: &UnboundedSender<Event>) {
+        crate::admin::spawn(self.client.clone(), command, events.clone());
+    }
+
+    pub fn identity(&self, command: crate::IdentityCommand, events: &UnboundedSender<Event>) {
+        self.identity.handle(command, events);
+    }
+
+    pub fn room(&self, command: crate::RoomCommand, events: &UnboundedSender<Event>) {
+        crate::room::spawn(
+            self.client.clone(),
+            self.spaces.clone(),
+            command,
+            events.clone(),
+        );
+    }
+
+    pub fn account(&self, command: AccountCommand, events: &UnboundedSender<Event>) {
+        account::spawn(
+            self.client.clone(),
+            self.account_id.clone(),
+            self.auth.clone(),
+            command,
+            events.clone(),
+            self.signals.clone(),
+        );
+    }
+}

@@ -1,0 +1,43 @@
+pkgname=kith
+_version=@VERSION@
+pkgver=${_version//-/}
+pkgrel=1
+pkgdesc='Matrix client with voice, video and screen sharing'
+arch=(x86_64)
+url='https://github.com/alessiodam/kith'
+license=(LicenseRef-PolyForm-Noncommercial-1.0.0)
+depends=(
+  alsa-lib
+  glib2
+  glibc
+  gst-plugins-bad
+  gst-plugins-base
+  gst-plugins-good
+  gstreamer
+  hicolor-icon-theme
+  libgcc
+  libpulse
+  libxcb
+  libxkbcommon
+  libxkbcommon-x11
+  sqlite
+  vulkan-icd-loader
+  wayland
+)
+optdepends=(
+  'gst-libav: more video formats'
+  'gst-plugin-pipewire: screen sharing on Wayland'
+  'libva: hardware video encoding'
+  'org.freedesktop.secrets: keep the login in the system keyring'
+  'xdg-desktop-portal: screen sharing on Wayland'
+)
+options=(!strip !debug)
+source=("$url/releases/download/v$_version/kith-$_version-linux-x86_64.tar.gz")
+sha256sums=(@CHECKSUM@)
+
+package() {
+  cp -a usr "$pkgdir/"
+  install -d "$pkgdir/usr/share/licenses/kith"
+  mv "$pkgdir/usr/share/doc/kith/copyright" "$pkgdir/usr/share/licenses/kith/LICENSE"
+  rm -r "$pkgdir/usr/share/doc"
+}

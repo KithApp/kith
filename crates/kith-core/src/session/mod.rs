@@ -1,0 +1,330 @@
+mod calls;
+mod commands;
+
+use std::sync::Arc;
+
+use matrix_sdk::{
+    Client,
+    event_handler::EventHandlerDropGuard,
+    media::MediaRetentionPolicy,
+    ruma::{OwnedRoomId, RoomId, api::client::session::logout_all},
+};
+use matrix_sdk_ui::{
+    room_list_service::RoomListService, spaces::SpaceService, sync_service::SyncService,
+};
+#[cfg(feature = "mobile")]
+use tokio::sync::oneshot;
+use tokio::{sync::mpsc::UnboundedSender, task::JoinHandle};
+
+use crate::{
+    Error, Event, GifCommand,
+    auth::Authorizer,
+    avatar,
+    awake::{self, watch_awake},
+    calls::{Call, Legacy},
+    downloads::Downloads,
+    drafts,
+    emoji::Emojis,
+    encryption,
+    engine::Signal,
+    gifs::Gifs,
+    identity::Identity,
+    ignored, inbox,
+    link_preview::LinkPreviews,
+    members::SyncedMembers,
+    nicknames::Nicknames,
+    notification_settings::Notifications,
+    notifications::{self, Notifier},
+    policy::PolicyLists,
+    profile::{OwnStatus, PresenceWatcher, Profiles, StatusTask},
+    rooms,
+    search::Search,
+    secrets::{self, SecretKind},
+    security::{self, CameraScan, Verifier},
+    server::MemberPages,
+    spaces,
+    storage::{AccountRecord, AccountStorage},
+    sync,
+    thread_mentions::ThreadMentions,
+    timeline::OpenRoom,
+};
+
+const LOG_OUT_ACTION: &str = "log out";
+const KLIPY_ACCOUNT: &str = "klipy";
+
+pub(crate) struct Session {
+    client: Client,
+    auth: Authorizer,
+    account_id: String,
+    signals: UnboundedSender<Signal>,
+    sync: Arc<SyncService>,
+    room_list: Arc<RoomListService>,
+    spaces: Arc<SpaceService>,
+    tasks: [JoinHandle<()>; 8],
+    open_room: Option<OpenRoom>,
+    call: Option<Call>,
+    legacy: Legacy,
+    _legacy_handler: EventHandlerDropGuard,
+    gifs: Gifs,
+    emojis: Emojis,
+    profiles: Profiles,
+    _status: StatusTask,
+    nicknames: Nicknames,
+    notifications: Notifications,
+    synced_members: SyncedMembers,
+    search: Option<Search>,
+    downloads: Downloads,
+    link_previews: LinkPreviews,
+    policies: PolicyLists,
+    camera: Arc<CameraScan>,
+    identity: Identity,
+    thread_mentions: ThreadMentions,
+    #[cfg(feature = "mobile")]
+    pushes: crate::push::Pushes,
+    verifying: Vec<OwnedRoomId>,
+    verifier: Verifier,
+    member_pages: MemberPages,
+}
+
+impl Session {
+    pub async fn start(
+        storage: &AccountStorage,
+        client: Client,
+        auth: Authorizer,
+        events: &UnboundedSender<Event>,
+        signals: UnboundedSender<Signal>,
+    ) -> Result<Self, Error> {
+        let user_id = client
+            .user_id()
+            .map(|id| Arc::from(id.as_str()))
+            .expect("session is logged in");
+        let _ = events.send(Event::LoggedIn { user_id });
+        tokio::spawn(avatar::send_profile(client.clone(), events.clone()));
+        let _ = client
+            .media()
+            .set_media_retention_policy(MediaRetentionPolicy::default())
+            .await;
+        let sync = Arc::new(
+            SyncService::builder(client.clone())
+                .with_offline_mode()
+                .build()
+                .await
+                .map_err(|error| Error::matrix("start syncing")(&error))?,
+        );
+        let room_list = sync.room_list_service();
+        let spaces = Arc::new(SpaceService::new(client.clone()).await);
+        let own_status = OwnStatus::default();
+        let thread_mentions = ThreadMentions::start(&client, events.clone());
+        let notifier = Notifier::new(own_status.clone(), thread_mentions.clone(), events.clone());
+        notifications::register(&client, notifier.clone()).await;
+        let verifier = Verifier::new(events.clone(), signals.clone());
+        security::register(&client, &verifier);
+        let mut awake = watch_awake();
+        let starts = *awake.borrow_and_update();
+        let tasks = [
+            tokio::spawn(rooms::forward(room_list.clone(), events.clone())),
+            tokio::spawn(spaces::forward(spaces.clone(), events.clone())),
+            tokio::spawn(encryption::forward(client.clone(), events.clone())),
+            tokio::spawn(sync::supervise(
+                client.clone(),
+                sync.clone(),
+                sync.state(),
+                events.clone(),
+            )),
+            tokio::spawn(awake::follow(sync.clone(), awake)),
+            tokio::spawn(sync::keep_sending(client.clone())),
+            tokio::spawn(ignored::forward(client.clone(), events.clone())),
+            tokio::spawn(sync::watch_session(
+                client.clone(),
+                storage.clone(),
+                signals.clone(),
+            )),
+        ];
+        if starts {
+            sync.start().await;
+        }
+        tokio::spawn(inbox::send_missed(
+            client.clone(),
+            thread_mentions.clone(),
+            events.clone(),
+        ));
+        let presence = PresenceWatcher::new(events.clone());
+        let profiles = Profiles::start(
+            client.clone(),
+            spaces.clone(),
+            own_status.clone(),
+            presence.clone(),
+            events.clone(),
+        );
+        let status = StatusTask::start(&client, &own_status, presence, events.clone());
+        let gifs = Gifs::start(&client, events.clone());
+        let emojis = Emojis::start(&client, spaces.clone(), events.clone());
+        let policies = PolicyLists::start(&client, sync.state(), events.clone());
+        let nicknames = Nicknames::start(&client, events.clone());
+        let (legacy, legacy_handler) = Legacy::start(&client, own_status.clone(), events.clone());
+        let notifications = Notifications::start(&client, spaces.clone(), events.clone());
+        if let Some(key) = secrets::load(SecretKind::KlipyKey, KLIPY_ACCOUNT).await {
+            gifs.handle(GifCommand::SetKlipyKey(Some(key)), None);
+        }
+        let identity = Identity::new(client.clone(), auth.clone());
+        Ok(Self {
+            auth,
+            account_id: storage.id().to_owned(),
+            signals,
+            gifs,
+            emojis,
+            profiles,
+            _status: status,
+            nicknames,
+            notifications,
+            client,
+            #[cfg(feature = "mobile")]
+            pushes: crate::push::Pushes::new(notifier, sync.clone()),
+            sync,
+            room_list,
+            spaces,
+            tasks,
+            open_room: None,
+            call: None,
+            legacy,
+            _legacy_handler: legacy_handler,
+            synced_members: SyncedMembers::default(),
+            search: None,
+            downloads: Downloads::default(),
+            link_previews: LinkPreviews::default(),
+            policies,
+            camera: Arc::default(),
+            verifying: Vec::new(),
+            verifier,
+            member_pages: MemberPages::default(),
+            thread_mentions,
+            identity,
+        })
+    }
+
+    pub async fn open(
+        &mut self,
+        room_id: Arc<str>,
+        event_id: Option<Arc<str>>,
+        events: &UnboundedSender<Event>,
+    ) -> Result<(), Error> {
+        if self
+            .open_room
+            .as_ref()
+            .is_some_and(|open| open.room_id == room_id && open.event_id == event_id)
+        {
+            return Ok(());
+        }
+        self.open_room = None;
+        let parsed =
+            RoomId::parse(&*room_id).map_err(|error| Error::matrix("open the room")(&error))?;
+        let room = self.client.get_room(&parsed).ok_or_else(|| Error::Matrix {
+            action: "open the room",
+            message: format!("{room_id} is not a known room"),
+        })?;
+        self.subscribe(Some(&room_id)).await;
+        drafts::load(room.clone(), room_id.clone(), None, events);
+        let open = OpenRoom::open(
+            &room,
+            room_id,
+            event_id,
+            self.emojis.loader(),
+            self.synced_members.clone(),
+            events,
+        )
+        .await?;
+        self.open_room = Some(open);
+        Ok(())
+    }
+
+    #[cfg(feature = "mobile")]
+    pub async fn reconnect(&self) {
+        self.sync.stop().await;
+        self.sync.start().await;
+    }
+
+    #[cfg(feature = "mobile")]
+    pub fn pushed(&self, room_id: String, event_id: &str, done: oneshot::Sender<bool>) {
+        let client = self.client.clone();
+        self.pushes
+            .receive(client, self.legacy.clone(), room_id, event_id, done);
+    }
+
+    pub async fn close(&mut self) {
+        self.open_room = None;
+        self.search = None;
+        self.subscribe(self.open_id()).await;
+    }
+
+    pub fn load_older(&self, events: &UnboundedSender<Event>) {
+        if let Some(open) = &self.open_room {
+            open.load_older(events);
+        }
+    }
+
+    pub fn current_room(&self) -> Option<&OpenRoom> {
+        self.open_room.as_ref()
+    }
+
+    pub fn client(&self) -> &Client {
+        &self.client
+    }
+
+    pub fn user_id(&self) -> Arc<str> {
+        self.client
+            .user_id()
+            .map(|id| Arc::from(id.as_str()))
+            .expect("session is logged in")
+    }
+
+    pub fn account_record(&self, id: &str) -> AccountRecord {
+        AccountRecord {
+            id: id.to_string(),
+            user_id: self
+                .client
+                .user_id()
+                .map(ToString::to_string)
+                .unwrap_or_default(),
+            homeserver: self.client.homeserver().to_string(),
+        }
+    }
+
+    pub async fn shutdown(mut self) {
+        if let Some(call) = self.call.take() {
+            call.finish().await;
+        }
+        self.sync.stop().await;
+        inbox::remember_online(&self.client).await;
+    }
+
+    pub async fn logout(mut self, storage: &AccountStorage, everywhere: bool) -> Result<(), Error> {
+        if let Some(call) = self.call.take() {
+            call.finish().await;
+        }
+        self.sync.stop().await;
+        let result = if everywhere {
+            self.client
+                .send(logout_all::v3::Request::new())
+                .await
+                .map(drop)
+                .map_err(|error| Error::matrix(LOG_OUT_ACTION)(&error))
+        } else {
+            self.client
+                .logout()
+                .await
+                .map_err(|error| Error::matrix(LOG_OUT_ACTION)(&error))
+        };
+        drop(self);
+        storage.clear().await?;
+        result
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.camera.stop();
+        for task in &self.tasks {
+            task.abort();
+        }
+    }
+}

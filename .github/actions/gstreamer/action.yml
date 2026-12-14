@@ -1,0 +1,43 @@
+name: GStreamer
+description: Installs the GStreamer that Kith is built with on Windows and macOS
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $version = (Get-Content packaging\gstreamer-version.txt).Trim()
+        $name = "gstreamer-1.0-msvc-x86_64-$version.exe"
+        $url = "https://gstreamer.freedesktop.org/data/pkg/windows/$version/msvc/$name"
+        curl.exe -fsSL --retry 3 -o $name $url
+        curl.exe -fsSL --retry 3 -o "$name.sha256sum" "$url.sha256sum"
+        $expected = (Get-Content "$name.sha256sum").Split(" ")[0]
+        if ((Get-FileHash $name -Algorithm SHA256).Hash -ne $expected) { throw "checksum mismatch for $name" }
+        Start-Process -Wait ".\$name" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/ALLUSERS", "/TYPE=full", "/DIR=C:\gstreamer"
+        Remove-Item $name, "$name.sha256sum"
+        $pc = Get-ChildItem C:\gstreamer -Recurse -Filter gstreamer-1.0.pc | Select-Object -First 1
+        if (-not $pc) { throw "gstreamer-1.0.pc not found" }
+        $root = $pc.Directory.Parent.Parent.FullName
+        "GSTREAMER_ROOT=$root" >> $env:GITHUB_ENV
+        "PKG_CONFIG=$root\bin\pkg-config.exe" >> $env:GITHUB_ENV
+        "PKG_CONFIG_PATH=$root\lib\pkgconfig" >> $env:GITHUB_ENV
+    - if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        version=$(cat packaging/gstreamer-version.txt)
+        for name in "gstreamer-1.0-$version-universal.pkg" "gstreamer-1.0-devel-$version-universal.pkg"; do
+          url="https://gstreamer.freedesktop.org/data/pkg/osx/$version/$name"
+          curl -fsSL --retry 3 -o "$name" "$url"
+          expected=$(curl -fsSL --retry 3 "$url.sha256sum" | cut -d' ' -f1)
+          echo "$expected  $name" | shasum -a 256 -c -
+          sudo installer -pkg "$name" -target /
+          rm "$name"
+        done
+        root=/Library/Frameworks/GStreamer.framework/Versions/1.0
+        {
+          echo "GSTREAMER_ROOT=$root"
+          echo "PKG_CONFIG=$root/bin/pkg-config"
+          echo "PKG_CONFIG_PATH=$root/lib/pkgconfig"
+          echo "MACOSX_DEPLOYMENT_TARGET=13.0"
+          echo "RUSTFLAGS=-C link-arg=-Wl,-rpath,$root/lib -C link-arg=-Wl,-headerpad_max_install_names"
+        } >> "$GITHUB_ENV"

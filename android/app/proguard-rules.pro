@@ -1,0 +1,6 @@
+-keep class livekit.org.** { *; }
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+-keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
+-dontwarn java.awt.**
+-dontwarn livekit.org.**

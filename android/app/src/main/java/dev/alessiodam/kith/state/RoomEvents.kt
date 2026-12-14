@@ -1,0 +1,34 @@
+package dev.alessiodam.kith.state
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import dev.alessiodam.kith.core.RoomEvent
+import dev.alessiodam.kith.spaces.Advanced
+
+fun AppState.roomEvent(event: RoomEvent) {
+    manage?.handle(event)
+    when (event) {
+        is RoomEvent.Failed -> failed(event.value)
+        is RoomEvent.Preview ->
+            if ((overlay as? Overlay.RoomCard)?.address == event.address) {
+                card = event.preview
+            }
+        is RoomEvent.Versions -> if (overlay is Overlay.Create) {
+            advanced = Advanced(event)
+        }
+        is RoomEvent.Peeked -> (overlay as? Overlay.Peek)?.model
+            ?.takeIf { it.roomId == event.roomId }
+            ?.handle(event.page)
+        is RoomEvent.Link -> {
+            copy(event.value)
+            toasts.info("Link copied.")
+        }
+        is RoomEvent.Upgraded -> {
+            page = null
+            openWhenJoined(event.replacement)
+        }
+        RoomEvent.Reported ->
+            toasts.info("Thanks. The admins of your homeserver got your report.")
+        else -> Unit
+    }
+}

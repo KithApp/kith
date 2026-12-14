@@ -1,0 +1,126 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+screenshots=${1:-screenshots}
+kith=dist/Kith.app/Contents/MacOS/kith
+errors=$screenshots/errors.txt
+mkdir -p "$screenshots"
+export KITH_LOG=warn
+
+cat > "$screenshots/windows.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+
+let process = Int(CommandLine.arguments[1])!
+let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+let sizes = windows
+    .filter { $0[kCGWindowOwnerPID as String] as? Int == process && $0[kCGWindowLayer as String] as? Int == 0 }
+    .compactMap { $0[kCGWindowBounds as String] as? [String: Double] }
+    .map { "\(Int($0["Width"]!))x\(Int($0["Height"]!))" + ($0["Y"]! < 0 ? " outside" : "") }
+print(sizes.joined(separator: " "))
+SWIFT
+swiftc -o "$screenshots/windows" "$screenshots/windows.swift"
+rm "$screenshots/windows.swift"
+
+cat > "$screenshots/letters.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+import ImageIO
+
+let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: CommandLine.arguments[1]) as CFURL, nil)!
+let image = CGImageSourceCreateImageAtIndex(source, 0, nil)!
+let (width, height) = (image.width, image.height)
+var pixels = [UInt8](repeating: 0, count: width * height * 4)
+let context = CGContext(
+    data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+var dark = 0
+for row in 0..<height {
+    let colors = (0..<width).map { column in (0..<3).map { Int(pixels[(row * width + column) * 4 + $0]) } }
+    let button = colors.indices.filter { index in
+        zip(colors[index], [90, 122, 168]).allSatisfy { abs($0 - $1) < 25 }
+    }
+    if button.count > width / 8 {
+        dark += colors[button.first!...button.last!].filter { $0.reduce(0, +) < 150 }.count
+    }
+}
+print(dark)
+SWIFT
+swiftc -o "$screenshots/letters" "$screenshots/letters.swift"
+rm "$screenshots/letters.swift"
+
+fail() {
+    echo "$1" >&2
+    cat "$errors" >&2
+    exit 1
+}
+
+running() {
+    kill -0 "$app" 2>/dev/null || fail "kith exited"
+}
+
+wait_for_window() {
+    local attempt sizes
+    for attempt in $(seq 30); do
+        sleep 1
+        running
+        sizes=$("$screenshots/windows" "$app")
+        if [ -n "$sizes" ]; then
+            echo "window: $sizes after $attempt seconds"
+            case $sizes in *outside*) fail "the window is not inside the screen" ;; esac
+            return
+        fi
+    done
+    fail "kith runs but has no window"
+}
+
+capture() {
+    sleep 5
+    if ! screencapture -x "$screenshots/$1.png"; then
+        echo "::warning::no screenshot $1"
+        return
+    fi
+    dark=$("$screenshots/letters" "$screenshots/$1.png")
+    echo "$dark dark pixels on the button"
+    if [ "$dark" -lt 20 ]; then
+        fail "the button has no text"
+    fi
+}
+
+stop() {
+    kill "$app"
+    wait "$app" || true
+}
+
+"$kith" 2> "$errors" &
+app=$!
+wait_for_window
+capture started
+running
+stop
+
+"$kith" --background 2> "$errors" &
+app=$!
+sleep 10
+running
+if [ -n "$("$screenshots/windows" "$app")" ]; then
+    fail "kith opened a window in the background"
+fi
+"$kith" &
+second=$!
+for _ in $(seq 20); do
+    kill -0 "$second" 2>/dev/null || break
+    sleep 1
+done
+if kill -0 "$second" 2>/dev/null; then
+    kill "$second"
+    fail "the second launch does not exit"
+fi
+wait "$second" || fail "the second launch exited with $?"
+wait_for_window
+capture second-launch
+running
+stop
+rm "$screenshots/windows" "$screenshots/letters"
+cat "$errors"

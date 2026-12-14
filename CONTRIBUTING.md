@@ -1,0 +1,68 @@
+# Contributing
+
+Thanks for helping with Kith. Bug reports, ideas, fixes and tests on systems we don't have are all welcome.
+
+- **Found a bug or want a feature?** Open an [issue](https://github.com/alessiodam/kith/issues/new/choose).
+- **Have a question?** Ask in the [discussions](https://github.com/alessiodam/kith/discussions).
+- **Want to write code?** Issues marked [good first issue](https://github.com/alessiodam/kith/labels/good%20first%20issue) are a good start. For anything bigger than a fix, open an issue first, so you don't build something that doesn't fit.
+
+## Set up
+
+Install the newest stable [Rust](https://rustup.rs) and the libraries of your system, as described in the [README](README.md#build-it-yourself). On Debian and Ubuntu, `packaging/linux/dependencies.sh` installs them. Then start Kith:
+
+```sh
+cargo run -p kith-desktop
+```
+
+The first build takes a while.
+
+| Path | What is in it |
+| --- | --- |
+| `crates/kith-core` | Everything about Matrix, without any interface |
+| `crates/kith-desktop` | The desktop app, made with GPUI |
+| `crates/kith-mobile` | The bridge between the core and phones |
+| `android` | The Android app, made with Jetpack Compose |
+
+## Local homeserver
+
+With Docker you get a homeserver with voice and video at `http://localhost:8008`. The seed creates the users `alice` and `bob`, each with the name as password, and a room with both of them. Run it once.
+
+```sh
+docker compose -f dev/compose.yaml up -d
+dev/seed.sh
+```
+
+`docker compose -f dev/compose.yaml down -v` deletes everything again.
+
+## Checks
+
+```sh
+cargo fmt --check
+cargo clippy --workspace --exclude kith-mobile --all-targets -- -D warnings
+cargo test --workspace --exclude kith-mobile
+```
+
+If you changed `kith-core`, `kith-mobile` or `android`, run these too. They need the Android SDK with NDK, `cargo-ndk`, and `ANDROID_HOME` and `ANDROID_NDK_HOME`.
+
+```sh
+cargo ndk -t x86_64 -P 29 clippy -p kith-mobile -- -D warnings
+cd android && ./gradlew testDebugUnitTest lintDebug
+```
+
+## Pull requests
+
+- Keep each one to a single topic. Small ones get merged faster.
+- Match the code around you. Names explain the code, so there are no comments.
+- Add a test when you add logic that can break.
+- Say how you tested it, and add screenshots when something looks different.
+- The title becomes the commit, so write it like `fix: room list keeps its order after a restart`. Use `feat`, `fix`, `perf`, `refactor`, `docs`, `test` or `chore`.
+
+If you use an AI tool, give it [AGENTS.md](AGENTS.md), and read and test everything before you send it. You answer for the code, not the tool.
+
+## Releases
+
+Versions follow [SemVer 2.0](https://semver.org). To release, raise `version` in `Cargo.toml`, merge that, and push a tag with the same version, like `v1.2.3` or `v1.2.3-beta.1`. The `release` workflow refuses any other tag, builds the packages for all systems and publishes them.
+
+## License
+
+By contributing you agree that your work is published under the [license of Kith](LICENSE.md), which does not allow commercial use.

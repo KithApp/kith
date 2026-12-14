@@ -1,0 +1,464 @@
+mod home;
+mod sidebar;
+
+use std::sync::Arc;
+
+use gpui::SharedString;
+use kith_core::{Channel, ChannelKind, NotificationRules, ParentSpace, RoomSummary, SpaceSummary};
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use crate::avatar::Avatar;
+use home::home_sidebar;
+pub use sidebar::hide_muted;
+use sidebar::{room_row, space_sidebar};
+
+const DIRECT_MESSAGES: &str = "Direct messages";
+
+pub struct RailItem {
+    pub id: Option<Arc<str>>,
+    pub name: SharedString,
+    pub avatar: Option<Avatar>,
+    pub unread: bool,
+    pub mentions: u32,
+}
+
+pub enum SidebarRow {
+    Inbox,
+    Invites(SharedString),
+    Header(SharedString),
+    Category {
+        id: Arc<str>,
+        name: SharedString,
+        depth: u8,
+    },
+    Parent {
+        name: SharedString,
+        address: Arc<str>,
+    },
+    Room(RoomRow),
+    CallMember {
+        room_id: Arc<str>,
+        user_id: Arc<str>,
+        name: SharedString,
+        avatar: Avatar,
+        level: u8,
+    },
+}
+
+pub struct RoomRow {
+    pub id: Arc<str>,
+    pub name: SharedString,
+    pub direct: bool,
+    pub joined: bool,
+    pub invited: bool,
+    pub unread: bool,
+    pub mentions: u32,
+    pub muted: bool,
+    pub voice: bool,
+    pub live: bool,
+    pub note: SharedString,
+    pub avatar: Option<Avatar>,
+    pub direct_user: Option<Arc<str>>,
+    pub level: u8,
+}
+
+pub struct InviteRow {
+    pub room: RoomRow,
+    pub kind: &'static str,
+    pub inviter: Option<Arc<str>>,
+}
+
+pub type SpaceNames = FxHashMap<Arc<str>, Option<Arc<str>>>;
+
+pub struct Navigation {
+    pub rail: Vec<RailItem>,
+    pub sidebar: Vec<SidebarRow>,
+    pub invites: Vec<InviteRow>,
+    pub hint: bool,
+    pub unnamed: Vec<ParentSpace>,
+}
+
+impl Navigation {
+    pub fn build(
+        rooms: &[RoomSummary],
+        spaces: &[SpaceSummary],
+        channels: &[Channel],
+        selected_space: Option<&Arc<str>>,
+        show_unjoined: bool,
+        rules: &NotificationRules,
+        names: &SpaceNames,
+    ) -> Self {
+        let by_id: FxHashMap<&str, &RoomSummary> =
+            rooms.iter().map(|room| (&*room.id, room)).collect();
+        let mut rail = Vec::with_capacity(spaces.len() + 1);
+        let home_rooms: Vec<&RoomSummary> = home_rooms(rooms, spaces);
+        rail.push(rail_item(
+            None,
+            DIRECT_MESSAGES.into(),
+            None,
+            home_rooms.iter().copied(),
+            rules,
+        ));
+        for space in spaces {
+            let members = space
+                .rooms
+                .iter()
+                .filter_map(|id| by_id.get(&**id).copied());
+            rail.push(rail_item(
+                Some(space.id.clone()),
+                space.name.clone().into(),
+                Some(Avatar::space(&space.name, space.avatar.clone())),
+                members,
+                rules,
+            ));
+        }
+        let hint = selected_space.is_some()
+            && channels
+                .iter()
+                .any(|channel| channel.kind == ChannelKind::Room)
+            && !channels.iter().any(|channel| {
+                channel.kind == ChannelKind::Room && by_id.contains_key(&*channel.id)
+            });
+        let invites = invites(rooms, rules);
+        let mut unnamed = Vec::new();
+        let sidebar = match selected_space {
+            None => {
+                let joined = joined_spaces(rooms, spaces);
+                let mut sidebar = home_sidebar(&home_rooms, &joined, names, &mut unnamed, rules);
+                if !invites.is_empty() {
+                    sidebar.insert(0, SidebarRow::Invites(invites.len().to_string().into()));
+                }
+                if !rooms.is_empty() {
+                    sidebar.insert(0, SidebarRow::Inbox);
+                }
+                sidebar
+            }
+            Some(_) => space_sidebar(channels, &by_id, show_unjoined || hint, rules),
+        };
+        Self {
+            rail,
+            sidebar,
+            invites,
+            hint,
+            unnamed,
+        }
+    }
+}
+
+fn invites(rooms: &[RoomSummary], rules: &NotificationRules) -> Vec<InviteRow> {
+    let mut invites: Vec<InviteRow> = rooms
+        .iter()
+        .filter(|room| room.invited)
+        .map(|room| InviteRow {
+            room: room_row(room, rules.is_muted(&room.id)),
+            inviter: room.invited_by.clone(),
+            kind: if room.is_direct {
+                "Direct message"
+            } else if room.is_space {
+                "Space"
+            } else {
+                "Room"
+            },
+        })
+        .collect();
+    invites.sort_by_key(|invite| !invite.room.direct);
+    invites
+}
+
+fn joined_spaces<'a>(rooms: &'a [RoomSummary], spaces: &'a [SpaceSummary]) -> FxHashSet<&'a str> {
+    spaces
+        .iter()
+        .map(|space| &*space.id)
+        .chain(
+            rooms
+                .iter()
+                .filter(|room| room.is_space && !room.invited)
+                .map(|room| &*room.id),
+        )
+        .collect()
+}
+pub type Adopted = Vec<(usize, Arc<str>)>;
+
+fn category_rooms(spaces: &[SpaceSummary], rooms: &[RoomSummary]) -> Adopted {
+    let index: FxHashMap<&str, usize> = spaces
+        .iter()
+        .enumerate()
+        .flat_map(|(position, space)| space.rooms.iter().map(move |id| (&**id, position)))
+        .collect();
+    rooms
+        .iter()
+        .filter(|room| !room.invited && !room.is_space && !index.contains_key(&*room.id))
+        .filter_map(|room| {
+            let parent = room.parent_space.as_ref()?;
+            index
+                .get(&*parent.id)
+                .map(|position| (*position, room.id.clone()))
+        })
+        .collect()
+}
+
+impl super::ChatView {
+    pub fn adopt_category_rooms(&mut self, force: bool) {
+        let adopted = category_rooms(&self.raw_spaces, &self.rooms);
+        if !force && adopted == self.adopted {
+            return;
+        }
+        self.spaces = self.raw_spaces.clone();
+        for (position, room_id) in &adopted {
+            self.spaces[*position].rooms.push(room_id.clone());
+        }
+        self.adopted = adopted;
+    }
+}
+
+fn is_replaced(room: &RoomSummary, rooms: &[RoomSummary]) -> bool {
+    room.replaced_by.as_ref().is_some_and(|successor| {
+        rooms
+            .iter()
+            .any(|other| other.id == *successor && !other.invited && !other.knocked)
+    })
+}
+
+pub fn home_rooms<'a>(rooms: &'a [RoomSummary], spaces: &[SpaceSummary]) -> Vec<&'a RoomSummary> {
+    let in_spaces: FxHashSet<&str> = spaces
+        .iter()
+        .flat_map(|space| space.rooms.iter().map(|id| &**id))
+        .collect();
+    rooms
+        .iter()
+        .filter(|room| !is_replaced(room, rooms))
+        .filter(|room| {
+            room.invited || !room.is_space && (room.is_direct || !in_spaces.contains(&*room.id))
+        })
+        .collect()
+}
+
+fn rail_item<'a>(
+    id: Option<Arc<str>>,
+    name: SharedString,
+    avatar: Option<Avatar>,
+    rooms: impl Iterator<Item = &'a RoomSummary>,
+    rules: &NotificationRules,
+) -> RailItem {
+    let audible = rooms.filter(|room| !rules.is_muted(&room.id));
+    let (unread, mentions) = audible.fold((false, 0u32), |(unread, mentions), room| {
+        (
+            unread || room.marked_unread || room.unread_messages > 0,
+            mentions.saturating_add(if room.is_direct {
+                room.unread_messages.max(room.unread_mentions)
+            } else {
+                room.unread_mentions
+            }),
+        )
+    });
+    RailItem {
+        id,
+        name,
+        avatar,
+        unread,
+        mentions,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{home::ROOMS, *};
+
+    pub fn room(id: &str, is_direct: bool, is_space: bool, unread: u32) -> RoomSummary {
+        RoomSummary {
+            id: id.into(),
+            name: id.into(),
+            is_direct,
+            is_space,
+            is_voice: false,
+            encrypted: false,
+            unread_messages: unread,
+            unread_mentions: 0,
+            address: None,
+            invited: false,
+            invited_by: None,
+            knocked: false,
+            unread_is_estimate: false,
+            marked_unread: false,
+            place: kith_core::RoomPlace::Normal,
+            replaced_by: None,
+            replaces: None,
+            server_notices: false,
+            avatar: None,
+            call_members: Vec::new(),
+            direct_user: None,
+            topic: Arc::default(),
+            joined_members: 0,
+            parent_space: None,
+        }
+    }
+
+    pub const INBOX: &str = "Inbox";
+
+    pub fn room_ids(sidebar: &[SidebarRow]) -> Vec<&str> {
+        sidebar
+            .iter()
+            .map(|row| match row {
+                SidebarRow::Header(title)
+                | SidebarRow::Category { name: title, .. }
+                | SidebarRow::Parent { name: title, .. } => title.as_ref(),
+                SidebarRow::Inbox => INBOX,
+                SidebarRow::Invites(count) => count.as_ref(),
+                SidebarRow::Room(room) => &*room.id,
+                SidebarRow::CallMember { user_id, .. } => user_id,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn invites_leave_the_lists_for_one_entry_with_direct_messages_first() {
+        let mut room_invite = room("room-invite", false, false, 0);
+        room_invite.invited = true;
+        let mut direct_invite = room("dm-invite", true, false, 0);
+        direct_invite.invited = true;
+        let rooms = [room_invite, room("joined", false, false, 0), direct_invite];
+        let navigation = Navigation::build(
+            &rooms,
+            &[],
+            &[],
+            None,
+            true,
+            &NotificationRules::default(),
+            &SpaceNames::default(),
+        );
+        assert_eq!(
+            room_ids(&navigation.sidebar),
+            vec![INBOX, "2", ROOMS, "joined"]
+        );
+        let invites: Vec<(&str, &str)> = navigation
+            .invites
+            .iter()
+            .map(|invite| (&*invite.room.id, invite.kind))
+            .collect();
+        assert_eq!(
+            invites,
+            vec![("dm-invite", "Direct message"), ("room-invite", "Room")]
+        );
+    }
+
+    #[test]
+    fn home_shows_direct_messages_and_rooms_outside_spaces() {
+        let rooms = [
+            room("dm", true, false, 0),
+            room("space", false, true, 0),
+            room("channel", false, false, 3),
+            room("loose", false, false, 0),
+        ];
+        let spaces = [SpaceSummary {
+            id: "space".into(),
+            name: "My Server".into(),
+            avatar: None,
+            rooms: vec!["channel".into()],
+        }];
+        let navigation = Navigation::build(
+            &rooms,
+            &spaces,
+            &[],
+            None,
+            true,
+            &NotificationRules::default(),
+            &SpaceNames::default(),
+        );
+        assert_eq!(
+            room_ids(&navigation.sidebar),
+            vec![INBOX, DIRECT_MESSAGES, "dm", ROOMS, "loose"]
+        );
+        assert_eq!(navigation.rail[1].name.as_ref(), "My Server");
+        assert!(navigation.rail[0].avatar.is_none());
+        let avatars: Vec<bool> = navigation
+            .sidebar
+            .iter()
+            .filter_map(|row| match row {
+                SidebarRow::Room(room) => Some(room.avatar.is_some()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(avatars, vec![true, false]);
+        assert!(navigation.rail[1].unread);
+        assert!(!navigation.rail[0].unread);
+    }
+
+    #[test]
+    fn space_invites_show_in_home_but_joined_spaces_do_not() {
+        let mut invite = room("invited-space", false, true, 0);
+        invite.invited = true;
+        let joined = room("joined-space", false, true, 0);
+        let rooms = [invite, joined];
+        let home: Vec<&str> = home_rooms(&rooms, &[])
+            .iter()
+            .map(|room| &*room.id)
+            .collect();
+        assert_eq!(home, vec!["invited-space"]);
+    }
+
+    #[test]
+    fn muted_rooms_show_no_unread_state_in_the_sidebar_or_rail() {
+        let mut mentioned = room("loud", false, false, 2);
+        mentioned.unread_mentions = 1;
+        let rooms = [room("quiet", false, false, 5), mentioned];
+        let mut rules = NotificationRules::default();
+        rules
+            .rooms
+            .insert("quiet".into(), kith_core::NotificationMode::Mute);
+        let navigation =
+            Navigation::build(&rooms, &[], &[], None, true, &rules, &SpaceNames::default());
+        let rows: Vec<(bool, u32, bool)> = navigation
+            .sidebar
+            .iter()
+            .filter_map(|row| match row {
+                SidebarRow::Room(room) => Some((room.unread, room.mentions, room.muted)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rows, vec![(false, 0, true), (true, 1, false)]);
+        assert_eq!(navigation.rail[0].mentions, 1);
+        rules
+            .rooms
+            .insert("loud".into(), kith_core::NotificationMode::Mute);
+        let navigation =
+            Navigation::build(&rooms, &[], &[], None, true, &rules, &SpaceNames::default());
+        assert!(!navigation.rail[0].unread);
+        assert_eq!(navigation.rail[0].mentions, 0);
+    }
+
+    #[test]
+    fn the_rail_counts_direct_messages_and_mentions() {
+        let mut mentioned = room("busy", false, false, 9);
+        mentioned.unread_mentions = 2;
+        let rooms = [room("dm", true, false, 3), mentioned];
+        let rules = NotificationRules::default();
+        let navigation =
+            Navigation::build(&rooms, &[], &[], None, true, &rules, &SpaceNames::default());
+        assert_eq!(navigation.rail[0].mentions, 5);
+    }
+
+    #[test]
+    fn rooms_in_categories_you_have_not_joined_belong_to_the_space() {
+        let mut memes = room("memes", false, false, 0);
+        memes.parent_space = Some(ParentSpace {
+            id: "category".into(),
+            via: Vec::new(),
+        });
+        let mut elsewhere = room("elsewhere", false, false, 0);
+        elsewhere.parent_space = Some(ParentSpace {
+            id: "outside".into(),
+            via: Vec::new(),
+        });
+        let rooms = [memes, elsewhere, room("welcome", false, false, 0)];
+        let spaces = [SpaceSummary {
+            id: "space".into(),
+            name: "Space".into(),
+            avatar: None,
+            rooms: vec!["welcome".into(), "category".into()],
+        }];
+        assert_eq!(
+            category_rooms(&spaces, &rooms),
+            vec![(0, Arc::<str>::from("memes"))]
+        );
+    }
+}
