@@ -72,6 +72,8 @@ wait_for_window() {
             return
         fi
     done
+    sample "$app" 3 -file "$screenshots/stack.txt" > /dev/null || true
+    screencapture -x "$screenshots/no-window.png" || true
     fail "kith runs but has no window"
 }
 
