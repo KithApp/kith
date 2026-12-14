@@ -122,6 +122,7 @@ impl ChatView {
         if self.player.as_ref().is_some_and(Player::is_in_thread) {
             self.stop_player();
         }
+        self.histories.retain(|history| !history.is_in_thread());
         self.thread = None;
         self.client.thread(ThreadCommand::Close);
         self.refocus_composer = true;
@@ -291,6 +292,7 @@ impl ChatView {
             self.request_embeds(range, cx);
         }
         self.player_follows_rows(true);
+        self.edits_follow_rows(true);
         cx.notify();
     }
 }

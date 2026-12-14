@@ -38,6 +38,7 @@ pub enum MessageEvent {
         id: MessageId,
         revisions: Vec<Revision>,
     },
+    EditsFailed(MessageId),
     Source {
         id: MessageId,
         json: Arc<str>,
@@ -73,8 +74,15 @@ pub(crate) async fn run(
             let TimelineEventItemId::EventId(event_id) = &id.0 else {
                 return Ok(());
             };
-            let revisions = revisions::load(timeline.room(), event_id).await?;
-            let _ = events.send(Event::Message(MessageEvent::Edits { id, revisions }));
+            match revisions::load(timeline.room(), event_id).await {
+                Ok(revisions) => {
+                    let _ = events.send(Event::Message(MessageEvent::Edits { id, revisions }));
+                }
+                Err(error) => {
+                    let _ = events.send(Event::Message(MessageEvent::EditsFailed(id)));
+                    return Err(error);
+                }
+            }
         }
         MessageCommand::LoadSource(id) => {
             let TimelineEventItemId::EventId(event_id) = &id.0 else {

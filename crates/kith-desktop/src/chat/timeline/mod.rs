@@ -1,6 +1,7 @@
 mod actions;
 mod content;
 mod focus;
+mod history;
 mod marks;
 mod message;
 mod notes;
@@ -25,6 +26,7 @@ use message::Start;
 use notice::NoticeRow;
 
 pub use focus::Focus;
+pub use history::History;
 pub use marks::{Marks, extend_dirty, overlay};
 pub use pinned::{Pins, preview};
 pub use receipts::Receipts;

@@ -79,6 +79,7 @@ mod threads;
 mod timeline;
 mod timeline_item;
 mod unread;
+mod word_changes;
 
 pub use account::{
     AccountCommand, AccountDetails, AccountEvent, AccountPage, Contact, ContactKind, ServerContact,

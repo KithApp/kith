@@ -59,6 +59,7 @@ impl ChatView {
             self.receipts.update(&self.rows, dirty, previous);
             self.find_reply_label(cx);
             self.player_follows_rows(false);
+            self.edits_follow_rows(false);
         }
         cx.notify();
     }

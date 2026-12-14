@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use matrix_sdk::{
     Room, check_validity_of_replacement_events,
@@ -12,7 +12,7 @@ use matrix_sdk::{
 use matrix_sdk_ui::timeline::TimelineItemContent;
 use serde::Deserialize;
 
-use crate::{Error, threads::content_text};
+use crate::{Error, threads::content_text, word_changes::replaced_words};
 
 const ENCRYPTED_TYPE: &str = "m.room.encrypted";
 const ACTION: &str = "load the edits";
@@ -21,6 +21,7 @@ const ACTION: &str = "load the edits";
 pub struct Revision {
     pub timestamp_ms: u64,
     pub text: Arc<str>,
+    pub replaced: Vec<Range<usize>>,
 }
 
 pub(crate) async fn load(room: &Room, event_id: &EventId) -> Result<Vec<Revision>, Error> {
@@ -41,8 +42,13 @@ pub(crate) async fn load(room: &Room, event_id: &EventId) -> Result<Vec<Revision
                     Some(message) => message.body().into(),
                     None => content_text(&content),
                 },
+                replaced: Vec::new(),
             });
         }
+    }
+    for index in 1..revisions.len() {
+        revisions[index - 1].replaced =
+            replaced_words(&revisions[index - 1].text, &revisions[index].text);
     }
     Ok(revisions)
 }

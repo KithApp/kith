@@ -9,7 +9,7 @@ use crate::{icons, people, settings::Settings, theme, ui::tooltip};
 use super::{
     MessageRow, ROW_PADDING_X,
     actions::{render_reactions, render_toolbar},
-    content,
+    content, history,
     receipts::{read_label, reader_name},
 };
 use crate::chat::{
@@ -197,11 +197,12 @@ pub fn render(
                                 )
                         }))
                         .children(content::render_forwarded(row))
+                        .children(history::render(view, row, index, cx))
                         .when(!super::super::embed::hides_text(view, row), |this| {
                             this.child(content::render(view, row, index, cx))
                         })
                         .children(super::super::embed::render(view, row, index, cx))
-                        .children(content::render_footer(row, index, cx))
+                        .children(content::render_footer(view, row, index, cx))
                         .when(!row.reactions.is_empty(), |this| {
                             this.child(render_reactions(&row.reactions, index, cx))
                         })

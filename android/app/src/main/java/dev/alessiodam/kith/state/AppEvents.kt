@@ -127,6 +127,8 @@ class AppEvents(private val state: AppState) {
             is Event.LinkPreview -> state.previews.linkPreviewed(event.url, event.preview)
             is Event.Message -> when (val answer = event.value) {
                 is MessageEvent.Edits -> state.edits = answer.revisions
+                is MessageEvent.EditsFailed ->
+                    if (state.overlay is Overlay.Edits) state.overlay = null
                 is MessageEvent.Source -> state.source = answer.json
             }
             is Event.Search ->

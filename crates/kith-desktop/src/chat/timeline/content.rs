@@ -14,7 +14,7 @@ use crate::{
 };
 
 use super::{
-    Content, MessageRow, poll,
+    Content, MessageRow, history, poll,
     rich::{self, Reader},
 };
 
@@ -145,6 +145,7 @@ fn render_location(text: &SharedString, map: Option<SharedString>) -> AnyElement
 }
 
 pub fn render_footer(
+    view: &ChatView,
     row: &MessageRow,
     index: usize,
     cx: &mut Context<ChatView>,
@@ -156,12 +157,14 @@ pub fn render_footer(
         .text_size(px(theme::SMALL_TEXT_SIZE))
         .text_color(rgb(theme::MUTED));
     if row.state == SendState::Sent {
-        let id = row.id.clone();
         return row.edited.then(|| {
             line.child(
-                action(("edited", index), "Edited")
-                    .text_color(rgb(theme::MUTED))
-                    .on_click(cx.listener(move |this, _, _, cx| this.show_edits(id.clone(), cx))),
+                action(
+                    ("edited", index),
+                    history::label(view, &Spot::new(&row.id, index)),
+                )
+                .text_color(rgb(theme::MUTED))
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_edits(index, cx))),
             )
             .into_any_element()
         });
@@ -198,7 +201,10 @@ pub fn render_footer(
     )
 }
 
-fn action(id: impl Into<gpui::ElementId>, label: &'static str) -> Stateful<Div> {
+pub(super) fn action(
+    id: impl Into<gpui::ElementId>,
+    label: impl Into<SharedString>,
+) -> Stateful<Div> {
     div()
         .id(id)
         .flex_none()
@@ -206,5 +212,5 @@ fn action(id: impl Into<gpui::ElementId>, label: &'static str) -> Stateful<Div> 
         .underline()
         .cursor_pointer()
         .hover(|style| style.text_color(rgb(theme::TEXT_BRIGHT)))
-        .child(label)
+        .child(label.into())
 }

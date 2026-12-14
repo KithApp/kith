@@ -13,6 +13,7 @@ choice! {
 choice! {
     out MessageEvent {
         Edits { id: MessageId, revisions: Vec<Revision> },
+        EditsFailed(value: MessageId),
         Source { id: MessageId, json: String },
     }
 }

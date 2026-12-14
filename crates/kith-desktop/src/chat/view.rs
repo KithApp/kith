@@ -139,7 +139,10 @@ div()
                 {
                 } else if this.viewer.is_some() {
                     this.close_viewer(cx);
-                } else if this.clear_selection(cx) || this.side_escape(cx) {
+                } else if this.clear_selection(cx)
+                    || this.fold_last_edits(cx)
+                    || this.side_escape(cx)
+                {
                 } else {
                     this.cancel_compose(window, cx);
                 }

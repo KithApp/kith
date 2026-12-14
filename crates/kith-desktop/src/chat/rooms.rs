@@ -117,6 +117,7 @@ impl ChatView {
         self.rows.clear();
         self.revealed.clear();
         self.unhidden.clear();
+        self.histories.clear();
         self.compose = Compose::New;
         self.media.clear(cx);
         self.stop_player();

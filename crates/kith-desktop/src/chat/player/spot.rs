@@ -28,6 +28,10 @@ impl Spot {
         }
     }
 
+    pub fn message(&self) -> &MessageId {
+        &self.message
+    }
+
     pub fn in_thread(&self) -> bool {
         self.in_thread
     }
