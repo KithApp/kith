@@ -1,0 +1,163 @@
+package dev.alessiodam.kith.members
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.alessiodam.kith.core.MediaRef
+import dev.alessiodam.kith.core.Presence
+import dev.alessiodam.kith.core.PresenceInfo
+import dev.alessiodam.kith.core.UserCard
+import dev.alessiodam.kith.rooms.presenceColor
+import dev.alessiodam.kith.theme.Icon
+import dev.alessiodam.kith.theme.LocalType
+import dev.alessiodam.kith.theme.Palette
+import dev.alessiodam.kith.theme.Sizes
+import dev.alessiodam.kith.ui.Avatar
+import dev.alessiodam.kith.ui.Line
+import dev.alessiodam.kith.ui.MenuRow
+import dev.alessiodam.kith.ui.Separator
+import dev.alessiodam.kith.ui.Sheet
+import dev.alessiodam.kith.ui.Text
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private const val MAX_LISTED = 4
+private const val MINUTE_MS = 60_000L
+private const val HOUR_MS = 60 * MINUTE_MS
+private const val DAY_MS = 24 * HOUR_MS
+private val LabelWidth = 116.dp
+private val DateFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
+
+class ProfileRow(
+    val icon: Icon,
+    val label: String,
+    val danger: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+@Composable
+fun ProfileSheet(
+    userId: String,
+    name: String,
+    nickname: String?,
+    avatar: MediaRef?,
+    card: UserCard?,
+    presence: PresenceInfo?,
+    inSpace: Boolean,
+    time: (ZonedDateTime) -> String,
+    rows: List<ProfileRow>,
+    onClosed: () -> Unit,
+) {
+    Sheet(onClosed) { sheet ->
+        Column(
+            Modifier.padding(horizontal = Sizes.Gap),
+            verticalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(Sizes.Padding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Avatar(
+                    userId,
+                    card?.let { it.roomAvatar ?: it.avatar } ?: avatar,
+                    Sizes.AvatarCard,
+                    presence = presenceColor(presence?.presence),
+                    around = Palette.Surface,
+                )
+                Identity(userId, card?.name ?: name, nickname, card?.pronouns, presence)
+            }
+            presence?.status?.let { Text(it) }
+            card?.let { Details(it, inSpace, time) }
+        }
+        Separator(Modifier.padding(vertical = Sizes.Gap))
+        rows.forEach { row ->
+            MenuRow(row.icon, row.label, { sheet.close(row.onClick) }, danger = row.danger)
+        }
+    }
+}
+
+@Composable
+private fun Identity(
+    userId: String,
+    name: String,
+    nickname: String?,
+    pronouns: String?,
+    presence: PresenceInfo?,
+) {
+    Column {
+        Line(nickname ?: name, style = LocalType.current.title)
+        if (nickname != null) {
+            Line(name, style = LocalType.current.label)
+        }
+        SelectionContainer {
+            Text(userId, style = LocalType.current.label, color = Palette.Muted, lines = 2)
+        }
+        pronouns?.let { Line(it, style = LocalType.current.label) }
+        presence?.let { Text(presenceLabel(it), style = LocalType.current.label) }
+    }
+}
+
+@Composable
+private fun Details(card: UserCard, inSpace: Boolean, time: (ZonedDateTime) -> String) {
+    card.roomName?.let { Detail(if (inSpace) "Space nickname" else "Room nickname", it) }
+    localTime(card.timeZone)?.let { Detail("Local time", time(it)) }
+    card.powerLevel?.let { Detail("Role", card.customRole ?: roleName(it, null)) }
+    card.memberSinceMs?.let {
+        val since = Instant.ofEpochMilli(it.toLong()).atZone(ZoneId.systemDefault())
+        Detail("Member since", DateFormat.format(since))
+    }
+    listed(card.mutualServers)?.let { Detail("Mutual spaces", it) }
+    listed(card.mutualDirect)?.let { Detail("Mutual DMs", it) }
+}
+
+@Composable
+private fun Detail(label: String, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, Modifier.width(LabelWidth), LocalType.current.label, Palette.Muted)
+        Text(value, style = LocalType.current.label, color = Palette.Text)
+    }
+}
+
+private fun localTime(zone: String?): ZonedDateTime? = zone?.let { given ->
+    runCatching { ZonedDateTime.now(ZoneId.of(given)) }.getOrNull()
+}
+
+private fun listed(names: List<String>): String? {
+    if (names.isEmpty()) {
+        return null
+    }
+    val more = names.size - MAX_LISTED
+    return names.take(MAX_LISTED).joinToString() + if (more > 0) " and $more more" else ""
+}
+
+fun presenceLabel(info: PresenceInfo, nowMs: Long = System.currentTimeMillis()): String =
+    when (info.presence) {
+        Presence.ONLINE -> "Online"
+        Presence.IDLE -> "Idle"
+        Presence.DO_NOT_DISTURB -> "Do not disturb"
+        Presence.OFFLINE -> info.lastActiveMs
+            ?.let { "Offline, last active ${ago(it.toLong(), nowMs)}" }
+            ?: "Offline"
+    }
+
+fun ago(thenMs: Long, nowMs: Long): String {
+    val elapsed = (nowMs - thenMs).coerceAtLeast(0)
+    val (count, unit) = when {
+        elapsed < MINUTE_MS -> return "just now"
+        elapsed < HOUR_MS -> elapsed / MINUTE_MS to "minute"
+        elapsed < DAY_MS -> elapsed / HOUR_MS to "hour"
+        else -> elapsed / DAY_MS to "day"
+    }
+    return "$count $unit${if (count == 1L) "" else "s"} ago"
+}

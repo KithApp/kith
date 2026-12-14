@@ -1,0 +1,78 @@
+use gpui::{Context, px};
+use kith_core::{ListChange, TimelineItem};
+
+use crate::settings::Settings;
+
+use super::{
+    ChatView,
+    timeline::{self, Row},
+};
+
+impl ChatView {
+    pub(super) fn settings_changed(&mut self, cx: &mut Context<Self>) {
+        let settings = cx.global::<Settings>();
+        let (clock_24h, show_unjoined, hide_muted) = (
+            settings.clock_24h,
+            settings.show_unjoined_channels,
+            settings.hide_muted_rooms,
+        );
+        timeline::refresh_times(&mut self.rows, &self.zone, clock_24h);
+        self.show_unjoined_channels = show_unjoined;
+        self.hide_muted_rooms = hide_muted;
+        self.rebuild_navigation();
+        self.list_state.remeasure();
+        cx.notify();
+    }
+
+    pub fn apply_timeline(
+        &mut self,
+        room_id: &str,
+        changes: Vec<ListChange<TimelineItem>>,
+        cx: &mut Context<Self>,
+    ) {
+        let clock_24h = cx.global::<Settings>().clock_24h;
+        if !self.is_open(room_id) {
+            return;
+        }
+        let nicknames = crate::people::map(cx);
+        let previous = self.rows.len();
+        let mut dirty = None;
+        for change in changes {
+            let (range, count) = change
+                .map(|item| Row::new(item, &self.zone, clock_24h, &nicknames))
+                .apply(&mut self.rows);
+            let start = range.start;
+            dirty = Some(timeline::extend_dirty(dirty, range.clone(), count));
+            self.list_state.splice(range, count);
+            self.request_media(start..start + count);
+            self.request_embeds(start..start + count, cx);
+        }
+        if let Some(dirty) = dirty {
+            if self.rows[dirty.clone()]
+                .iter()
+                .any(|row| matches!(row, Row::DayDivider { .. }))
+            {
+                timeline::refresh_days(&mut self.rows, &self.zone);
+            }
+            self.timeline_changed(dirty.clone());
+            self.refresh_role_names(dirty.clone(), cx);
+            self.receipts.update(&self.rows, dirty, previous);
+            self.find_reply_label(cx);
+            self.player_follows_rows(false);
+        }
+        cx.notify();
+    }
+
+    pub fn history_loaded(&mut self, room_id: &str, reached_start: bool) {
+        if !self.is_open(room_id) {
+            return;
+        }
+        self.loading_history = false;
+        self.reached_start = reached_start;
+        let fits = self.list_state.max_offset_for_scrollbar().y <= px(0.0);
+        if fits || self.list_state.logical_scroll_top().item_ix == 0 {
+            self.load_older();
+        }
+        self.continue_jump();
+    }
+}

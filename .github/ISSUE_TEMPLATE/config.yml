@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help
+    url: https://github.com/alessiodam/kith/discussions/new?category=q-a
+    about: Ask how something works or get help with building Kith
+  - name: Security problem
+    url: https://github.com/alessiodam/kith/security/advisories/new
+    about: Report it in private, so it can be fixed before others know about it

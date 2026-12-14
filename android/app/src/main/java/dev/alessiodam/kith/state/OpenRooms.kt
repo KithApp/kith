@@ -1,0 +1,150 @@
+package dev.alessiodam.kith.state
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import dev.alessiodam.kith.chat.RowBuilder
+import dev.alessiodam.kith.chat.localPart
+import dev.alessiodam.kith.chat.text.TextPreparer
+import dev.alessiodam.kith.compose.Completer
+import dev.alessiodam.kith.compose.ComposerModel
+import dev.alessiodam.kith.core.LinkTarget
+import dev.alessiodam.kith.core.MembershipChange
+import dev.alessiodam.kith.core.RoomCommand
+import dev.alessiodam.kith.core.firstLink
+import dev.alessiodam.kith.core.parseLink
+import dev.alessiodam.kith.rooms.SidebarRow
+import dev.alessiodam.kith.runCommand
+
+fun AppState.open(row: SidebarRow) {
+    when (row) {
+        is SidebarRow.Room -> openRoom(row.room.id)
+        is SidebarRow.Caller -> openRoom(row.roomId)
+        SidebarRow.Inbox -> page = Page.Inbox
+        is SidebarRow.Invites -> page = Page.Invites
+        is SidebarRow.Parent ->
+            join("https://matrix.to/#/${row.space.id}?" + row.space.via.joinToString("&") { "via=$it" })
+        is SidebarRow.Header, is SidebarRow.Category -> Unit
+    }
+}
+
+fun AppState.join(address: String): Boolean {
+    val wanted = address.trim()
+    if (wanted.startsWith('@')) {
+        client.changeMembership(MembershipChange.StartDirect(wanted))
+        return true
+    }
+    val target = parseLink(wanted) as? LinkTarget.Room
+    if (target == null && !wanted.startsWith('#') && !wanted.startsWith('!')) {
+        return false
+    }
+    rooms.joinAddress(wanted)
+    return true
+}
+
+fun AppState.lookAt(address: String): Boolean {
+    val target = parseLink(address)
+    val plain = address.startsWith('#') || address.startsWith('!')
+    when {
+        target != null -> openLink(address)
+        plain -> openAddress(address, address)
+        else -> return false
+    }
+    return true
+}
+
+fun AppState.openLink(url: String) {
+    when (val target = parseLink(url)) {
+        is LinkTarget.User -> openProfile(target.value, localPart(target.value), null)
+        is LinkTarget.Room -> openAddress(target.address, url)
+        is LinkTarget.Message -> {
+            val known = rooms.find(target.address)
+            if (known == null) openAddress(target.address, url) else jumpTo(known, target.eventId)
+        }
+        null -> openBrowser(url)
+    }
+}
+
+fun AppState.openAddress(address: String, url: String) {
+    val known = rooms.find(address)
+    if (known == null) {
+        card = null
+        overlay = Overlay.RoomCard(url)
+        client.room(RoomCommand.Preview(url))
+    } else {
+        openWhenJoined(known)
+    }
+}
+
+fun AppState.jumpTo(roomId: String, eventId: String) {
+    openWhenJoined(roomId)
+    chatOf(roomId)?.let { open ->
+        open.show(null)
+        open.main.jumpTo(eventId)
+    }
+}
+
+fun AppState.openRoom(id: String) {
+    val room = rooms.room(id)
+    if (room == null || room.invited) {
+        pendingOpen = id
+        rooms.join(id)
+        return
+    }
+    if (room.knocked || chat?.room?.id == id) {
+        return
+    }
+    chat?.storeDrafts()
+    val clock = clock
+    chat = ChatModel(client, room, ::composer) { reveal ->
+        RowBuilder(
+            clock,
+            TextPreparer(type.mono, people.nicknames),
+            ::firstLink,
+            reveal,
+            people.nicknames,
+        )
+    }
+    rooms.update { it.copy(openRoom = id) }
+    emoji.setRoom(id)
+    client.openRoom(id)
+    client.loadMembers(id)
+}
+
+fun AppState.closeRoom() {
+    chat?.storeDrafts()
+    chat?.main?.composer?.discardVoice()
+    files.close()
+    chat = null
+    rooms.update { it.copy(openRoom = null) }
+    client.closeRoom()
+}
+
+fun AppState.openWhenJoined(id: String) {
+    val room = rooms.room(id)
+    if (room != null && !room.invited) {
+        pendingOpen = null
+        if (room.isSpace) rooms.select(id) else openRoom(id)
+    } else {
+        pendingOpen = id
+    }
+}
+
+private fun AppState.composer(roomId: String, rootId: String?) =
+    ComposerModel(
+        context,
+        scope,
+        toasts,
+        client,
+        roomId,
+        rootId,
+        Completer(
+            people,
+            rooms,
+            emoji,
+            { chat?.members?.suggestable().orEmpty() },
+            { chat?.members?.listing?.canMentionRoom == true },
+            { chat?.members?.suggest(it, people.nicknames) },
+        ),
+    ) { action, model ->
+        chat?.let { runCommand(action, it.room, rootId, model) }
+    }

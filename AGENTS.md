@@ -1,0 +1,110 @@
+# Guidelines for AI agents
+
+Kith is a Matrix client in Rust with a GPUI desktop app and an Android app. [CONTRIBUTING.md](CONTRIBUTING.md) explains the setup, the local homeserver and releases.
+
+## Priorities
+
+When two goals conflict, the one higher in this list wins.
+
+1. **Correct.** The code does what it claims in every case that can happen, including errors, slow networks and data from strangers.
+2. **Safe.** No lost messages, keys or settings. Nothing private leaves the device without the user asking for it.
+3. **Simple.** The smallest change that solves the whole problem.
+4. **Fast.** Kith stays open all day, so idle means idle.
+
+## Before you change code
+
+- Read the code you touch from end to end, and find every caller of a function before you change it.
+- Fix a bug at its cause, in the place every caller goes through, not where it shows.
+- Look for an existing helper, type or pattern first.
+- Read the source of the pinned dependency version. Do not write against an API from memory.
+- Ask when an unclear task would change what you build. Otherwise take the obvious reading and say which one it was.
+
+## Structure
+
+- `kith-core` holds all Matrix logic and knows nothing about any UI. Its public API has no types from the Matrix SDK.
+- The apps render state and send commands. They hold no Matrix logic.
+- `kith-mobile` only translates between the core and the phone. A change to a public core type belongs there too.
+- One responsibility per module. Split a file along real seams when it grows past a few hundred lines. No collections of unrelated helpers.
+
+## Code
+
+- Match the naming, layout and idioms of the code around you.
+- Let names and types mainly explain the code, only use comments when they're needed.
+- Make wrong states impossible to express where that stays simple.
+- Handle every error: pass it on, show it or recover. `unwrap` is for tests, `expect` is for real invariants and names them.
+- Treat everything from a homeserver as untrusted: lengths, names, formats and sizes.
+- Never hold a lock across an `await`, and never block the UI thread or the async runtime.
+- No `unsafe` unless nothing else works. Measure the safe way first and keep the block to one expression.
+- No dead code, no unused options, no abstraction with a single use, and no suppressed warnings.
+- Give magic numbers a name.
+
+## Performance
+
+- Do no work when nothing changed: no polling, no timers without a purpose, no redraws without a new state.
+- No allocations and no scans over whole lists in code that runs per frame.
+- Apply changes to lists as diffs, render only what is visible and load history on demand.
+- Measure release builds before and after. Do not guess where the time goes.
+
+## Dependencies
+
+- Use the standard library or an existing dependency before adding one.
+- A new one has to be maintained, light and work on every platform Kith supports.
+- Take the newest stable version from the registry and pin it exactly in the workspace.
+
+## Interface
+
+- Reuse the existing colors, sizes, icons and components. Each is defined in one place per app.
+- Keep it calm: no decoration, no motion the user did not cause, and color only where it has a meaning.
+- Use the terms of Matrix: space, room, homeserver, direct message.
+- Write short, plain sentences. An error says what happened and what to do next.
+- Everything works with the keyboard on the desktop, and has a label for screen readers on the phone.
+
+## Build
+
+```sh
+cargo run -p kith-desktop
+cargo build --release -p kith-desktop
+```
+
+For Android, set `ANDROID_HOME` and `ANDROID_NDK_HOME`. Gradle builds the Rust library too. Add `-Pkith.targets=arm64-v8a` for a real phone.
+
+```sh
+cd android
+./gradlew assembleDebug
+adb -s <device> install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+- Never build `kith-mobile` and `kith-desktop` in one cargo command. The desktop app would lose the system keyring.
+- Run one build at a time, they need a lot of memory.
+
+## Test
+
+All of these have to pass before a change is done:
+
+```sh
+cargo fmt --check
+cargo clippy --workspace --exclude kith-mobile --all-targets -- -D warnings
+cargo test --workspace --exclude kith-mobile
+```
+
+After a change to `kith-core`, `kith-mobile` or `android`, also run:
+
+```sh
+cargo ndk -t x86_64 -P 29 clippy -p kith-mobile -- -D warnings
+cd android && ./gradlew testDebugUnitTest lintDebug
+```
+
+- New logic with a branch, a loop or a parser gets one focused test that fails when the logic breaks. Name it after the behavior.
+- Tests sit at the end of the file they test. No mock libraries and no extra test frameworks.
+- Try every visible change in the running app against the [local homeserver](CONTRIBUTING.md#local-homeserver), and look at the result.
+- Give a test instance its own data with `XDG_DATA_HOME` and `XDG_CONFIG_HOME`. Never use a real account.
+- Never use the microphone, camera, speakers or screen of the person you work for in a test. Run the app where these devices do not exist.
+- On a device that someone uses, do not touch the installed app, and undo every setting you changed.
+
+## Finish
+
+- Report what you tested and what you did not. Never call a change done while a check fails.
+- Say so when you leave a known problem in.
+- Update the docs when a change makes them wrong.
+- Commit, push, publish or start a CI run only when you are asked to.
+- Commits follow Conventional Commits: `fix: room list keeps its order after a restart`.

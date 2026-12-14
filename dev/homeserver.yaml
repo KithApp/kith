@@ -1,0 +1,52 @@
+server_name: "localhost"
+pid_file: /data/homeserver.pid
+listeners:
+  - port: 8008
+    resources:
+    - compress: false
+      names:
+      - client
+      - federation
+    tls: false
+    type: http
+    x_forwarded: true
+database:
+  name: sqlite3
+  args:
+    database: /data/homeserver.db
+media_store_path: /data/media_store
+registration_shared_secret: "lOZRo851I4R2zOQ4Ft:@pHmz+syb=ff6RAiwgr&p-gVbQ7dHp1"
+report_stats: false
+macaroon_secret_key: "CQwtXftJeM4M*9erVtjuJH&C.1KR*xIC~&wF@psreSOOvLpVKV"
+form_secret: "lov~Gs4f&XAQC+whCDKzbf_RwGGB+e1y1Gk**V66SsY~sHu0zD"
+signing_key_path: "/data/localhost.signing.key"
+trusted_key_servers:
+  - server_name: "matrix.org"
+suppress_key_server_warning: true
+rc_message: {per_second: 1000, burst_count: 10000}
+rc_login:
+  address: {per_second: 1000, burst_count: 10000}
+  account: {per_second: 1000, burst_count: 10000}
+  failed_attempts: {per_second: 1000, burst_count: 10000}
+rc_joins:
+  local: {per_second: 1000, burst_count: 10000}
+  remote: {per_second: 1000, burst_count: 10000}
+rc_invites:
+  per_room: {per_second: 1000, burst_count: 10000}
+  per_user: {per_second: 1000, burst_count: 10000}
+  per_issuer: {per_second: 1000, burst_count: 10000}
+rc_room_creation: {per_second: 1000, burst_count: 10000}
+rc_delayed_event_mgmt: {per_second: 1000, burst_count: 10000}
+max_event_delay_duration: 24h
+app_service_config_files:
+  - /config/lk-jwt-service.yaml
+experimental_features:
+  msc4143_enabled: true
+  msc4354_enabled: true
+  msc4502_enabled: true
+  msc4512_enabled: true
+matrix_rtc:
+  transports:
+    - type: m.livekit
+      url: ws://localhost:7880
+  advertise_msc4195_stable: true

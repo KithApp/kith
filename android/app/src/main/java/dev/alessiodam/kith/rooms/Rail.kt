@@ -1,0 +1,149 @@
+package dev.alessiodam.kith.rooms
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.alessiodam.kith.theme.Icon
+import dev.alessiodam.kith.theme.Icons
+import dev.alessiodam.kith.theme.LocalType
+import dev.alessiodam.kith.theme.Palette
+import dev.alessiodam.kith.theme.Shapes
+import dev.alessiodam.kith.theme.Sizes
+import dev.alessiodam.kith.ui.Glyph
+import dev.alessiodam.kith.ui.Line
+import dev.alessiodam.kith.ui.SpaceTile
+import dev.alessiodam.kith.ui.fixedSize
+
+private val ItemHeight = 56.dp
+private val MarkSize = 8.dp
+private val MarkInset = 4.dp
+private val CountSize = 12.dp
+
+@Composable
+fun Rail(view: RoomsView, actions: RoomsActions, modifier: Modifier = Modifier) {
+    LazyColumn(
+        modifier
+            .fillMaxHeight()
+            .width(Sizes.Rail)
+            .background(Palette.Rail),
+        contentPadding = PaddingValues(vertical = Sizes.Gap / 2),
+        verticalArrangement = Arrangement.spacedBy(Sizes.Gap / 4),
+    ) {
+        items(view.navigation.rail, key = { it.id.orEmpty() }) { item ->
+            RailTile(item, open = item.id == view.space, actions)
+        }
+        if (view.navigation.rail.isNotEmpty()) {
+            item("add") {
+                IconTile(Icons.Add, "Add a space", open = false, actions.addSpace)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailTile(item: RailItem, open: Boolean, actions: RoomsActions) {
+    val state = when {
+        item.mentions > 0 -> ", ${item.mentions} mentions"
+        item.unread -> ", unread"
+        else -> ""
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(ItemHeight)
+            .combinedClickable(
+                role = Role.Tab,
+                onLongClick = item.id?.let {
+                    {
+                        actions.selectSpace(it)
+                        actions.spaceMenu()
+                    }
+                },
+            ) { actions.selectSpace(item.id) }
+            .clearAndSetSemantics {
+                contentDescription = item.name + state
+                selected = open
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (item.id == null) {
+            Tile(Icons.Message, open, bright = open || item.unread)
+        } else {
+            SpaceTile(item.name, item.avatar, open)
+        }
+        if (item.mentions > 0) {
+            Line(
+                item.mentions.toString(),
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = -MarkInset)
+                    .background(Palette.Rail, Shapes.Small)
+                    .padding(horizontal = MarkInset),
+                style = LocalType.current.small.copy(
+                    fontSize = fixedSize(CountSize),
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = Palette.TextBright,
+            )
+        } else if (item.unread && !open) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(MarkInset)
+                    .background(Palette.Rail, CircleShape)
+                    .padding(MarkInset / 2)
+                    .size(MarkSize)
+                    .background(Palette.TextBright, CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun IconTile(icon: Icon, label: String, open: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(ItemHeight)
+            .combinedClickable(role = Role.Button, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Tile(icon, open, bright = false)
+    }
+}
+
+@Composable
+private fun Tile(icon: Icon, open: Boolean, bright: Boolean) {
+    Box(
+        Modifier
+            .size(Sizes.AvatarRail)
+            .clip(if (open) Shapes.Panel else CircleShape)
+            .background(if (open) Palette.Selected else Palette.Field),
+        contentAlignment = Alignment.Center,
+    ) {
+        Glyph(icon, color = if (bright) Palette.TextBright else Palette.TextSecondary)
+    }
+}

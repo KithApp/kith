@@ -1,0 +1,130 @@
+package dev.alessiodam.kith.device.notifications
+
+import android.Manifest.permission.POST_NOTIFICATIONS
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationCompat.MessagingStyle
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.app.RemoteInput
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.IconCompat
+import dev.alessiodam.kith.R
+import dev.alessiodam.kith.core.Event
+
+private const val MESSAGE = 1
+private const val AVATAR_SIDE = 128
+private const val UNKNOWN = "unknown"
+
+@SuppressLint("MissingPermission")
+class MessageNotifications(private val context: Context) {
+    private val manager = NotificationManagerCompat.from(context)
+
+    fun post(message: Event.Notification, senderName: String) {
+        if (!mayPost()) return
+        val place = Place(message.roomId, message.threadId)
+        val tag = tag(place)
+        val sender = Person.Builder()
+            .setKey(message.senderId)
+            .setName(senderName)
+            .setIcon(message.avatar?.let { round(it.bytes) })
+            .build()
+        val style = (shown(tag) ?: MessagingStyle(Person.Builder().setName("You").build()))
+            .addMessage(message.body, System.currentTimeMillis(), sender)
+        if (!message.direct) {
+            style.conversationTitle = message.roomName
+            style.isGroupConversation = true
+        }
+        manager.notify(tag, MESSAGE, build(place, style, quiet = false))
+    }
+
+    fun answered(place: Place, body: String) {
+        val tag = tag(place)
+        val style = shown(tag) ?: return
+        style.addMessage(body, System.currentTimeMillis(), null as Person?)
+        if (mayPost()) manager.notify(tag, MESSAGE, build(place, style, quiet = true))
+    }
+
+    fun unknown() {
+        if (!mayPost()) return
+        val notification = NotificationCompat.Builder(context, MESSAGES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Something new")
+            .setContentText("Open Kith to see it.")
+            .setContentIntent(opening(context, null))
+            .setAutoCancel(true)
+            .build()
+        manager.notify(UNKNOWN, MESSAGE, notification)
+    }
+
+    fun clearUnknown() = manager.cancel(UNKNOWN, MESSAGE)
+
+    fun clear(place: Place) = manager.cancel(tag(place), MESSAGE)
+
+    fun clearAll() {
+        manager.activeNotifications
+            .filter { it.notification.channelId == MESSAGES }
+            .forEach { manager.cancel(it.tag, it.id) }
+    }
+
+    private fun mayPost() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        context.checkSelfPermission(POST_NOTIFICATIONS) == PERMISSION_GRANTED
+
+    private fun shown(tag: String): MessagingStyle? = manager.activeNotifications
+        .firstOrNull { it.tag == tag }
+        ?.let { MessagingStyle.extractMessagingStyleFromNotification(it.notification) }
+
+    private fun build(place: Place, style: MessagingStyle, quiet: Boolean) =
+        NotificationCompat.Builder(context, MESSAGES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setStyle(style)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(opening(context, place))
+            .setAutoCancel(true)
+            .setSilent(quiet)
+            .addAction(answer(place))
+            .addAction(markRead(place))
+            .build()
+
+    private fun answer(place: Place): NotificationCompat.Action {
+        val intent = MessageActions.answering(context, place)
+        return NotificationCompat.Action.Builder(0, "Reply", intent)
+            .addRemoteInput(RemoteInput.Builder(MessageActions.BODY).setLabel("Reply").build())
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            .setShowsUserInterface(false)
+            .build()
+    }
+
+    private fun markRead(place: Place): NotificationCompat.Action {
+        val intent = MessageActions.reading(context, place)
+        return NotificationCompat.Action.Builder(0, "Mark as read", intent)
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            .setShowsUserInterface(false)
+            .build()
+    }
+}
+
+private fun tag(place: Place) = listOfNotNull(place.roomId, place.threadId).joinToString(" ")
+
+private fun round(bytes: ByteArray): IconCompat? {
+    val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    val target = createBitmap(AVATAR_SIDE, AVATAR_SIDE, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(target)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val radius = AVATAR_SIDE / 2f
+    canvas.drawCircle(radius, radius, radius, paint)
+    paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+    canvas.drawBitmap(picture, null, Rect(0, 0, AVATAR_SIDE, AVATAR_SIDE), paint)
+    return IconCompat.createWithBitmap(target)
+}

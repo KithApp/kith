@@ -1,0 +1,145 @@
+package dev.alessiodam.kith.state
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.alessiodam.kith.core.Channel
+import dev.alessiodam.kith.core.ClientInterface
+import dev.alessiodam.kith.core.ExploreCommand
+import dev.alessiodam.kith.core.MembershipChange
+import dev.alessiodam.kith.core.NotificationMode
+import dev.alessiodam.kith.core.NotificationRules
+import dev.alessiodam.kith.core.RoomChange
+import dev.alessiodam.kith.core.RoomSummary
+import dev.alessiodam.kith.core.SpaceSummary
+import dev.alessiodam.kith.rooms.NavigationInput
+import dev.alessiodam.kith.rooms.RoomsView
+import dev.alessiodam.kith.rooms.navigation
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel as Signal
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Stable
+class RoomsModel(
+    private val client: ClientInterface,
+    private val people: PeopleModel,
+    private val preferences: Preferences,
+    scope: CoroutineScope,
+) {
+    var view by mutableStateOf(RoomsView(loading = true))
+        private set
+    var all = emptyList<RoomSummary>()
+        private set
+    var spaces = emptyList<SpaceSummary>()
+        private set
+    private val rooms = ArrayList<RoomSummary>()
+    private val channels = HashMap<String, List<Channel>>()
+    private val spaceNames = HashMap<String, String?>()
+    private val namesAsked = HashSet<String>()
+    private var muted = emptySet<String>()
+    private val changed = Signal<Unit>(Signal.CONFLATED)
+
+    private val worker = scope.launch {
+        for (change in changed) {
+            rebuild()
+        }
+    }
+
+    fun close() = worker.cancel()
+
+    fun refresh() = changed.trySend(Unit)
+
+    fun channelsOf(spaceId: String) = channels[spaceId].orEmpty()
+
+    fun room(id: String) = rooms.firstOrNull { it.id == id }
+
+    fun roomsChanged(changes: List<RoomChange>) {
+        changes.forEach(rooms::apply)
+        all = rooms.toList()
+        changed.trySend(Unit)
+    }
+
+    fun loaded() {
+        view = view.copy(loading = false)
+    }
+
+    fun spacesChanged(found: List<SpaceSummary>) {
+        spaces = found
+        if (view.space != null && found.none { it.id == view.space }) {
+            view = view.copy(space = null)
+        }
+        changed.trySend(Unit)
+    }
+
+    fun channelsChanged(spaceId: String, found: List<Channel>) {
+        channels[spaceId] = found
+        changed.trySend(Unit)
+    }
+
+    fun rulesChanged(rules: NotificationRules) {
+        muted = rules.rooms.filterValues { it == NotificationMode.MUTE }.keys +
+            rules.mutedUntil.keys
+        changed.trySend(Unit)
+    }
+
+    fun spaceNamed(id: String, name: String?) {
+        spaceNames[id] = name
+        changed.trySend(Unit)
+    }
+
+    fun update(change: (RoomsView) -> RoomsView) {
+        view = change(view)
+    }
+
+    fun select(space: String?) {
+        if (space == view.space) {
+            return
+        }
+        view = view.copy(space = space)
+        space?.let(client::loadChannels)
+        changed.trySend(Unit)
+    }
+
+    fun join(id: String) {
+        view = view.copy(joining = view.joining + id)
+        client.changeMembership(MembershipChange.Join(id))
+    }
+
+    fun joinAddress(address: String) {
+        view = view.copy(joining = view.joining + address)
+        client.changeMembership(MembershipChange.JoinAddress(address))
+    }
+
+    fun find(address: String): String? =
+        rooms.firstOrNull { it.id == address || it.address == address }?.id
+            ?: spaces.firstOrNull { it.id == address }?.id
+
+    fun joinFinished(id: String?) {
+        view = view.copy(joining = if (id == null) emptySet() else view.joining - id)
+        view.space?.let(client::loadChannels)
+    }
+
+    private suspend fun rebuild() {
+        val space = view.space
+        val input = NavigationInput(
+            all,
+            spaces,
+            space?.let(channels::get).orEmpty(),
+            space,
+            showUnjoined = preferences.now.showUnjoinedRooms,
+            hideMuted = preferences.now.hideMutedRooms,
+            muted = muted,
+            spaceNames = spaceNames.toMap(),
+        )
+        val built = withContext(Dispatchers.Default) { navigation(input) }
+        if (view.space == space) {
+            view = view.copy(navigation = built)
+        }
+        built.unnamed.filter { namesAsked.add(it.id) }
+            .forEach { client.explore(ExploreCommand.SpaceName(it.id, it.via)) }
+        people.watch("rooms", rooms.mapNotNullTo(HashSet()) { it.directUser })
+    }
+}

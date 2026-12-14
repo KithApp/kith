@@ -1,0 +1,236 @@
+package dev.alessiodam.kith.state
+
+import android.content.Context
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import dev.alessiodam.kith.calls.CallModel
+import dev.alessiodam.kith.calls.Volumes
+import dev.alessiodam.kith.chat.Clock
+import dev.alessiodam.kith.core.AuthAnswer
+import dev.alessiodam.kith.core.AuthPrompt
+import dev.alessiodam.kith.core.ClientInterface
+import dev.alessiodam.kith.core.Connection
+import dev.alessiodam.kith.core.Event
+import dev.alessiodam.kith.core.MediaRef
+import dev.alessiodam.kith.core.NotificationRules
+import dev.alessiodam.kith.core.PreviewAnswer
+import dev.alessiodam.kith.core.Problem
+import dev.alessiodam.kith.core.ProfileCommand
+import dev.alessiodam.kith.core.Revision
+import dev.alessiodam.kith.core.ServerSupport
+import dev.alessiodam.kith.device.push.Push
+import dev.alessiodam.kith.login.LoginState
+import dev.alessiodam.kith.manage.ManageModel
+import dev.alessiodam.kith.media.MediaFiles
+import dev.alessiodam.kith.packs.PacksModel
+import dev.alessiodam.kith.pages.Directory
+import dev.alessiodam.kith.pages.InboxModel
+import dev.alessiodam.kith.picker.EmojiModel
+import dev.alessiodam.kith.picker.GifModel
+import dev.alessiodam.kith.settings.SettingsModel
+import dev.alessiodam.kith.spaces.Advanced
+import dev.alessiodam.kith.theme.Type
+import dev.alessiodam.kith.ui.Toasts
+import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface Screen {
+    data object Starting : Screen
+    class Login(val state: LoginState) : Screen
+    class Unlock(val refusals: Int) : Screen
+    class Chats(val userId: String) : Screen
+}
+
+private const val SYNC_TIME_MS = 1500L
+
+@Stable
+class AppState(
+    internal val context: Context,
+    val client: ClientInterface,
+    internal val scope: CoroutineScope,
+    internal val type: Type,
+    internal val openBrowser: (String) -> Unit,
+    internal val openLogin: (String) -> Unit,
+    val copy: (String) -> Unit,
+) {
+    val toasts = Toasts()
+    var screen by mutableStateOf<Screen>(Screen.Starting)
+        internal set
+    var auth by mutableStateOf<AuthPrompt?>(null)
+        internal set
+    var support by mutableStateOf<ServerSupport?>(null)
+        internal set
+    var locked by mutableStateOf(false)
+        internal set
+    var card by mutableStateOf<PreviewAnswer?>(null)
+        internal set
+    var page by mutableStateOf<Page?>(null)
+    var rules by mutableStateOf<NotificationRules?>(null)
+        internal set
+    val directory = Directory(client)
+    val inbox = InboxModel(client)
+    val call = CallModel(client, Volumes(context, client))
+    val blocks = Blocks()
+    var advanced by mutableStateOf<Advanced?>(null)
+        internal set
+    val packs = PacksModel(client, toasts)
+    var settings by mutableStateOf(SettingsModel(client, toasts, ::failed))
+        internal set
+    var manage by mutableStateOf<ManageModel?>(null)
+        private set
+
+    fun manage(id: String): ManageModel {
+        manage?.takeIf { it.id == id }?.let { return it }
+        val space = rooms.spaces.any { it.id == id } || rooms.room(id)?.isSpace == true
+        val spaceId = rooms.view.space.takeIf { !space }
+        val later = { act: () -> Unit ->
+            launch {
+                delay(SYNC_TIME_MS)
+                act()
+            }
+            Unit
+        }
+        return ManageModel(client, id, space, spaceId, later)
+            .also { manage = it }
+    }
+
+    fun placeName(id: String) = rooms.room(id)?.name
+        ?: rooms.spaces.firstOrNull { it.id == id }?.name
+        ?: rooms.view.space?.let(rooms::channelsOf)?.firstOrNull { it.id == id }?.name
+        ?: id
+
+    internal var followed: String? = null
+    private var before: Screen? = null
+    var overlay by mutableStateOf<Overlay?>(null)
+    var people by mutableStateOf(PeopleModel(client, ""))
+        internal set
+    val preferences = Preferences(context)
+    val newVersion = NewVersion(client, preferences, scope)
+    var rooms by mutableStateOf(RoomsModel(client, people, preferences, scope))
+        internal set
+
+    var chat by mutableStateOf<ChatModel?>(null)
+        internal set
+    val files = MediaFiles(context, client, toasts, scope)
+    val avatars = Avatars(scope, client::loadAvatar)
+    val pictures = Pictures(scope, client::loadMedia)
+    val emoji = EmojiModel(client, scope)
+    val gifs = GifModel(client, scope, toasts)
+    val events = AppEvents(this)
+    val previews = PreviewsModel(client, scope, preferences) { chat?.room?.encrypted == true }
+    var edits by mutableStateOf<List<Revision>?>(null)
+        internal set
+    var source by mutableStateOf<String?>(null)
+        internal set
+    val clock by derivedStateOf { Clock(ZoneId.systemDefault(), preferences.now.clock24h) }
+    internal var pendingOpen: String? = null
+    val push = Push(context, client)
+    private var shown = false
+
+    fun change(update: (Choices) -> Choices) {
+        preferences.change(update)
+        applyPrivacy()
+        followPush()
+        rooms.refresh()
+    }
+
+    fun mayNotify(event: Event) = event !is Event.Notification ||
+        preferences.now.notifications && blocks.person(event.senderId) == null
+
+    internal fun applyPrivacy() =
+        client.setPrivacy(preferences.now.readReceipts, preferences.now.typingNotices)
+
+    internal fun followPush() {
+        val user = (screen as? Screen.Chats)?.userId ?: return
+        if (shown) push.follow(user, preferences.now.push)
+    }
+
+    fun launch(act: suspend CoroutineScope.() -> Unit) = scope.launch(block = act)
+
+    fun addAccount() {
+        before = screen
+        page = null
+        screen = Screen.Login(LoginState(client))
+    }
+
+    val canGoBack get() = before != null
+
+    fun goBack() {
+        before?.let {
+            client.cancelLogin()
+            screen = it
+            before = null
+        }
+    }
+
+    fun clearCache() {
+        files.close()
+        launch {
+            withContext(Dispatchers.IO) {
+                context.cacheDir.listFiles().orEmpty().forEach { it.deleteRecursively() }
+            }
+            toasts.info("Deleted.")
+        }
+    }
+
+    fun openProfile(userId: String, name: String, avatar: MediaRef?) {
+        people.openCard(userId, chat?.room?.id, rooms.view.space)
+        overlay = Overlay.Profile(userId, name, avatar)
+    }
+
+    fun answerAuth(answer: AuthAnswer) {
+        auth?.let { client.answerAuth(it.id, answer) }
+        auth = null
+    }
+
+    fun pause() {
+        shown = false
+        chat?.storeDrafts()
+        chat?.setActive(false)
+        call.appShown(false)
+        client.profile(ProfileCommand.PausePresence(true))
+    }
+
+    fun resume() {
+        shown = true
+        followPush()
+        chat?.setActive(true)
+        call.appShown(true)
+        client.profile(ProfileCommand.PausePresence(false))
+    }
+
+    internal fun chatOf(roomId: String) = chat?.takeIf { it.room.id == roomId }
+
+    internal fun leave(userId: String = "") {
+        chat = null
+        auth = null
+        locked = false
+        pendingOpen = null
+        overlay = null
+        page = null
+        manage = null
+        rules = null
+        before = null
+        settings = SettingsModel(client, toasts, ::failed).also {
+            it.accounts = settings.accounts
+            it.active = settings.active
+        }
+        rooms.close()
+        people = PeopleModel(client, userId)
+        rooms = RoomsModel(client, people, preferences, scope)
+    }
+
+    fun failed(problem: Problem) {
+        val offline = rooms.view.connection != Connection.ONLINE
+        if (!problem.cancelled && !(offline && problem.offline)) {
+            toasts.error(problem.message)
+        }
+    }
+}

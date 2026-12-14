@@ -1,0 +1,240 @@
+package dev.alessiodam.kith.chat
+
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.alessiodam.kith.core.Image
+import dev.alessiodam.kith.core.MediaRef
+import dev.alessiodam.kith.core.Video
+import dev.alessiodam.kith.core.decodeBlurhash
+import dev.alessiodam.kith.state.LocalPictures
+import dev.alessiodam.kith.state.LocalPreferences
+import dev.alessiodam.kith.state.Picture
+import dev.alessiodam.kith.theme.Icons
+import dev.alessiodam.kith.theme.LocalType
+import dev.alessiodam.kith.theme.Palette
+import dev.alessiodam.kith.theme.Shapes
+import dev.alessiodam.kith.theme.Sizes
+import dev.alessiodam.kith.ui.Glyph
+import dev.alessiodam.kith.ui.Line
+import dev.alessiodam.kith.ui.Text
+import java.nio.ByteBuffer
+
+private val MaxWidth = 400.dp
+private val MaxHeight = 320.dp
+private val MinSide = 48.dp
+private val StickerSide = 180.dp
+private val FallbackWidth = 280.dp
+private const val FALLBACK_RATIO = 4f / 3f
+private val SmallestText = 160.dp
+private val PlaySize = 56.dp
+private const val BLUR_SIZE = 32
+
+fun fit(width: UInt?, height: UInt?, maxWidth: Dp, maxHeight: Dp = MaxHeight): Pair<Dp, Float> {
+    if (width == null || height == null || width == 0u || height == 0u) {
+        return minOf(FallbackWidth, maxWidth) to FALLBACK_RATIO
+    }
+    val ratio = (width.toFloat() / height.toFloat())
+        .coerceIn(MinSide / maxHeight, maxWidth / MinSide)
+    val byHeight = maxHeight * ratio
+    val natural = width.toInt().coerceAtMost(maxWidth.value.toInt()).dp
+    return minOf(maxWidth, byHeight, natural).coerceAtLeast(minOf(MinSide, byHeight)) to ratio
+}
+
+@Composable
+fun PictureAttachment(image: Image) {
+    val actions = LocalChatActions.current
+    BoxWithConstraints(Modifier.padding(top = Sizes.Gap / 2)) {
+        val limit = if (image.sticker) StickerSide else MaxHeight
+        val (width, ratio) = fit(image.width, image.height, minOf(maxWidth, MaxWidth), limit)
+        RemotePicture(
+            image.media,
+            thumbnail = !image.animated,
+            width,
+            ratio,
+            if (image.sticker) "Sticker, ${image.name}" else "Picture, ${image.name}",
+            { if (!image.sticker) actions.openPicture(image) },
+            image.blurhash,
+        )
+    }
+}
+
+@Composable
+fun RemotePicture(
+    media: MediaRef,
+    thumbnail: Boolean,
+    width: Dp,
+    ratio: Float,
+    label: String,
+    onClick: () -> Unit,
+    blurhash: String? = null,
+) {
+    val pictures = LocalPictures.current
+    val pixels = with(LocalDensity.current) { width.roundToPx() }
+    val picture = pictures?.get(media, thumbnail, pixels) ?: Picture.Loading
+    if (picture == Picture.Loading) {
+        LaunchedEffect(media) { pictures?.load(media, thumbnail, pixels) }
+    }
+    val failed = picture == Picture.Failed
+    Box(
+        Modifier
+            .width(width)
+            .aspectRatio(ratio)
+            .clip(Shapes.Small)
+            .background(if (picture is Picture.Ready) Palette.Background else Palette.Field)
+            .messageTap(if (failed) "Try again" else "Open") {
+                if (failed) pictures?.retry(media, thumbnail, pixels) else onClick()
+            }
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        when (picture) {
+            is Picture.Ready -> DrawnPicture(picture)
+            Picture.Loading -> blurhash?.let { Blur(it) }
+            Picture.Failed -> if (width < SmallestText) {
+                Glyph(Icons.AlertCircle, color = Palette.Muted)
+            } else Text(
+                "Couldn't load this picture. Tap to try again.",
+                Modifier.padding(Sizes.Gap),
+                style = LocalType.current.label,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Blur(hash: String) {
+    val blur = remember(hash) {
+        decodeBlurhash(hash, BLUR_SIZE.toUInt(), BLUR_SIZE.toUInt())?.let { pixels ->
+            Bitmap.createBitmap(BLUR_SIZE, BLUR_SIZE, Bitmap.Config.ARGB_8888)
+                .apply { copyPixelsFromBuffer(ByteBuffer.wrap(pixels)) }
+                .asImageBitmap()
+        }
+    } ?: return
+    androidx.compose.foundation.Image(
+        blur,
+        null,
+        Modifier.fillMaxSize(),
+        contentScale = ContentScale.FillBounds,
+    )
+}
+
+@Composable
+fun DrawnPicture(
+    picture: Picture.Ready,
+    modifier: Modifier = Modifier,
+    fits: Boolean = false,
+) {
+    val drawable = picture.drawable
+    var frame by remember(drawable) { mutableIntStateOf(0) }
+    val animates = LocalPreferences.current?.now?.animateGifs != false
+    if (drawable is AnimatedImageDrawable && animates) {
+        DisposableEffect(drawable) {
+            drawable.callback = FrameCallback { frame += 1 }
+            drawable.start()
+            onDispose {
+                drawable.stop()
+                drawable.callback = null
+            }
+        }
+    }
+    Box(
+        modifier
+            .fillMaxSize()
+            .drawBehind {
+                frame
+                drawable.bounds = boundsOf(drawable, size, fits)
+                drawIntoCanvas { drawable.draw(it.nativeCanvas) }
+            },
+    )
+}
+
+private fun boundsOf(drawable: Drawable, size: Size, fits: Boolean): Rect {
+    val width = size.width.toInt()
+    val height = size.height.toInt()
+    if (!fits || drawable.intrinsicWidth <= 0 || drawable.intrinsicHeight <= 0) {
+        return Rect(0, 0, width, height)
+    }
+    val scale = minOf(
+        size.width / drawable.intrinsicWidth,
+        size.height / drawable.intrinsicHeight,
+    )
+    val left = (width - drawable.intrinsicWidth * scale).toInt() / 2
+    val top = (height - drawable.intrinsicHeight * scale).toInt() / 2
+    return Rect(left, top, width - left, height - top)
+}
+
+@Composable
+fun VideoAttachment(video: Video) {
+    val actions = LocalChatActions.current
+    BoxWithConstraints(Modifier.padding(top = Sizes.Gap / 2)) {
+        val (width, ratio) = fit(video.width, video.height, minOf(maxWidth, MaxWidth))
+        val open = { actions.playVideo(video.media, video.name) }
+        val label = "Video, ${video.name}"
+        val poster = video.poster
+        if (poster == null) {
+            Box(
+                Modifier
+                    .width(width)
+                    .aspectRatio(ratio)
+                    .background(Palette.Surface, Shapes.Small)
+                    .messageTap("Play", onTap = open)
+                    .semantics { contentDescription = label },
+            )
+        } else {
+            RemotePicture(poster, true, width, ratio, label, open)
+        }
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .size(PlaySize)
+                .background(Palette.Scrim, Shapes.Panel),
+            contentAlignment = Alignment.Center,
+        ) {
+            Glyph(Icons.Play, color = Palette.TextBright)
+        }
+        video.durationMs?.let {
+            Line(
+                durationLabel(it),
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(Sizes.Gap)
+                    .background(Palette.Background, Shapes.Small)
+                    .padding(horizontal = Sizes.Gap / 2),
+                style = LocalType.current.small,
+                color = Palette.Text,
+            )
+        }
+    }
+}

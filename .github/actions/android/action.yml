@@ -1,0 +1,33 @@
+name: Android
+description: Installs what the Android app is built with
+inputs:
+  target:
+    description: The Rust target of the library
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: 21
+        cache: gradle
+    - shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        ndk=30.0.16248370
+        yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > /dev/null
+        echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends clang cmake
+        rustup update stable --no-self-update
+        rustup default stable
+        rustup component add clippy
+        rustup target add "$TARGET"
+    - uses: Swatinem/rust-cache@v2
+      with:
+        cache-on-failure: true
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+    - shell: bash
+      run: command -v cargo-ndk || cargo install cargo-ndk --version 4.1.2 --locked

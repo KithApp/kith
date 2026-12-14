@@ -1,0 +1,140 @@
+name: packages
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: Sign the Android app and turn on its push notifications
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: packaging/linux/dependencies.sh
+      - run: rustup update stable --no-self-update && rustup default stable
+      - name: Get the NVIDIA headers
+        run: echo "CUDA_HOME=$(packaging/linux/nvidia-headers.sh "$RUNNER_TEMP/cuda")" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --release --locked -p kith-desktop
+      - run: packaging/linux/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kith-linux-x86_64
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/gstreamer
+      - run: rustup update stable --no-self-update
+      - run: rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --release --locked -p kith-desktop
+      - name: Install the packer for the installer
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^velopack = "(.*)"').Matches.Groups[1].Value
+          dotnet tool install --global vpk --version $version
+          Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.dotnet\tools"
+      - run: packaging\windows\package.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kith-windows-x86_64
+          path: |
+            dist/*.zip
+            dist/installer/*
+          if-no-files-found: error
+      - name: Start the packaged app
+        run: |
+          $env:PATH = "$env:GSTREAMER_ROOT\bin;$env:PATH"
+          packaging\windows\smoke.ps1
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots-windows
+          path: screenshots
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            architecture: arm64
+          - runner: macos-26-intel
+            architecture: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/gstreamer
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --release --locked -p kith-desktop
+      - run: packaging/macos/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kith-macos-${{ matrix.architecture }}
+          path: dist/*.dmg
+          if-no-files-found: error
+      - name: Start the packaged app
+        run: |
+          sudo mv /Library/Frameworks/GStreamer.framework /Library/Frameworks/GStreamer.hidden
+          packaging/macos/smoke.sh
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots-macos-${{ matrix.architecture }}
+          path: screenshots
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: ${{ inputs.release && 'release' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/android
+        with:
+          target: aarch64-linux-android
+      - name: Get the signing key and the push settings
+        if: inputs.release
+        env:
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          umask 077
+          mkdir -p secrets
+          printf %s "${GOOGLE_SERVICES:?}" > secrets/google-services.json
+          printf %s "${KEYSTORE:?}" | base64 -d > secrets/release.keystore
+          printf %s "${PASSWORD:?}" > secrets/keystore-password
+      - run: packaging/android/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kith-android-arm64
+          path: dist/*.apk
+          if-no-files-found: error
+      - if: always()
+        run: rm -rf secrets

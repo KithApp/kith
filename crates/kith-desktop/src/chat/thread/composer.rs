@@ -1,0 +1,100 @@
+use std::mem::swap;
+
+use gpui::{AnyElement, Context, Entity, ExternalPaths, div, prelude::*};
+use kith_core::{Draft, Mention};
+
+use crate::{emoji::Completion, input::TextInput};
+
+use super::super::{ChatView, attachments::Pending, compose::Compose, mention::Suggestion};
+
+pub struct Slot {
+    composer: Entity<TextInput>,
+    compose: Compose,
+    pending: Vec<Pending>,
+    completion: Option<Completion<Suggestion>>,
+    mentions: Vec<Mention>,
+    saved_draft: Draft,
+}
+
+impl Slot {
+    pub fn pending(&mut self) -> std::slice::IterMut<'_, Pending> {
+        self.pending.iter_mut()
+    }
+
+    pub fn new(composer: Entity<TextInput>) -> Self {
+        Self {
+            composer,
+            compose: Compose::New,
+            pending: Vec::new(),
+            completion: None,
+            mentions: Vec::new(),
+            saved_draft: Draft::default(),
+        }
+    }
+}
+
+impl ChatView {
+    pub fn activate_thread(&mut self, active: bool, cx: &mut Context<Self>) {
+        if self
+            .thread
+            .as_ref()
+            .is_some_and(|thread| thread.active != active)
+        {
+            self.store_draft(cx);
+            self.add_menu = false;
+            self.toggle_active_composer();
+            cx.notify();
+        }
+    }
+
+    fn toggle_active_composer(&mut self) {
+        let Some(thread) = &mut self.thread else {
+            return;
+        };
+        thread.active = !thread.active;
+        let slot = &mut thread.slot;
+        swap(&mut self.composer, &mut slot.composer);
+        swap(&mut self.compose, &mut slot.compose);
+        swap(&mut self.pending, &mut slot.pending);
+        swap(&mut self.completion, &mut slot.completion);
+        swap(&mut self.saved_draft, &mut slot.saved_draft);
+        let stashed = std::mem::take(&mut slot.mentions);
+        let drafted = self.take_mentions();
+        if let Some(thread) = &mut self.thread {
+            thread.slot.mentions = drafted;
+        }
+        for mention in stashed {
+            self.draft_mention(mention);
+        }
+    }
+
+    pub fn render_pane_composer(&mut self, thread: bool, cx: &mut Context<Self>) -> AnyElement {
+        let inactive = self.thread.is_some() && self.composing_in_thread() != thread;
+        if inactive {
+            self.toggle_active_composer();
+        }
+        let composer = self.render_composer(!inactive, cx);
+        if inactive {
+            self.toggle_active_composer();
+        }
+        div()
+            .id(if thread {
+                "thread-composer"
+            } else {
+                "room-composer"
+            })
+            .capture_any_mouse_down(cx.listener(move |this, _, _, cx| {
+                if this.composing_in_thread() != thread {
+                    this.activate_thread(thread, cx);
+                    this.refocus_composer = true;
+                }
+            }))
+            .child(composer)
+            .into_any_element()
+    }
+
+    pub fn drop_files_in(&mut self, thread: bool, paths: &ExternalPaths, cx: &mut Context<Self>) {
+        self.activate_thread(thread, cx);
+        self.drop_files(paths, cx);
+    }
+}

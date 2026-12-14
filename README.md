@@ -1,0 +1,119 @@
+<div align="center">
+
+<img src="assets/kith-icon.svg" width="112" alt="Kith logo">
+
+# Kith
+
+A Matrix client for text, voice and video, written in Rust.
+
+![Rust](https://img.shields.io/badge/Rust-2024-a8785a?style=flat-square&logo=rust&logoColor=white)
+![Matrix](https://img.shields.io/badge/Matrix-client-5a7aa8?style=flat-square&logo=matrix&logoColor=white)
+![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-6f986c?style=flat-square)
+[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-886fa5?style=flat-square)](LICENSE.md)
+
+</div>
+
+Kith brings spaces, rooms, direct messages, calls and screen sharing into one small app that stays quiet in the background. It works with your own homeserver or a public one like matrix.org.
+
+## Install
+
+Download Kith from the [releases](https://github.com/alessiodam/kith/releases):
+
+| System | File |
+| --- | --- |
+| Windows | `KithApp-win-Setup.exe`, it keeps itself up to date |
+| macOS 13 or newer | `kith-<version>-macos-arm64.dmg` for Apple chips, `x86_64` for Intel |
+| Debian and Ubuntu | `kith_<version>_amd64.deb` |
+| Other Linux | `kith-<version>-linux-x86_64.tar.gz`, needs GStreamer with its base, good and bad plugins |
+| Android 10 or newer | `kith-<version>-android-arm64.apk` |
+
+The Windows and macOS files are not signed with a paid certificate, so both systems warn you the first time. On macOS, allow Kith in the system settings under Privacy & Security.
+
+## Build it yourself
+
+You need the newest stable [Rust](https://rustup.rs) and the source:
+
+```sh
+git clone https://github.com/alessiodam/kith.git
+cd kith
+```
+
+<details>
+<summary><b>Linux</b></summary>
+
+On Debian and Ubuntu, build a package and install it:
+
+```sh
+packaging/linux/dependencies.sh
+cargo build --release --locked -p kith-desktop
+packaging/linux/package.sh
+sudo apt install ./dist/kith_*_amd64.deb
+```
+
+On other distributions, install the matching libraries from [`dependencies.sh`](packaging/linux/dependencies.sh) and the base, good and bad plugins of GStreamer. Then run `cargo install-kith`, which puts `kith` in `~/.cargo/bin`.
+
+</details>
+
+<details>
+<summary><b>Windows</b></summary>
+
+Install the runtime and the development files of [GStreamer](https://gstreamer.freedesktop.org/download/) for MSVC, then build:
+
+```powershell
+$env:GSTREAMER_ROOT = "C:\gstreamer\1.0\msvc_x86_64"
+$env:PKG_CONFIG = "$env:GSTREAMER_ROOT\bin\pkg-config.exe"
+$env:PKG_CONFIG_PATH = "$env:GSTREAMER_ROOT\lib\pkgconfig"
+$env:PATH = "$env:GSTREAMER_ROOT\bin;$env:PATH"
+cargo run --release -p kith-desktop
+```
+
+</details>
+
+<details>
+<summary><b>macOS</b></summary>
+
+Needs macOS 13 or newer. Install the runtime and the development package of [GStreamer](https://gstreamer.freedesktop.org/download/), then build the app:
+
+```sh
+export GSTREAMER_ROOT=/Library/Frameworks/GStreamer.framework/Versions/1.0
+export PKG_CONFIG=$GSTREAMER_ROOT/bin/pkg-config
+export PKG_CONFIG_PATH=$GSTREAMER_ROOT/lib/pkgconfig
+export MACOSX_DEPLOYMENT_TARGET=13.0
+export RUSTFLAGS="-C link-arg=-Wl,-rpath,$GSTREAMER_ROOT/lib -C link-arg=-Wl,-headerpad_max_install_names"
+cargo build --release --locked -p kith-desktop
+packaging/macos/package.sh
+open dist/kith-*.dmg
+```
+
+Drag Kith to Applications.
+
+</details>
+
+<details>
+<summary><b>Android</b></summary>
+
+Needs Android 10 or newer. Install the Android SDK with NDK, connect your phone with USB debugging on, and run:
+
+```sh
+cargo install cargo-ndk
+rustup target add aarch64-linux-android
+cd android
+./gradlew assembleDebug -Pkith.targets=arm64-v8a -Pkith.profile=release
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+A build without your own Firebase settings has no push notifications.
+
+</details>
+
+**iOS** is coming soon.
+
+## Contributing
+
+Bug reports, ideas and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to start.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md). You can use, change and share Kith for any noncommercial purpose. The bundled fonts keep their own licenses, which are in [`assets/fonts`](assets/fonts).
+
+Required Notice: Copyright 2026 Alessio D'Ambrosio (https://github.com/alessiodam/kith)

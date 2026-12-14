@@ -1,0 +1,68 @@
+name: kith
+services:
+  synapse:
+    image: matrixdotorg/synapse:v1.167.0
+    environment:
+      SYNAPSE_CONFIG_PATH: /config/homeserver.yaml
+      UID: 0
+      GID: 0
+    volumes:
+      - ./homeserver.yaml:/config/homeserver.yaml:ro
+      - synapse:/data
+    configs:
+      - source: lk-jwt-service
+        target: /config/lk-jwt-service.yaml
+    ports:
+      - 127.0.0.1:8008:8008
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          node_ip: 127.0.0.1
+        keys:
+          devkey: devsecret-devsecret-devsecret-devsecret
+        room:
+          auto_create: false
+        webhook:
+          api_key: devkey
+          urls:
+            - http://localhost:8080/sfu_webhook
+    ports:
+      - 127.0.0.1:7880:7880
+      - 127.0.0.1:7881:7881
+      - 127.0.0.1:7882:7882/udp
+  lk-jwt-service:
+    image: ghcr.io/element-hq/lk-jwt-service:0.11.0
+    network_mode: service:livekit
+    environment:
+      LIVEKIT_URL: ws://localhost:7880
+      LIVEKIT_KEY: devkey
+      LIVEKIT_SECRET: devsecret-devsecret-devsecret-devsecret
+      LIVEKIT_HS_SERVER_NAME: localhost
+      LIVEKIT_AS_REGISTRATION_FILE: /config/lk-jwt-service.yaml
+      LIVEKIT_CS_API_URL_OVERRIDES: localhost=http://synapse:8008
+      LIVEKIT_CAN_UPDATE_OWN_METADATA: "true"
+    configs:
+      - source: lk-jwt-service
+        target: /config/lk-jwt-service.yaml
+configs:
+  lk-jwt-service:
+    content: |
+      id: lk-jwt-service
+      as_token: dev-lk-jwt-service-as-token
+      hs_token: dev-lk-jwt-service-hs-token
+      sender_localpart: _lk_jwt_service
+      namespaces:
+        users:
+          - exclusive: false
+            regex: ".*"
+      url: null
+      io.element.msc4502.scopes: ["urn:matrix:client:io.element.msc4502:rooms:is_joined"]
+      io.element.msc4512.proxy_prefix: rtc/livekit
+      io.element.msc4512.proxy_url: http://livekit:8080
+volumes:
+  synapse:

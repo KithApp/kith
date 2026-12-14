@@ -1,0 +1,213 @@
+package dev.alessiodam.kith.chat
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import dev.alessiodam.kith.core.MessageId
+import dev.alessiodam.kith.state.LocalBlocks
+import dev.alessiodam.kith.theme.Icons
+import dev.alessiodam.kith.theme.Sizes
+import dev.alessiodam.kith.ui.Dots
+import dev.alessiodam.kith.ui.IconButton
+import dev.alessiodam.kith.ui.Text
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private const val LOAD_AHEAD = 15
+private const val NEAR_END = 3
+private const val HIGHLIGHT_MS = 2_500L
+
+@Composable
+fun TimelineView(
+    rows: List<ChatRow>,
+    revealed: Map<String, Set<Int>>,
+    expandedRuns: Set<String>,
+    target: String?,
+    focused: Boolean,
+    reachedStart: Boolean,
+    clock: Clock,
+    modifier: Modifier = Modifier,
+    pagesLoaded: Int = 0,
+    sent: Int = 0,
+    inThread: Boolean = false,
+) {
+    val list = rememberLazyListState()
+    val actions = LocalChatActions.current
+    val blocks = LocalBlocks.current
+    val newestFirst = remember(rows) { rows.asReversed() }
+    if (!focused) {
+        StickToEnd(list, newestFirst.firstOrNull()?.key)
+    }
+    val highlighted = jumpTarget(list, newestFirst, target, actions)
+    val nearEnd by remember { derivedStateOf { list.firstVisibleItemIndex < NEAR_END } }
+    LaunchedEffect(nearEnd, focused, pagesLoaded, rows.size) {
+        if (nearEnd && focused) {
+            actions.loadNewer()
+        }
+    }
+    LaunchedEffect(sent) {
+        if (sent > 0) {
+            list.scrollToItem(0)
+        }
+    }
+    val nearStart by remember {
+        derivedStateOf {
+            val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= list.layoutInfo.totalItemsCount - LOAD_AHEAD
+        }
+    }
+    LaunchedEffect(nearStart, pagesLoaded, rows.size, reachedStart) {
+        if (nearStart && !reachedStart && rows.isNotEmpty()) {
+            actions.loadOlder()
+        }
+    }
+    val newest by rememberUpdatedState(newestFirst)
+    LaunchedEffect(list) {
+        snapshotFlow { if (list.isScrollInProgress) -1 else list.firstVisibleItemIndex }
+            .collect { first ->
+                if (first >= 0) {
+                    actions.reading(if (first <= NEAR_END) null else lastSent(newest, first))
+                }
+            }
+    }
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            list,
+            reverseLayout = true,
+            contentPadding = PaddingValues(vertical = Sizes.Gap),
+        ) {
+            itemsIndexed(
+                newestFirst,
+                key = { _, row -> row.key },
+                contentType = { _, row -> row::class },
+            ) { index, row ->
+                val hidden = hiddenReason(row, blocks)
+                if (hidden != null) {
+                    val older = newestFirst.getOrNull(index + 1)
+                    if (older == null || hiddenReason(older, blocks) == null) {
+                        HiddenLine(hidden) { blocks?.show(hiddenRun(newestFirst, index, blocks)) }
+                    }
+                    return@itemsIndexed
+                }
+                Column {
+                    if (row is ChatRow.Text && row.unreadStart) {
+                        NewLine()
+                    }
+                    when (row) {
+                        is ChatRow.Day -> DayLine(row.label)
+                        is ChatRow.Change -> ChangeLine(row, row.run?.head in expandedRuns)
+                        is ChatRow.Text -> MessageItem(
+                            row,
+                            revealed[row.key].orEmpty(),
+                            row.key == highlighted,
+                            clock,
+                            !inThread,
+                        )
+                    }
+                }
+            }
+            if (!reachedStart) {
+                item("older") {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(Sizes.Row),
+                        contentAlignment = Alignment.Center,
+                    ) { Dots() }
+                }
+            }
+        }
+        UnreadBar(list, newestFirst, onJump = actions::jumpToUnread)
+        ToEnd(list, focused, actions::toNewest, Modifier.align(Alignment.BottomEnd))
+    }
+}
+
+private fun lastSent(newestFirst: List<ChatRow>, from: Int): MessageId? =
+    newestFirst.asSequence().drop(from)
+        .firstNotNullOfOrNull { row -> (row as? ChatRow.Text)?.message?.id?.takeIf { it.sent } }
+
+@Composable
+private fun jumpTarget(
+    list: LazyListState,
+    newestFirst: List<ChatRow>,
+    target: String?,
+    actions: ChatActions,
+): String? {
+    var shown by remember { mutableStateOf<String?>(null) }
+    val index = remember(newestFirst, target) {
+        if (target == null) {
+            -1
+        } else {
+            newestFirst.indexOfFirst { it is ChatRow.Text && it.message.id.value == target }
+        }
+    }
+    LaunchedEffect(index >= 0, target) {
+        if (index >= 0) {
+            shown = newestFirst[index].key
+            list.scrollToItem(index, -list.layoutInfo.viewportSize.height / 2)
+            actions.landed()
+        }
+    }
+    LaunchedEffect(shown) {
+        if (shown != null) {
+            delay(HIGHLIGHT_MS)
+            shown = null
+        }
+    }
+    return shown
+}
+
+@Composable
+private fun StickToEnd(list: LazyListState, newest: String?) {
+    val atEnd by remember {
+        derivedStateOf { list.firstVisibleItemIndex <= 1 && !list.isScrollInProgress }
+    }
+    val follows by rememberUpdatedState(atEnd)
+    LaunchedEffect(newest) {
+        if (follows) {
+            list.scrollToItem(0)
+        }
+    }
+}
+
+@Composable
+private fun ToEnd(
+    list: LazyListState,
+    focused: Boolean,
+    onNewest: () -> Unit,
+    modifier: Modifier,
+) {
+    val away by remember { derivedStateOf { list.firstVisibleItemIndex > NEAR_END } }
+    val scope = rememberCoroutineScope()
+    if (away || focused) {
+        IconButton(
+            Icons.ArrowDown,
+            "Go to the newest message",
+            { if (focused) onNewest() else scope.launch { list.scrollToItem(0) } },
+            modifier.padding(Sizes.Padding),
+            selected = true,
+        )
+    }
+}
