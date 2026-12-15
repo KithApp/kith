@@ -9,7 +9,7 @@ if [[ $version == *-* ]]; then
 else
     dev=${version%.*}.$((${version##*.} + 1))-dev.$build
 fi
-sed -i.old "0,/^version = \"$version\"/s//version = \"$dev\"/" "$root/Cargo.toml"
+sed -i.old "s/^version = \"$version\"/version = \"$dev\"/" "$root/Cargo.toml"
 awk -v old="version = \"$version\"" -v new="version = \"$dev\"" '
     /^name = / { own = /^name = "kith-/ }
     own && $0 == old { $0 = new }

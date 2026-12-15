@@ -114,6 +114,12 @@ Remove-Item $inspect
 if ($missing) { throw "the bundled GStreamer does not find: $($missing -join ', ')" }
 Write-Host "the bundled GStreamer finds its plugins"
 
+$settings = Join-Path $env:APPDATA "kith\settings.toml"
+if (-not (Test-Path $settings)) {
+    New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
+    Set-Content $settings "problem_reports = false"
+}
+
 $app = Start-Kith
 Wait-Window $app
 Start-Sleep 5

@@ -95,6 +95,12 @@ stop() {
     wait "$app" || true
 }
 
+settings="$HOME/Library/Application Support/kith/settings.toml"
+if [ ! -f "$settings" ]; then
+    mkdir -p "$(dirname "$settings")"
+    echo "problem_reports = false" > "$settings"
+fi
+
 "$kith" 2> "$errors" &
 app=$!
 wait_for_window
