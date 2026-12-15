@@ -28,7 +28,7 @@ nav = [
 
 [project.theme]
 language = "en"
-logo = "assets/kith-icon.svg"
+logo = "assets/kith-wordmark-dark.svg"
 favicon = "assets/kith-icon.svg"
 font = false
 features = [

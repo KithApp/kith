@@ -2,7 +2,7 @@ use std::sync::{Arc, LazyLock};
 
 use gpui::{Image, ImageFormat, Img, img, prelude::*, px};
 
-const WORDMARK_ASPECT: f32 = 320.0 / 96.0;
+const WORDMARK_ASPECT: f32 = 198.0 / 96.0;
 
 static MARK: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg(include_bytes!("../../../assets/kith-mark.svg")));

@@ -90,3 +90,38 @@
 [data-channels] small {
   grid-column: 2;
 }
+
+.md-typeset h1 img[alt="Kith"] {
+  margin-left: -19px;
+}
+
+.md-header__topic:first-child .md-ellipsis {
+  display: block;
+  width: 4.2rem;
+  height: 2.4rem;
+  font-size: 0;
+  background: url("../assets/kith-wordmark-dark.svg") left center / auto 2rem no-repeat;
+}
+
+[data-md-color-scheme="slate"] .md-header__topic:first-child .md-ellipsis {
+  background-image: url("../assets/kith-wordmark.svg");
+}
+
+[data-md-color-scheme="slate"] .md-logo img {
+  content: url("../assets/kith-wordmark.svg");
+}
+
+.md-header .md-logo img {
+  width: auto;
+  height: 2rem;
+}
+
+.md-nav--primary > .md-nav__title {
+  font-size: 0;
+}
+
+@media screen and (min-width: 76.25em) {
+  .md-header__topic:first-child .md-ellipsis {
+    visibility: hidden;
+  }
+}

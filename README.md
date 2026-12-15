@@ -1,8 +1,11 @@
 <div align="center">
 
-<img src="assets/kith-icon.svg" width="112" alt="Kith logo">
-
-# Kith
+<h1>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="assets/kith-wordmark.svg">
+<img src="assets/kith-wordmark-dark.svg" height="96" alt="Kith">
+</picture>
+</h1>
 
 A Matrix client for text, voice and video, written in Rust.
 

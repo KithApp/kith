@@ -5,9 +5,7 @@ hide:
   - toc
 ---
 
-![Kith logo](assets/kith-icon.svg){ width="96" }
-
-# Kith
+# ![Kith](assets/kith-wordmark-dark.svg#only-light){ width="198" } ![Kith](assets/kith-wordmark.svg#only-dark){ width="198" }
 
 A Matrix client for text, voice and video. Spaces, rooms, direct messages, calls and screen sharing in one small app that stays quiet in the background.
 

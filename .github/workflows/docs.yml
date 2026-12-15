@@ -7,6 +7,7 @@ on:
       - "docs/**"
       - "zensical.toml"
       - "assets/kith-icon.svg"
+      - "assets/kith-wordmark*.svg"
       - "assets/fonts/IBMPlex*"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
