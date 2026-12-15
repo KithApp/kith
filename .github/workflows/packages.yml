@@ -148,7 +148,7 @@ jobs:
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    environment: ${{ inputs.release && 'release' || '' }}
+    environment: ${{ inputs.release && 'release' || inputs.dev && 'dev' || '' }}
     steps:
       - uses: actions/checkout@v7
       - if: inputs.dev
@@ -158,7 +158,7 @@ jobs:
         with:
           target: aarch64-linux-android
       - name: Get the signing key and the push settings
-        if: inputs.release
+        if: inputs.release || inputs.dev
         env:
           GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES_JSON }}
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}

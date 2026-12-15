@@ -46,7 +46,8 @@ val kithVersion = providers
 fun versionCodeOf(version: String): Int {
     val (major, minor, patch) = version.substringBefore("-").split(".").map(String::toInt)
     val label = version.substringAfter("-", "")
-    val step = if (label.isEmpty()) finalStep else label.takeLastWhile(Char::isDigit).toIntOrNull() ?: 0
+    val candidate = label.substringBefore("dev").trimEnd('.')
+    val step = if (label.isEmpty()) finalStep else candidate.takeLastWhile(Char::isDigit).toIntOrNull() ?: 0
     require(minor < 100 && patch < 100 && (label.isEmpty() || step < finalStep)) {
         "$version does not fit into an Android version code"
     }

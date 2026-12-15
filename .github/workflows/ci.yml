@@ -131,6 +131,7 @@ jobs:
     uses: ./.github/workflows/packages.yml
     with:
       dev: ${{ github.ref == 'refs/heads/main' && github.run_number || '' }}
+    secrets: inherit
 
   dev-release:
     if: github.ref == 'refs/heads/main'
@@ -139,6 +140,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - id: version
@@ -148,6 +151,9 @@ jobs:
           pattern: kith-*
           path: files
           merge-multiple: true
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: files/**
       - name: Put the new files into the dev release
         env:
           GH_TOKEN: ${{ github.token }}
