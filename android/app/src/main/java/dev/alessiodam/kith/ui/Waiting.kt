@@ -8,18 +8,29 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
@@ -95,4 +106,39 @@ private fun Bar(width: Float) {
             .height(BarHeight)
             .background(Palette.Field, Shapes.Small),
     )
+}
+
+@Immutable
+class Running(val label: String, val cancel: (() -> Unit)?)
+
+val LocalWorking = compositionLocalOf<Running?> { null }
+
+@Composable
+fun BoxScope.WorkingLine() {
+    val work = LocalWorking.current ?: return
+    Row(
+        Modifier
+            .align(Alignment.TopCenter)
+            .statusBarsPadding()
+            .clip(Shapes.Small)
+            .background(Palette.Surface)
+            .padding(horizontal = Sizes.Gap, vertical = Sizes.Gap / 4),
+        horizontalArrangement = Arrangement.spacedBy(Sizes.Padding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.clearAndSetSemantics {
+                contentDescription = work.label
+                liveRegion = LiveRegionMode.Polite
+            },
+            horizontalArrangement = Arrangement.spacedBy(Sizes.Gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Dots()
+            Line(work.label, style = LocalType.current.small, color = Palette.TextSecondary)
+        }
+        work.cancel?.let {
+            TextLink("Cancel", it, Modifier.defaultMinSize(minWidth = Sizes.Row))
+        }
+    }
 }

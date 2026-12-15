@@ -6,14 +6,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,11 +35,13 @@ import dev.alessiodam.kith.ui.IconButton
 import dev.alessiodam.kith.ui.Keyboards
 import dev.alessiodam.kith.ui.MenuRow
 import dev.alessiodam.kith.ui.Sheet
+import dev.alessiodam.kith.ui.SheetTitle
 
 private const val HEIGHT = 0.78f
 private const val SHORT_HEIGHT = 1f
 private const val SHORT_WINDOW = 480
 private const val TONES = 6
+private const val PICKER = "picker"
 
 enum class PickerTab(val label: String, val hint: String) {
     Emoji("Emoji", "Search emoji"),
@@ -48,6 +53,7 @@ class PickerTarget(
     val emoji: (Emoji) -> Unit,
     val gif: ((Gif, GifView) -> Unit)? = null,
     val sticker: ((Sticker) -> Unit)? = null,
+    val remove: (() -> Unit)? = null,
 )
 
 @Composable
@@ -63,84 +69,95 @@ fun PickerSheet(
     var tones by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<Emoji?>(null) }
     var heldGif by remember { mutableStateOf<Gif?>(null) }
-    var tagged by remember { mutableStateOf<Gif?>(null) }
+    var tagging by remember { mutableStateOf(false) }
     val search = rememberTextFieldState()
     val query = search.text.toString()
     LaunchedEffect(Unit) { emoji.ensurePacks() }
     val short = LocalConfiguration.current.screenHeightDp < SHORT_WINDOW
+    val kept = rememberSaveableStateHolder()
+    val height = Modifier.fillMaxHeight(if (short) SHORT_HEIGHT else HEIGHT)
     Sheet(onClosed, scrolls = false) { sheet ->
-        Column(
-            Modifier.fillMaxHeight(if (short) SHORT_HEIGHT else HEIGHT),
-            verticalArrangement = Arrangement.spacedBy(Sizes.Gap / 2),
-        ) {
-            if (target.gif != null) {
-                Choices(PickerTab.entries.map { it.label }, tab.ordinal) {
-                    tab = PickerTab.entries[it]
+        val menu = held
+        val menuGif = heldGif
+        if (menu != null || menuGif != null) {
+            Column(height.verticalScroll(rememberScrollState())) {
+                when {
+                    menu != null -> EmojiMenu(emoji, menu, { sheet.step { onCopy(it) } }) { held = null }
+                    menuGif != null && tagging -> TagGif(gifs, menuGif) { tagging = false }
+                    menuGif != null -> GifMenu(gifs, menuGif, { tagging = true }) { heldGif = null }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Field(
-                    search,
-                    if (tab == PickerTab.Gifs) gifView.hint else tab.hint,
-                    Modifier.weight(1f),
-                    keyboard = Keyboards.Search,
-                    icon = Icons.Search,
-                )
-                if (tab == PickerTab.Emoji) {
-                    IconButton(Icons.Account, "Skin tone", { tones = !tones }, selected = tones)
-                }
-            }
-            if (tones && tab == PickerTab.Emoji) {
-                ToneRow {
-                    emoji.setTone(it)
-                    tones = false
-                }
-            }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+            return@Sheet
+        }
+        kept.SaveableStateProvider(PICKER) {
+            Column(
+                height,
+                verticalArrangement = Arrangement.spacedBy(Sizes.Gap / 2),
             ) {
-                when (tab) {
-                    PickerTab.Emoji -> EmojiGrid(
-                        emoji,
-                        query,
-                        { picked ->
-                            emoji.used(picked)
-                            target.emoji(picked)
-                            if (target.gif == null) {
-                                sheet.close {}
-                            }
-                        },
-                        { held = it },
+                if (target.gif != null) {
+                    Choices(PickerTab.entries.map { it.label }, tab.ordinal) {
+                        tab = PickerTab.entries[it]
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Field(
+                        search,
+                        if (tab == PickerTab.Gifs) gifView.hint else tab.hint,
+                        Modifier.weight(1f),
+                        keyboard = Keyboards.Search,
+                        icon = Icons.Search,
                     )
-                    PickerTab.Gifs -> GifGrid(
-                        gifs,
-                        gifView,
-                        { gifView = it },
-                        query,
-                        search::setTextAndPlaceCursorAtEnd,
-                        { gif -> sheet.close { target.gif?.invoke(gif, gifView) } },
-                        { heldGif = it },
-                    )
-                    PickerTab.Stickers -> StickerGrid(
-                        emoji,
-                        query,
-                        { sticker -> sheet.close { target.sticker?.invoke(sticker) } },
-                        { held = it.emoji },
-                    )
+                    if (tab == PickerTab.Emoji) {
+                        target.remove?.let {
+                            IconButton(Icons.Delete, "Remove the emoji", { sheet.close(it) })
+                        }
+                        IconButton(Icons.Account, "Skin tone", { tones = !tones }, selected = tones)
+                    }
+                }
+                if (tones && tab == PickerTab.Emoji) {
+                    ToneRow {
+                        emoji.setTone(it)
+                        tones = false
+                    }
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    when (tab) {
+                        PickerTab.Emoji -> EmojiGrid(
+                            emoji,
+                            query,
+                            { picked ->
+                                emoji.used(picked)
+                                target.emoji(picked)
+                                if (target.gif == null) {
+                                    sheet.close {}
+                                }
+                            },
+                            { held = it },
+                        )
+                        PickerTab.Gifs -> GifGrid(
+                            gifs,
+                            gifView,
+                            { gifView = it },
+                            query,
+                            search::setTextAndPlaceCursorAtEnd,
+                            { gif -> sheet.close { target.gif?.invoke(gif, gifView) } },
+                            { heldGif = it },
+                        )
+                        PickerTab.Stickers -> StickerGrid(
+                            emoji,
+                            query,
+                            { sticker -> sheet.close { target.sticker?.invoke(sticker) } },
+                            { held = it.emoji },
+                        )
+                    }
                 }
             }
         }
     }
-    held?.let { EmojiMenu(emoji, it, onCopy) { held = null } }
-    heldGif?.let { gif ->
-        GifMenu(gifs, gif, {
-            tagged = gif
-            heldGif = null
-        }) { heldGif = null }
-    }
-    tagged?.let { TagSheet(gifs, it) { tagged = null } }
 }
 
 @Composable
@@ -160,36 +177,38 @@ private fun EmojiMenu(
     model: EmojiModel,
     emoji: Emoji,
     onCopy: (CopySource) -> Unit,
-    onClosed: () -> Unit,
+    back: () -> Unit,
 ) {
     val favorite = model.isFavorite(emoji)
-    Sheet(onClosed, title = emoji.shortcode?.let { ":${it.trim(':')}:" } ?: emoji.key) { sheet ->
-        MenuRow(
-            if (favorite) Icons.Star else Icons.StarOutline,
-            if (favorite) "Remove from favorites" else "Add to favorites",
-            { sheet.close { model.setFavorite(emoji, !favorite) } },
-        )
-        if (emoji.media != null) {
-            MenuRow(Icons.Copy, "Copy to pack", {
-                sheet.close {
-                    onCopy(model.sticker(emoji.key)?.let(::sourceOf) ?: sourceOf(emoji))
-                }
-            }, opens = true)
-        }
+    SheetTitle(emoji.shortcode?.let { ":${it.trim(':')}:" } ?: emoji.key, back)
+    MenuRow(
+        if (favorite) Icons.Star else Icons.StarOutline,
+        if (favorite) "Remove from favorites" else "Add to favorites",
+        {
+            model.setFavorite(emoji, !favorite)
+            back()
+        },
+    )
+    if (emoji.media != null) {
+        MenuRow(Icons.Copy, "Copy to pack", {
+            onCopy(model.sticker(emoji.key)?.let(::sourceOf) ?: sourceOf(emoji))
+        }, opens = true)
     }
 }
 
 @Composable
-private fun GifMenu(model: GifModel, gif: Gif, onTag: () -> Unit, onClosed: () -> Unit) {
+private fun GifMenu(model: GifModel, gif: Gif, onTag: () -> Unit, back: () -> Unit) {
     val favorite = model.isFavorite(gif.url)
-    Sheet(onClosed) { sheet ->
-        MenuRow(
-            if (favorite) Icons.Star else Icons.StarOutline,
-            if (favorite) "Remove from favorites" else "Add to favorites",
-            { sheet.close { model.setFavorite(gif, !favorite) } },
-        )
-        if (favorite) {
-            MenuRow(Icons.Flag, "Tags", onTag, opens = true)
-        }
+    SheetTitle("GIF", back)
+    MenuRow(
+        if (favorite) Icons.Star else Icons.StarOutline,
+        if (favorite) "Remove from favorites" else "Add to favorites",
+        {
+            model.setFavorite(gif, !favorite)
+            back()
+        },
+    )
+    if (favorite) {
+        MenuRow(Icons.Flag, "Tags", onTag, opens = true)
     }
 }

@@ -1,21 +1,16 @@
 package dev.alessiodam.kith.settings
 
 import android.provider.Settings
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import dev.alessiodam.kith.chat.trimmed
+import androidx.compose.runtime.LaunchedEffect
+import dev.alessiodam.kith.core.TransferCommand
 import dev.alessiodam.kith.picker.TagGroup
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Choices
 import dev.alessiodam.kith.state.Overlay
-import dev.alessiodam.kith.state.openLink
 import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.ButtonKind
-import dev.alessiodam.kith.ui.Field
-import dev.alessiodam.kith.ui.ListRow
+import dev.alessiodam.kith.ui.Keyboards
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.SwitchRow
 
@@ -33,12 +28,25 @@ fun Toggle(
     detail = detail,
 )
 
+private fun callsDetail(offered: Boolean?) = when (offered) {
+    true -> "Calls without a call server go through the relay of your homeserver, so the other person can't see your address. This adds delay and can make sound and video a lot worse. Your homeserver supports this."
+    false -> "Your homeserver has no relay, so it does not support this. Calls without a call server fail while this is on."
+    null -> "Calls without a call server go through a relay of your homeserver, so the other person can't see your address. This adds delay and can make sound and video a lot worse, and not every homeserver has one."
+}
+
+private fun filesDetail(offered: Boolean?) = when (offered) {
+    true -> "Files you send directly go through the relay of your homeserver. This is slower. Your homeserver supports this."
+    false -> "Your homeserver has no relay, so it does not support this. Files you send directly fail while this is on."
+    null -> "Files you send directly go through a relay of your homeserver. This is slower, and not every homeserver has one."
+}
+
 @Composable
 fun PrivacyPage(state: AppState, back: () -> Unit) = SettingsPage(
     "Privacy",
     "Control what other people can see about your activity.",
     back,
 ) {
+    LaunchedEffect(Unit) { state.client.transfer(TransferCommand.CheckRelay) }
     Group("What others see") {
         Toggle(
             state,
@@ -53,6 +61,33 @@ fun PrivacyPage(state: AppState, back: () -> Unit) = SettingsPage(
             "Others see when you are typing.",
             { it.typingNotices },
             { now, on -> now.copy(typingNotices = on) },
+        )
+    }
+    Group("Hide my IP address") {
+        Toggle(
+            state,
+            "In calls",
+            callsDetail(state.settings.hasRelay),
+            { it.hidesAddressInCalls },
+            { now, on -> now.copy(hidesAddressInCalls = on) },
+        )
+        Toggle(
+            state,
+            "In direct files",
+            filesDetail(state.settings.hasRelay),
+            { it.hidesAddress },
+            { now, on -> now.copy(hidesAddress = on) },
+        )
+    }
+    Group("Problem reports") {
+        SwitchRow(
+            "Send anonymous problem reports",
+            state.preferences.crashReports == true,
+            { share ->
+                state.preferences.shareCrashReports(share)
+                state.applyCrashReports()
+            },
+            detail = "Sent when Kith crashes, freezes or can't do something. They help the development of Kith by a LOT. A report has the place in the code and the model and system version of your phone, never your messages, names or account.",
         )
     }
     Group("Ignored people") {
@@ -144,7 +179,6 @@ fun AppearancePage(state: AppState, back: () -> Unit) = SettingsPage(
 
 @Composable
 fun GifsPage(state: AppState, back: () -> Unit) {
-    val key = rememberTextFieldState()
     SettingsPage(
         "GIFs",
         "Search and send GIFs from Klipy, and keep your own library.",
@@ -152,16 +186,10 @@ fun GifsPage(state: AppState, back: () -> Unit) {
     ) {
         Group("Klipy") {
             Note("Needed for Klipy search and trending. Get a free key at partner.klipy.com. It is kept in the key store of your phone.")
-            val save = {
-                if (key.trimmed().isEmpty()) {
-                    state.toasts.error("Paste a Klipy API key first.")
-                } else {
-                    state.client.setKlipyKey(key.trimmed())
-                    key.clearText()
-                    state.toasts.info("Klipy key saved.")
-                }
-            }
-            Field(key, "API key", onDone = save) { Button("Save", save) }
+            SaveField("API key", {
+                state.client.setKlipyKey(it)
+                state.toasts.info("Klipy key saved.")
+            }, keyboard = Keyboards.Url)
             ActionRow(
                 "Remove the key",
                 "Klipy search stops working until you add a key again. Your GIF library stays.",

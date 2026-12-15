@@ -244,6 +244,18 @@ async fn fetch(
     .map_err(Error::Storage)
 }
 
+pub(crate) async fn fetch_small(client: &Client, uri: &MxcUri, limit: usize) -> Option<Vec<u8>> {
+    let mut response = request(client, uri).await.ok()?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if bytes.len() + chunk.len() > limit {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Some(bytes)
+}
+
 async fn request(client: &Client, uri: &MxcUri) -> Result<reqwest::Response, Error> {
     let (server, id) = uri.parts().map_err(|error| Error::matrix(ACTION)(&error))?;
     let mut refreshed = false;

@@ -12,6 +12,7 @@ import dev.alessiodam.kith.core.PresenceInfo
 import dev.alessiodam.kith.core.ProfileCommand
 import dev.alessiodam.kith.core.ProfileSupport
 import dev.alessiodam.kith.core.UserCard
+import dev.alessiodam.kith.settings.ProfileEditor
 
 val LocalPeople = staticCompositionLocalOf<PeopleModel?> { null }
 
@@ -25,7 +26,14 @@ class PeopleModel(private val client: ClientInterface, val userId: String) {
         private set
     var support by mutableStateOf<ProfileSupport?>(null)
     var own by mutableStateOf<OwnProfile?>(null)
+        private set
+    val editor = ProfileEditor()
     private val watched = HashMap<String, Set<String>>()
+
+    fun ownChanged(profile: OwnProfile) {
+        own = profile
+        editor.fill(profile)
+    }
 
     fun presenceChanged(people: Map<String, PresenceInfo>) {
         presence = presence + people

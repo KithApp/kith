@@ -14,24 +14,27 @@ final class SheetScope {
 struct Sheet<Content: View>: View {
     var title: String?
     var scrolls = true
+    var onBack: (() -> Void)?
     let onClosed: () -> Void
     @ViewBuilder let content: (SheetScope) -> Content
 
     init(
         title: String? = nil,
         scrolls: Bool = true,
+        onBack: (() -> Void)? = nil,
         onClosed: @escaping () -> Void,
         @ViewBuilder content: @escaping (SheetScope) -> Content
     ) {
         self.title = title
         self.scrolls = scrolls
+        self.onBack = onBack
         self.onClosed = onClosed
         self.content = content
     }
 
     var body: some View {
         Portal {
-            SheetBody(title: title, scrolls: scrolls, onClosed: onClosed, content: content)
+            SheetBody(title: title, scrolls: scrolls, onBack: onBack, onClosed: onClosed, content: content)
         }
     }
 }
@@ -39,6 +42,7 @@ struct Sheet<Content: View>: View {
 private struct SheetBody<Content: View>: View {
     let title: String?
     let scrolls: Bool
+    let onBack: (() -> Void)?
     let onClosed: () -> Void
     @ViewBuilder let content: (SheetScope) -> Content
     @State private var scope = SheetScope()
@@ -80,11 +84,19 @@ private struct SheetBody<Content: View>: View {
                 .frame(width: handle.width, height: handle.height)
                 .padding(.vertical, Sizes.gap)
             if let title {
-                KithText(title, style: .title, lines: 2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Sizes.padding + Sizes.gap / 2)
-                    .padding(.bottom, Sizes.gap)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 0) {
+                    if let onBack {
+                        IconButton(Icons.chevronLeft, "Back") {
+                            UIApplication.shared.hideKeyboard()
+                            onBack()
+                        }
+                    }
+                    KithText(title, style: .title, lines: 2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, onBack == nil ? Sizes.padding : 0)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .padding(.horizontal, Sizes.gap)
             }
             if scrolls {
                 ScrollView {
@@ -104,11 +116,13 @@ private struct SheetBody<Content: View>: View {
                 inner
             }
         }
-        .background(Palette.surface, in: Shapes.sheet)
-        .background(alignment: .bottom) {
-            Palette.surface.frame(height: Sizes.sidePane).offset(y: Sizes.sidePane)
+        .background {
+            Shapes.sheet
+                .fill(Palette.surface)
+                .strokeBorder(Palette.popoverLine, lineWidth: Sizes.line)
+                .padding(.horizontal, -Sizes.line)
+                .padding(.bottom, -Sizes.sidePane)
         }
-        .overlay { Shapes.sheet.strokeBorder(Palette.popoverLine, lineWidth: Sizes.line) }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = max($0, 1) }
         .gesture(
             Pan(

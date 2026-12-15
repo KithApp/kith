@@ -2,12 +2,16 @@ package dev.alessiodam.kith.chat
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
@@ -46,6 +50,10 @@ import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
+import dev.alessiodam.kith.transfers.Spot
+import dev.alessiodam.kith.transfers.TransferRow
+import dev.alessiodam.kith.transfers.placeTransfers
+import dev.alessiodam.kith.transfers.rememberDirectSend
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.MessageSkeleton
 import dev.alessiodam.kith.ui.Text
@@ -53,6 +61,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
 private const val DRAFT_DELAY_MS = 1_000L
+private const val ONLY_TWO = 2uL
+private const val FIRST_TRANSFERS = 3
 
 @Composable
 fun ConversationView(
@@ -76,16 +86,35 @@ fun ConversationView(
             Triple(composer.text.text, composer.text.selection, chat.members.suggestions)
         }.collectLatest { composer.complete() }
     }
+    val person = chat.room.directUser.takeIf { conversation.rootId == null }
+    val spots by remember(state.transfers, person) {
+        derivedStateOf {
+            state.transfers.entries.filter { it.transfer.userId == person }
+                .map { Spot(it.id, it.transfer.atMs) }
+        }
+    }
+    val atEnd = conversation.focus == null || conversation.reachedEnd
+    val placed = remember(conversation.rows, spots, conversation.reachedStart, atEnd) {
+        placeTransfers(conversation.rows, spots, conversation.reachedStart, atEnd)
+    }
     Column(modifier) {
         Box(Modifier.weight(1f)) {
             val empty = conversation.rootId == null && conversation.reachedStart &&
                 conversation.rows.none { it is ChatRow.Text }
             if (empty) {
-                RoomStart(state, chat.room)
+                Column {
+                    RoomStart(state, chat.room, Modifier.weight(1f))
+                    placed.above.asReversed().take(FIRST_TRANSFERS).asReversed().forEach { spot ->
+                        key(spot.id) { TransferRow(state, spot, null) }
+                    }
+                    if (placed.above.isNotEmpty()) {
+                        Spacer(Modifier.height(Sizes.Gap))
+                    }
+                }
             } else if (conversation.loaded) {
                 CompositionLocalProvider(LocalChatActions provides actions) {
                     TimelineView(
-                        conversation.rows,
+                        placed,
                         conversation.revealed,
                         conversation.expandedRuns,
                         conversation.target,
@@ -95,7 +124,7 @@ fun ConversationView(
                         pagesLoaded = conversation.pagesLoaded,
                         sent = composer.sent,
                         inThread = conversation.rootId != null,
-                    )
+                    ) { spot, after -> TransferRow(state, spot, after) }
                 }
             } else {
                 MessageSkeleton()
@@ -118,6 +147,12 @@ fun ConversationView(
             return@Column
         }
         val pickers = rememberPickers(composer.files::add, state.toasts::error)
+        val direct = person?.takeIf { chat.room.joinedMembers <= ONLY_TWO }?.let {
+            rememberDirectSend(state, it) {
+                conversation.toNewest()
+                composer.showNewest()
+            }
+        }
         val record = rememberRecording(composer, state.toasts::error)
         val recorder = composer.recorder
         if (recorder == null) {
@@ -128,7 +163,7 @@ fun ConversationView(
                 composer.files,
                 ComposerActions(
                     send = composer::send,
-                    add = { state.overlay = Overlay.Add(pickers, composer) },
+                    add = { state.overlay = Overlay.Add(pickers, direct, composer) },
                     emoji = {
                         state.overlay = Overlay.Picker(
                             PickerTarget(

@@ -12,6 +12,7 @@ data class Voice(
     val deafened: Boolean,
     val camera: Boolean,
     val screenShare: Boolean,
+    val sound: String?,
 )
 
 @Immutable
@@ -36,6 +37,7 @@ fun voiceOf(devices: List<CallParticipant>): Voice? = devices.takeIf { it.isNotE
         deafened = devices.all { it.deafened },
         camera = devices.any { it.camera },
         screenShare = devices.any { it.screenShare },
+        sound = devices.firstNotNullOfOrNull { it.sound },
     )
 }
 

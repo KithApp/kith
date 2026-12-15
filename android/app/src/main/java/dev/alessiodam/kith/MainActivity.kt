@@ -28,7 +28,11 @@ class MainActivity : ComponentActivity() {
         addOnPictureInPictureModeChangedListener { kith.state?.call?.small = it.isInPictureInPictureMode }
         setContent {
             KithTheme(kith.type) {
-                AppScreen(kith.state, kith.device, kith.startProblem)
+                if (kith.preferences.crashReports == null) {
+                    ConsentScreen(kith::openInBrowser, kith::answerCrashReports)
+                } else {
+                    AppScreen(kith.state, kith.device, kith.startProblem)
+                }
             }
         }
     }

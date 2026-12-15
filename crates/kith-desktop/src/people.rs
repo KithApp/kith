@@ -25,6 +25,13 @@ pub fn accounts(cx: &App) -> Accounts {
     cx.try_global::<Accounts>().cloned().unwrap_or_default()
 }
 
+pub fn own_id(cx: &App) -> Option<Arc<str>> {
+    let accounts = cx.try_global::<Accounts>()?;
+    let active = accounts.active.as_ref()?;
+    let account = accounts.list.iter().find(|account| &account.id == active)?;
+    Some(account.user_id.clone())
+}
+
 pub fn local_part(user_id: &str) -> SharedString {
     let name = user_id.strip_prefix('@').unwrap_or(user_id);
     name.split(':').next().unwrap_or(name).to_owned().into()

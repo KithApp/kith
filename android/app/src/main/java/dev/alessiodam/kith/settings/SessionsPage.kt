@@ -77,23 +77,15 @@ private fun Session(state: AppState, device: Device) {
     if (!open) {
         return
     }
+    SaveField("Session name", { name ->
+        state.client.security(SecurityCommand.RenameDevice(device.id, name))
+        state.client.security(SecurityCommand.LoadDevices)
+    }, given = device.name)
+    Note("People you talk to can see session names, so leave private details out.")
     Row(
         Modifier.padding(horizontal = Sizes.FieldPadding),
         horizontalArrangement = Arrangement.spacedBy(Sizes.Gap),
     ) {
-        Button("Rename", {
-            state.overlay = Overlay.Asked(
-                Form(
-                    "Rename this session",
-                    "People you talk to can see session names, so leave private details out.",
-                    "Rename",
-                    listOf(Input("Session name", given = device.name)),
-                ) { values, _ ->
-                    state.client.security(SecurityCommand.RenameDevice(device.id, values[0]))
-                    state.client.security(SecurityCommand.LoadDevices)
-                },
-            )
-        }, kind = ButtonKind.Quiet)
         if (!device.current) {
             if (!device.verified) {
                 Button("Verify", {

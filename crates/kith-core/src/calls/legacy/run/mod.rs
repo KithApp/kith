@@ -37,7 +37,7 @@ const ACTION: &str = "join the call";
 const CANDIDATE_DELAY: Duration = Duration::from_millis(300);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
-pub(super) fn random_id() -> String {
+pub(crate) fn random_id() -> String {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).expect("the system has random bytes");
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -190,10 +190,10 @@ impl LegacyCall {
 
     fn connection_failed(&mut self) {
         self.ended = true;
-        let _ = self.events.send(Event::Failed(Error::Matrix {
-            action: ACTION,
-            message: "there is no connection to the other person".into(),
-        }));
+        let _ = self.events.send(Event::Failed(Error::text(
+            ACTION,
+            "there is no connection to the other person",
+        )));
     }
 
     async fn apply(&mut self, command: CallCommand) {
@@ -229,7 +229,10 @@ impl LegacyCall {
                     let _ = events.send(Event::ShareOptions(screen::options()));
                 });
             }
-            CallCommand::Leave => {}
+            CallCommand::Leave
+            | CallCommand::MovedAway(_)
+            | CallCommand::PlaySound(_)
+            | CallCommand::PreviewSound(_) => {}
         }
         let muted = self.state.muted || self.state.deafened;
         if self.audio.set_muted(muted) && self.remote_party.is_some() {
@@ -319,5 +322,6 @@ fn participant(member: &LiveMember, (muted, deafened): (bool, bool), own: bool) 
         encryption: MediaEncryption::Off,
         key_index: None,
         own,
+        sound: None,
     }
 }

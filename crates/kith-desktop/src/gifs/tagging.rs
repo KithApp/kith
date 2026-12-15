@@ -1,25 +1,29 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, ClickEvent, Context, Entity, Focusable, FontWeight, SharedString, Subscription,
-    Window, div, prelude::*, px, rgb,
+    AnyElement, ClickEvent, Context, Entity, Focusable, MouseButton, Pixels, Point, SharedString,
+    Subscription, Window, anchored, deferred, div, prelude::*, px, rgb,
 };
 use kith_core::{Gif, GifCommand};
 
 use crate::{
+    icons,
     input::{Submitted, TextInput},
     theme,
-    ui::{check_box, menu_row},
+    ui::{check_box, divider, menu_row, popover, section_label},
 };
 
 use super::GifBrowser;
 
-const PANEL_WIDTH: f32 = 280.0;
-const PADDING: f32 = 12.0;
-const GAP: f32 = 8.0;
+const WIDTH: f32 = 260.0;
+const LIST_HEIGHT: f32 = 240.0;
+const PADDING: f32 = 8.0;
+const GAP: f32 = 4.0;
+const WINDOW_MARGIN: f32 = 8.0;
 const ROW_PADDING_Y: f32 = 4.0;
 
 pub struct Tagging {
+    position: Point<Pixels>,
     targets: Vec<Gif>,
     input: Entity<TextInput>,
     _subscriptions: [Subscription; 2],
@@ -35,6 +39,7 @@ impl GifBrowser {
     pub(super) fn open_tagging(
         &mut self,
         targets: Vec<Gif>,
+        position: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -50,6 +55,7 @@ impl GifBrowser {
         window.focus(&focus, cx);
         self.tag_editor = None;
         self.tagging = Some(Tagging {
+            position,
             targets,
             input,
             _subscriptions: [submit, changed],
@@ -60,6 +66,7 @@ impl GifBrowser {
     pub(super) fn tag_from_menu(
         &mut self,
         index: usize,
+        position: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -73,7 +80,7 @@ impl GifBrowser {
             }
             _ => vec![gif],
         };
-        self.open_tagging(targets, window, cx);
+        self.open_tagging(targets, position, window, cx);
     }
 
     pub(super) fn edit_tag(
@@ -113,8 +120,8 @@ impl GifBrowser {
         let tagging = self.tagging.as_ref()?;
         let filter = tagging.input.read(cx).text().trim().to_lowercase();
         let title: SharedString = match tagging.targets.len() {
-            1 => "Tag GIF".into(),
-            count => format!("Tag {count} GIFs").into(),
+            1 => "Tags".into(),
+            count => format!("Tags of {count} GIFs").into(),
         };
         let mut rows: Vec<AnyElement> = Vec::new();
         for (index, tag) in self.library.tags.iter().enumerate() {
@@ -165,47 +172,59 @@ impl GifBrowser {
                     .into_any_element(),
             );
         }
+        let favorite = tagging
+            .targets
+            .iter()
+            .all(|gif| self.library.favorite(&gif.url).is_some());
+        let (icon, label) = if favorite {
+            (icons::STAR, "Remove from favorites")
+        } else {
+            (icons::STAR_OUTLINE, "Add to favorites")
+        };
+        let star = menu_row("gif-menu-favorite", false, theme::TEXT_SECONDARY)
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                if let Some(tagging) = this.tagging.take() {
+                    this.client.gifs(GifCommand::SetFavorite {
+                        gifs: tagging.targets,
+                        favorite: !favorite,
+                    });
+                }
+                this.focus_search(window, cx);
+                cx.notify();
+            }))
+            .child(icon)
+            .child(label);
+        let menu = popover("gif-tagging")
+            .w(px(WIDTH))
+            .p(px(PADDING))
+            .gap(px(GAP))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down_out(cx.listener(|this, _, window, cx| {
+                this.tagging = None;
+                this.focus_search(window, cx);
+                cx.notify();
+            }))
+            .child(star)
+            .child(divider())
+            .child(section_label().px(px(PADDING)).child(title))
+            .child(tagging.input.clone())
+            .child(
+                div()
+                    .id("gif-tagging-list")
+                    .flex()
+                    .flex_col()
+                    .max_h(px(LIST_HEIGHT))
+                    .overflow_y_scroll()
+                    .children(rows),
+            );
         Some(
-            div()
-                .id("gif-tagging")
-                .occlude()
-                .absolute()
-                .top_0()
-                .right_0()
-                .bottom_0()
-                .w(px(PANEL_WIDTH))
-                .flex()
-                .flex_col()
-                .gap(px(GAP))
-                .p(px(PADDING))
-                .bg(rgb(theme::SURFACE))
-                .border_l_1()
-                .border_color(rgb(theme::LINE))
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::TEXT_BRIGHT))
-                        .child(title),
-                )
-                .child(tagging.input.clone())
-                .child(
-                    div()
-                        .id("gif-tagging-list")
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .children(rows),
-                )
-                .child(
-                    div()
-                        .text_size(px(theme::SMALL_TEXT_SIZE))
-                        .text_color(rgb(theme::MUTED))
-                        .child("Enter adds or removes the tag. Esc closes."),
-                )
-                .into_any_element(),
+            deferred(
+                anchored()
+                    .position(tagging.position)
+                    .snap_to_window_with_margin(px(WINDOW_MARGIN))
+                    .child(menu),
+            )
+            .into_any_element(),
         )
     }
 

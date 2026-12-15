@@ -47,12 +47,13 @@ struct ManageScreen: View {
     @State private var last = Part.overview
 
     var body: some View {
+        let shown = model.part ?? last
         Panes(open: model.part != nil, onClose: { model.part = nil }) {
             PartList(state: state, model: model, onBack: onBack) { model.part = $0 }
         } empty: {
-            PartPage(state: state, model: model, part: last, back: onBack)
+            PartPage(state: state, model: model, part: shown, back: onBack)
         } above: {
-            PartPage(state: state, model: model, part: model.part ?? last) { model.part = nil }
+            PartPage(state: state, model: model, part: shown) { model.part = nil }
         }
         .onChange(of: model.part, initial: true) { _, part in if let part { last = part } }
         .task(id: ObjectIdentifier(model)) { model.load() }

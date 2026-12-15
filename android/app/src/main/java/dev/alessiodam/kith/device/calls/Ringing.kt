@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import dev.alessiodam.kith.R
 import dev.alessiodam.kith.core.IncomingCall
+import dev.alessiodam.kith.device.notifications.CALLS_IN_APP
 import dev.alessiodam.kith.device.notifications.INCOMING_CALLS
 
 private const val RINGING = 3
@@ -24,7 +25,21 @@ fun callLabel(call: IncomingCall) = if (call.video) "Incoming video call" else "
 class Ringing(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
 
+    private var shown: IncomingCall? = null
+    private var inApp = false
+
+    fun appShown(visible: Boolean) {
+        if (visible != inApp) {
+            inApp = visible
+            shown?.let {
+                manager.cancel(RINGING)
+                update(it)
+            }
+        }
+    }
+
     fun update(call: IncomingCall?) {
+        shown = call
         if (call == null || call.silent) {
             manager.cancel(RINGING)
             return
@@ -40,7 +55,7 @@ class Ringing(private val context: Context) {
         val answer = screen(IncomingCallActivity.ANSWER)
         val style = NotificationCompat.CallStyle.forIncomingCall(person, decline, answer)
             .setIsVideo(call.video)
-        return NotificationCompat.Builder(context, INCOMING_CALLS)
+        return NotificationCompat.Builder(context, if (inApp) CALLS_IN_APP else INCOMING_CALLS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(call.name)
             .setContentText(callLabel(call))

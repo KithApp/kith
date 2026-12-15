@@ -10,6 +10,7 @@ import android.os.Bundle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import dev.alessiodam.kith.compose.PendingFiles
 import dev.alessiodam.kith.core.Client
 import dev.alessiodam.kith.core.ClientInterface
@@ -18,17 +19,25 @@ import dev.alessiodam.kith.core.EventListener
 import dev.alessiodam.kith.core.Folders
 import dev.alessiodam.kith.core.IncomingCall
 import dev.alessiodam.kith.core.StartException
+import dev.alessiodam.kith.core.watchForCrashes
+import dev.alessiodam.kith.device.CrashHandler
 import dev.alessiodam.kith.device.DeviceEvents
 import dev.alessiodam.kith.device.KeystoreSecrets
 import dev.alessiodam.kith.device.KithDevice
 import dev.alessiodam.kith.device.Native
+import dev.alessiodam.kith.device.allowCrashReports
 import dev.alessiodam.kith.device.notifications.MessageNotifications
 import dev.alessiodam.kith.device.notifications.Place
 import dev.alessiodam.kith.device.notifications.createChannels
+import dev.alessiodam.kith.device.reportExits
 import dev.alessiodam.kith.state.AppState
+import dev.alessiodam.kith.state.Preferences
+import dev.alessiodam.kith.state.openDevices
 import dev.alessiodam.kith.state.openWhenJoined
 import dev.alessiodam.kith.state.watchNetwork
 import dev.alessiodam.kith.theme.Type
+import dev.alessiodam.kith.transfers.MY_DEVICES
+import dev.alessiodam.kith.transfers.noticesOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +45,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -52,6 +62,7 @@ class KithApplication : Application(), KithDevice {
         private set
     var startProblem by mutableStateOf<String?>(null)
         private set
+    val preferences by lazy { Preferences(this) }
     private val scope = MainScope()
     private var sleeping: Job? = null
     private val ready = CompletableDeferred<AppState>()
@@ -65,6 +76,10 @@ class KithApplication : Application(), KithDevice {
 
     override fun onCreate() {
         super.onCreate()
+        if (!BuildConfig.DEBUG) {
+            val before = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler(CrashHandler(before))
+        }
         createChannels(this)
         scope.launch {
             try {
@@ -80,14 +95,19 @@ class KithApplication : Application(), KithDevice {
                     ::openInBrowser,
                     ::openLogin,
                     ::copy,
+                    preferences,
                 )
                 val events = DeviceEvents(this@KithApplication, client, scope)
                 device = events
+                events.ringing.appShown(visible)
                 launch { events.incomingCall.collect { incoming.value = it } }
+                launch { opened.offers.collect { events.messages.showOffers(opened.noticesOf(it)) } }
                 state = opened
                 if (!visible) opened.pause()
                 ready.complete(opened)
                 watchNetwork(this@KithApplication, client::reconnect)
+                withContext(Dispatchers.IO) { reportExits(this@KithApplication, preferences) }
+                opened.applyCrashReports()
             } catch (problem: StartException.Failed) {
                 startProblem = problem.reason
             }
@@ -115,12 +135,14 @@ class KithApplication : Application(), KithDevice {
     override fun pushRenewed(token: String) = whenReady { it.push.renewed(token) }
 
     fun openRoom(place: Place) = whenReady { opened ->
-        opened.openWhenJoined(place.roomId)
+        opened.page = null
+        if (place.roomId == MY_DEVICES) opened.openDevices() else opened.openWhenJoined(place.roomId)
         device?.messages?.clear(place)
     }
 
     fun shown() {
         visible = true
+        device?.ringing?.appShown(true)
         sleeping?.cancel()
         sleeping = null
         whenReady { opened ->
@@ -133,10 +155,13 @@ class KithApplication : Application(), KithDevice {
 
     fun hidden() {
         visible = false
+        device?.ringing?.appShown(false)
         state?.pause()
         sleeping = scope.launch {
             delay(AWAKE_AFTER_LEAVING_MS)
-            ready.await().client.setAwake(false)
+            val opened = ready.await()
+            snapshotFlow { opened.transfers.working }.first { !it }
+            opened.client.setAwake(false)
         }
     }
 
@@ -152,6 +177,8 @@ class KithApplication : Application(), KithDevice {
 
     private fun openClient(): Client {
         Native.start(this)
+        watchForCrashes()
+        allowCrashReports(preferences.crashReports)
         val folders = Folders(filesDir.path, cacheDir.path)
         return Client.open(folders, KeystoreSecrets(this), object : EventListener {
             override fun onEvents(events: List<Event>) = deliver(events)
@@ -180,7 +207,12 @@ class KithApplication : Application(), KithDevice {
         }
     }
 
-    private fun openInBrowser(url: String) = openAddress(url) {}
+    fun answerCrashReports(share: Boolean) {
+        preferences.shareCrashReports(share)
+        whenReady { it.applyCrashReports() }
+    }
+
+    fun openInBrowser(url: String) = openAddress(url) {}
 
     private fun openLogin(url: String) = openAddress(url) {
         putExtras(Bundle().apply { putBinder(TAB_SESSION, null) })

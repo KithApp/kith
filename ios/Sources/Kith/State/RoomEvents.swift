@@ -8,9 +8,7 @@ extension AppState {
         case .preview(let address, let preview):
             if case .roomCard(address) = overlay?.kind { card = preview }
         case .versions(let standard, let available):
-            if case .create = overlay?.kind {
-                advanced = Advanced(standard: standard, available: available)
-            }
+            advanced = Advanced(standard: standard, available: available)
         case .peeked(let roomId, let page):
             if case .peek(_, let model) = overlay?.kind, model.roomId == roomId { model.handle(page) }
         case .link(let value):
@@ -39,13 +37,14 @@ extension AppState {
                 )
             }
         case .ownStatus(let presence, let status):
+            people.own?.presence = presence
+            people.own?.status = status
             rooms.update {
                 $0.own?.presence = presence
                 $0.own?.status = status
             }
         case .support(let value): people.support = value
         case .saved:
-            toasts.info("Saved.")
             client.profile(command: .loadOwn)
         case .card(let value): people.cardLoaded(value)
         case .failed(let problem): failed(problem)

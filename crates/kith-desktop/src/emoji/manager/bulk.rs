@@ -33,7 +33,7 @@ impl EmojiManager {
         files::pick(what, "Add", cx, Self::collect_files);
     }
 
-    fn collect_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+    pub(super) fn collect_files(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let files = cx
                 .background_executor()

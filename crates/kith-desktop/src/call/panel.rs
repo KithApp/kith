@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use gpui::{Context, SharedString, Window, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, Div, SharedString, Window, div, prelude::*, px, rgb};
 use kith_core::{CallConnection, CallState, MediaEncryption};
 
 use crate::{
@@ -68,20 +68,30 @@ fn clock_label(elapsed: Duration) -> SharedString {
 impl Render for CallView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(state) = &self.state else {
-            return div();
+            return div()
+                .children(self.render_incoming(cx))
+                .children(self.render_elsewhere(cx))
+                .children(self.render_joining(cx));
         };
-        let strip = self.render_strip(state, cx);
-        div().child(strip).children(self.render_share(window, cx))
+        let strip = self.render_strip(state, cx).into_any_element();
+        div()
+            .children(self.render_incoming(cx))
+            .child(strip)
+            .children(self.render_joining(cx))
+            .children(self.render_dialog(window, cx))
     }
 }
 
 impl CallView {
-    fn render_strip(&self, state: &CallState, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_strip(&self, state: &CallState, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let undecryptable = state
             .participants
             .iter()
             .any(|participant| participant.encryption == MediaEncryption::Failed);
         let status = match (state.connection, &self.clock) {
+            (CallConnection::Connected, _) if state.moving => {
+                "Moving the call here".into_any_element()
+            }
             (CallConnection::Connected, Some(clock)) => clock.clone().into_any_element(),
             (CallConnection::Reconnecting, _) => div()
                 .text_color(rgb(theme::ERROR))
@@ -95,37 +105,12 @@ impl CallView {
             (icons::VIDEO_OFF, "Turn on camera")
         };
         let sharing = state.screen_share.is_some();
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(GAP))
-            .pl(px(PADDING_X))
-            .pr(px(PADDING_X - GAP))
-            .py(px(PADDING_Y))
-            .border_t_1()
-            .border_color(rgb(theme::LINE))
+        strip()
             .child(
-                div()
+                strip_text(self.room_name.clone(), status)
                     .id("open-call-view")
-                    .flex_1()
-                    .min_w_0()
-                    .line_height(gpui::relative(1.25))
                     .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| this.show_call(cx)))
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(theme::LABEL_TEXT_SIZE))
-                            .text_color(rgb(theme::TEXT))
-                            .child(self.room_name.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(theme::SMALL_TEXT_SIZE))
-                            .text_color(rgb(theme::MUTED))
-                            .child(status),
-                    ),
+                    .on_click(cx.listener(|this, _, _, cx| this.show_call(cx))),
             )
             .when(undecryptable, |this| {
                 this.child(
@@ -160,12 +145,56 @@ impl CallView {
                 })
                 .on_click(cx.listener(|this, _, _, cx| this.open_share(cx))),
             )
+            .when(state.sounds, |this| {
+                this.child(
+                    icon_button("strip-sounds", icons::MUSIC, "Soundboard")
+                        .when(self.sounds_open, |this| {
+                            this.bg(rgb(theme::SELECTED))
+                                .text_color(rgb(theme::TEXT_BRIGHT))
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_sounds(cx))),
+                )
+            })
             .child(
                 icon_button("strip-leave", icons::HANG_UP, "Disconnect")
                     .text_color(rgb(theme::ERROR))
                     .on_click(cx.listener(|this, _, _, _| this.leave())),
             )
     }
+}
+
+pub fn strip() -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(GAP))
+        .pl(px(PADDING_X))
+        .pr(px(PADDING_X - GAP))
+        .py(px(PADDING_Y))
+        .border_t_1()
+        .border_color(rgb(theme::LINE))
+}
+
+pub fn strip_text(title: SharedString, detail: AnyElement) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .line_height(gpui::relative(1.25))
+        .child(
+            div()
+                .truncate()
+                .text_size(px(theme::LABEL_TEXT_SIZE))
+                .text_color(rgb(theme::TEXT))
+                .child(title),
+        )
+        .child(
+            div()
+                .truncate()
+                .text_size(px(theme::SMALL_TEXT_SIZE))
+                .text_color(rgb(theme::MUTED))
+                .child(detail),
+        )
 }
 
 #[cfg(test)]

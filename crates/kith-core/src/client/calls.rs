@@ -1,12 +1,23 @@
 use std::sync::Arc;
 
-use crate::{ShareSettings, calls::CallCommand};
+use crate::{
+    ShareSettings,
+    calls::{Arrival, CallCommand},
+};
 
 use super::{Client, command::Command};
 
 impl Client {
     pub fn join_call(&self, room_id: Arc<str>) {
-        self.command(Command::JoinCall(room_id));
+        self.command(Command::JoinCall(room_id, Arrival::Alone));
+    }
+
+    pub fn join_call_beside(&self, room_id: Arc<str>) {
+        self.command(Command::JoinCall(room_id, Arrival::Beside));
+    }
+
+    pub fn move_call(&self, room_id: Arc<str>) {
+        self.command(Command::JoinCall(room_id, Arrival::Moving));
     }
 
     pub fn answer_call(&self) {
@@ -35,6 +46,14 @@ impl Client {
 
     pub fn set_screen_share(&self, settings: Option<ShareSettings>) {
         self.command(Command::Call(CallCommand::SetScreenShare(settings)));
+    }
+
+    pub fn sounds(&self, command: crate::SoundCommand) {
+        self.command(Command::Sounds(command));
+    }
+
+    pub fn play_sound(&self, sound: crate::Sound) {
+        self.command(Command::Call(CallCommand::PlaySound(sound)));
     }
 
     pub fn load_call_devices(&self) {

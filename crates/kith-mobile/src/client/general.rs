@@ -29,6 +29,22 @@ impl Client {
         self.0.media(command.into_core());
     }
 
+    pub fn transfer(&self, command: TransferCommand) {
+        self.0.transfer(command.into_core());
+    }
+
+    pub fn cancel_work(&self) {
+        self.0.cancel_work();
+    }
+
+    pub fn send_crash_reports(&self) {
+        self.0.send_crash_reports();
+    }
+
+    pub fn set_hides_address(&self, in_calls: bool, in_files: bool) {
+        self.0.set_hides_address(in_calls, in_files);
+    }
+
     pub fn load_inbox(&self, request: InboxRequest) {
         self.0.load_inbox(request.into_core());
     }

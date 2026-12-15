@@ -1,11 +1,15 @@
 import KithCore
 import SwiftUI
 
+private let normalVolume: UInt32 = 100
+
 @MainActor @Observable
 final class CallModel {
     @ObservationIgnored private let client: Client
     let volumes: Volumes
     private(set) var state: CallState?
+    var elsewhere: CallElsewhere?
+    let sounds: SoundsModel
     private(set) var open = false
     var small = false
     private(set) var startedAt: Date?
@@ -18,6 +22,7 @@ final class CallModel {
     init(_ client: Client) {
         self.client = client
         volumes = Volumes(client)
+        sounds = SoundsModel(client)
     }
 
     func update(_ next: CallState?) {
@@ -25,6 +30,7 @@ final class CallModel {
         let starts = next != nil && next?.roomId != before?.roomId
         if starts || next == nil {
             startedAt = nil
+            sounds.callChanged(next?.roomId)
             focused = nil
             shownVideo = true
             open = starts
@@ -108,7 +114,7 @@ final class CallModel {
 
 @MainActor @Observable
 final class Volumes {
-    private static let normal = PersonVolume(muted: false, voice: 100, stream: 100)
+    private static let normal = PersonVolume(muted: false, voice: normalVolume, stream: normalVolume, soundboard: normalVolume)
     private static let storeKey = "call_volumes"
     @ObservationIgnored private let client: Client
     private var people: [String: PersonVolume] = [:]
@@ -134,14 +140,18 @@ final class Volumes {
     }
 }
 
-func writtenVolume(_ volume: PersonVolume) -> String { "\(volume.muted) \(volume.voice) \(volume.stream)" }
+func writtenVolume(_ volume: PersonVolume) -> String {
+    "\(volume.muted) \(volume.voice) \(volume.stream) \(volume.soundboard)"
+}
 
 func readVolume(_ saved: String) -> PersonVolume? {
     let parts = saved.split(separator: " ")
-    guard parts.count == 3, let voice = UInt32(parts[1]), let stream = UInt32(parts[2]) else { return nil }
+    guard (3...4).contains(parts.count), let voice = UInt32(parts[1]), let stream = UInt32(parts[2]),
+          let soundboard = parts.count == 4 ? UInt32(parts[3]) : normalVolume
+    else { return nil }
     switch parts[0] {
-    case "true": return PersonVolume(muted: true, voice: voice, stream: stream)
-    case "false": return PersonVolume(muted: false, voice: voice, stream: stream)
+    case "true": return PersonVolume(muted: true, voice: voice, stream: stream, soundboard: soundboard)
+    case "false": return PersonVolume(muted: false, voice: voice, stream: stream, soundboard: soundboard)
     default: return nil
     }
 }
@@ -164,6 +174,7 @@ struct Tile: Equatable, Identifiable {
     let feed: String?
     let screen: Bool
     let own: Bool
+    var sound: String?
 
     var id: String { key }
 }
@@ -192,7 +203,7 @@ func tiles(_ state: CallState) -> [Tile] {
             key: "device:\(person.device)", device: person.device, userId: person.userId, name: person.name,
             avatar: person.avatar, voice: voiceOf([person]),
             feed: state.videos.first { !$0.isScreen() && $0.device() == person.device }?.id(),
-            screen: false, own: person.own
+            screen: false, own: person.own, sound: person.sound
         )
     }
     let screens = state.videos.filter { $0.isScreen() && !$0.isOwn() }.map { feed in

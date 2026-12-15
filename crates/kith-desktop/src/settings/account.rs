@@ -25,7 +25,7 @@ impl SettingsView {
     pub(super) fn render_account_page(&self, cx: &mut Context<Self>) -> Page {
         let mut groups = match &self.account {
             None => vec![note("Asking your homeserver what you can change.")],
-            Some(details) => account_groups(details, cx),
+            Some(details) => account_groups(self, details, cx),
         };
         if !self.support.is_empty() {
             groups.push(group(
@@ -41,10 +41,14 @@ impl SettingsView {
     }
 }
 
-fn account_groups(details: &AccountDetails, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
+fn account_groups(
+    view: &SettingsView,
+    details: &AccountDetails,
+    cx: &mut Context<SettingsView>,
+) -> Vec<AnyElement> {
     let mut groups = vec![group("Login", login_rows(details, cx))];
     if !details.managed_in_browser {
-        groups.push(group("Email and phone", contact_rows(details, cx)));
+        groups.push(group("Email and phone", contact_rows(view, details, cx)));
     }
     let blocked = details.invites_blocked;
     groups.push(group(
@@ -116,7 +120,11 @@ fn login_rows(details: &AccountDetails, cx: &mut Context<SettingsView>) -> Vec<A
     )]
 }
 
-fn contact_rows(details: &AccountDetails, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
+fn contact_rows(
+    view: &SettingsView,
+    details: &AccountDetails,
+    cx: &mut Context<SettingsView>,
+) -> Vec<AnyElement> {
     let mut rows: Vec<AnyElement> = details
         .contacts
         .iter()
@@ -128,7 +136,11 @@ fn contact_rows(details: &AccountDetails, cx: &mut Context<SettingsView>) -> Vec
             "None yet. With an email address you can set a new password when you forget it.",
         ));
     }
-    if details.can_change_contacts {
+    if let Some(form) =
+        view.render_prompt_for(|ask| matches!(ask, Ask::AddEmail | Ask::AddPhone), cx)
+    {
+        rows.push(form);
+    } else if details.can_change_contacts {
         let add = button(
             "add-email",
             "Add email address",

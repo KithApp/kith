@@ -48,6 +48,7 @@ final class GifModel {
     private(set) var library: GifLibrary?
     private(set) var found: [Gif] = []
     private(set) var loading = false
+    private(set) var importing: String?
     private(set) var error: String?
     private(set) var categories: [KlipyCategory] = []
     private(set) var suggestions: [String] = []
@@ -74,8 +75,9 @@ final class GifModel {
         case .categories(let value): categories = value
         case .suggestions(let id, let value): if id == suggestionRequest { suggestions = value }
         case .preview(let src, let bytes): previews.finished(src, false, bytes)
-        case .importProgress(let done, let total): toasts.info("Importing \(done) of \(total).")
+        case .importProgress(let done, let total): importing = "Importing \(done) of \(total)."
         case .imported(let answer):
+            importing = nil
             switch answer {
             case .loaded(let report): toasts.info(importSummary(report))
             case .failed(let problem): toasts.error(problem.message)
@@ -125,6 +127,11 @@ final class GifModel {
             tags = [UInt16(clamping: index)]
         }
         return known.filter(collection: .favorites, query: "", tags: tags, untagged: false).randomElement()
+    }
+
+    func importLibrary(_ path: String) {
+        importing = "Importing GIFs."
+        client.gifs(command: .import(value: path))
     }
 
     func command(_ command: GifCommand) { client.gifs(command: command) }

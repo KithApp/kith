@@ -8,7 +8,7 @@ use crate::{gifs::ToggleGifs, theme};
 use super::{
     CONTEXT, CancelCompose, ChatView, CopySelection, EditLast, FocusSearch, MarkSpaceRead,
     NextRoom, NextSpace, OpenJoin, PreviousRoom, PreviousSpace, RecordVoice, ToggleMembers,
-    ToggleSwitcher, player, timeline,
+    ToggleSwitcher, invites::Page, player, timeline,
 };
 
 const TIMELINE_BOTTOM: f32 = 6.0;
@@ -24,15 +24,11 @@ impl Render for ChatView {
         crate::ui::suppress_tooltips(
             self.menu.is_some()
                 || self.confirm.is_some()
-                || self.join_dialog.is_some()
-                || self.poll_dialog.is_some()
                 || self.encryption_dialog.is_some()
-                || self.server.dialog.is_some()
-                || self.explore.is_some()
-                || self.card.is_some()
+                || self.server.covers_window()
                 || self.reason.is_some(),
         );
-        if std::mem::take(&mut self.refocus_composer) {
+        if std::mem::take(&mut self.refocus_composer) && !self.is_typing_in_dock(window, cx) {
             let focus = self.composer.focus_handle(cx);
             window.focus(&focus, cx);
         }
@@ -79,9 +75,12 @@ impl Render for ChatView {
             .is_some_and(|room| room.replaced_by.is_some());
         let mut composer = ((self.open_room.is_some() && !replaced) || composer_in_stage)
             .then(|| self.render_pane_composer(false, cx));
-        let side = (!covered).then(|| self.render_side_column(cx)).flatten();
+        let page = (!covered).then(|| self.render_page(cx)).flatten();
+        let side = (!covered && !self.page_hides_side())
+            .then(|| self.render_side_column(cx))
+            .flatten();
         let mut rooms = (!covered).then(|| self.render_rooms_column(cx)).flatten();
-        let main = (!covered).then(|| {
+        let main = (!covered && page.is_none()).then(|| {
 div()
                 .flex()
                 .flex_col()
@@ -98,7 +97,11 @@ div()
                         .flex_1()
                         .min_h_0()
                         .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                            this.drop_files_in(false, paths, cx)
+                            if this.shown_page() == Some(Page::Devices) {
+                                this.send_to_devices(paths.paths(), cx);
+                            } else {
+                                this.drop_files_in(false, paths, cx)
+                            }
                         }))
                         .child(match (staged, self.pending_open.is_some()) {
                             (Some(stage), _) => crate::call::render_stage(
@@ -132,10 +135,11 @@ div()
             .on_action(cx.listener(|this, _: &CancelCompose, window, cx| {
                 if this.close_popover(cx)
                     || this.close_add_menu(cx)
-                    || this.call.update(cx, |call, cx| call.close_share(cx))
+                    || this.call.update(cx, |call, cx| call.close_dialog(cx))
                     || this.search_escape(window, cx)
                     || this.close_dialogs(cx)
                     || this.close_fullscreen(cx)
+                    || this.gifs.update(cx, |gifs, cx| gifs.dismiss(window, cx))
                 {
                 } else if this.viewer.is_some() {
                     this.close_viewer(cx);
@@ -159,9 +163,11 @@ div()
                 cx.listener(|this, _, _, cx| this.finish_selection(cx)),
             )
             .on_action(cx.listener(|this, _: &ToggleGifs, window, cx| {
-                let composer = this.composer.clone();
-                this.gifs
-                    .update(cx, |gifs, cx| gifs.toggle(composer, window, cx))
+                if this.open_room.is_some() && !this.has_page() {
+                    let composer = this.composer.clone();
+                    this.gifs
+                        .update(cx, |gifs, cx| gifs.toggle(composer, window, cx))
+                }
             }))
             .on_action(cx.listener(|this, _: &ToggleMembers, _, cx| this.toggle_members(cx)))
             .on_action(cx.listener(|this, _: &MarkSpaceRead, _, _| this.mark_space_read()))
@@ -191,24 +197,18 @@ div()
             .size_full()
             .children(rooms.take_if(|_| !self.is_compact()))
             .children(main)
+            .children(page)
             .children(side)
             .children(rooms)
             .children(self.render_viewer(cx))
             .children(self.render_player_overlay(cx))
-            .child(self.gifs.clone())
             .child(self.emoji_picker.clone())
-            .children(self.render_explore(cx))
-            .children(self.render_join(cx))
-            .children(self.render_poll_dialog(cx))
             .children(self.render_encryption_dialog(cx))
             .children(self.render_verification(cx))
             .children(self.render_server(cx))
             .children(self.render_confirm(cx))
             .children(self.render_reason(cx))
             .children(self.render_details(cx))
-            .children(self.render_card(cx))
-            .children(self.render_peek(cx))
-            .children(self.render_location_dialog(cx))
             .children(self.render_popover(window, cx))
             .children(self.render_menu(cx))
             .children(crate::profile::render_overlay(&self.avatars, cx))
@@ -223,8 +223,8 @@ div()
 
 impl ChatView {
     fn covers_composer(&self) -> bool {
-        self.server.dialog.is_some()
-            || self.explore.is_some()
+        self.server.covers_window()
+            || self.has_page()
             || self.confirm.is_some()
             || self.popover.is_some()
             || self.encryption_dialog.is_some()

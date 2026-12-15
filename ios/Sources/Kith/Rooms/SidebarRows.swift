@@ -1,6 +1,6 @@
 import KithCore
 
-private let unreadDot = "\u{2022}"
+let unreadDot = "\u{2022}"
 private let favorites = "Favorites"
 private let lowPriority = "Low priority"
 private let roomsTitle = "Rooms"

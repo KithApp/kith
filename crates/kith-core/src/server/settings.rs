@@ -267,10 +267,7 @@ async fn join_rule(
                 chosen
             };
             if parents.is_empty() {
-                return Err(Error::Matrix {
-                    action: "save the settings",
-                    message: "no space is picked".to_string(),
-                });
+                return Err(Error::text("save the settings", "no space is picked"));
             }
             let allowed = Restricted::new(
                 parents

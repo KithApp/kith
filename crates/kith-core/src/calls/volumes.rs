@@ -11,12 +11,14 @@ pub struct PersonVolume {
     pub muted: bool,
     pub voice: u32,
     pub stream: u32,
+    pub soundboard: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Sound {
     Voice,
     Stream,
+    Soundboard,
 }
 
 type Volumes = FxHashMap<Arc<str>, PersonVolume>;
@@ -29,6 +31,7 @@ impl Default for PersonVolume {
             muted: false,
             voice: DEFAULT_VOLUME,
             stream: DEFAULT_VOLUME,
+            soundboard: DEFAULT_VOLUME,
         }
     }
 }
@@ -39,6 +42,7 @@ impl PersonVolume {
             _ if self.muted => 0,
             Sound::Voice => self.voice,
             Sound::Stream => self.stream,
+            Sound::Soundboard => self.soundboard,
         };
         volume.min(MAX_VOLUME) as f32 / PERCENT
     }

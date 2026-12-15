@@ -16,6 +16,7 @@ import dev.alessiodam.kith.core.ServerAccess
 import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.settings.ActionRow
 import dev.alessiodam.kith.settings.Group
+import dev.alessiodam.kith.settings.SaveField
 import dev.alessiodam.kith.settings.SettingsPage
 import dev.alessiodam.kith.spaces.CreateTarget
 import dev.alessiodam.kith.state.AppState
@@ -38,7 +39,6 @@ private val Indent = 12.dp
 
 @Composable
 fun AddressesPage(state: AppState, model: ManageModel, back: () -> Unit) {
-    val input = rememberTextFieldState()
     val what = if (model.space) "space" else "room"
     val client = state.client
     SettingsPage(
@@ -77,17 +77,11 @@ fun AddressesPage(state: AppState, model: ManageModel, back: () -> Unit) {
             }
         }
         if (editable) {
-            val add = {
-                val name = input.trimmed().trimStart('#').substringBefore(':')
-                if (name.isNotEmpty()) {
-                    client.room(RoomCommand.AddAddress(model.id, name))
-                    input.clearText()
-                }
-            }
             Group("Add an address") {
-                Field(input, "general", keyboard = Keyboards.Url, onDone = add) {
-                    Button("Add", add)
-                }
+                SaveField("general", { typed ->
+                    val name = typed.trimStart('#').substringBefore(':')
+                    if (name.isNotEmpty()) client.room(RoomCommand.AddAddress(model.id, name))
+                }, accept = "Add", keyboard = Keyboards.Url)
             }
         }
         Group("Directory") {

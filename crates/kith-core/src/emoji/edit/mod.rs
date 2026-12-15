@@ -8,7 +8,6 @@ use std::{path::PathBuf, sync::Arc};
 use super::PackUsage;
 
 pub use images::ExistingImage;
-pub(super) use pack::set_enabled;
 pub use report::EditReport;
 pub(super) use writer::Writer;
 

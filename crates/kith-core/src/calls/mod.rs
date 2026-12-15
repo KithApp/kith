@@ -3,7 +3,9 @@ mod audio;
 mod camera;
 mod deafened;
 mod devices;
+mod elsewhere;
 mod encryption;
+mod handoff;
 mod join;
 mod keys;
 mod legacy;
@@ -44,11 +46,16 @@ use tokio::{
 use crate::{Error, Event};
 
 pub use audio::settings::{DEFAULT_VOLUME, MAX_VOLUME};
+pub(crate) use audio::{CHANNELS, SAMPLE_RATE};
 pub(crate) use camera::watch as watch_camera;
 pub use devices::{CameraResolution, DeviceChoice, MediaDevice, MediaDevices};
 pub(crate) use devices::{choose as choose_devices, list as list_devices};
+pub use elsewhere::CallElsewhere;
+pub(crate) use elsewhere::find as find_elsewhere;
+pub(crate) use handoff::{Arrival, Departure, watch as watch_moves};
 pub use legacy::IncomingCall;
 pub(crate) use legacy::Legacy;
+pub(crate) use legacy::{ice_servers, offers_hiding, offers_relay, random_id, set_hides_address};
 pub(crate) use members::members_by_room;
 pub use share::{
     AudioApp, BITRATE_720P, BITRATE_1080P, BITRATE_1440P, BITRATE_SOURCE, ScreenShare, ShareAudio,
@@ -67,6 +74,9 @@ pub(crate) fn is_voice(room_type: Option<&RoomType>) -> bool {
 
 pub(crate) enum CallCommand {
     Leave,
+    MovedAway(Departure),
+    PlaySound(crate::Sound),
+    PreviewSound(Option<Vec<i16>>),
     SetMuted(bool),
     SetDeafened(bool),
     SetCamera(bool),
@@ -89,6 +99,7 @@ impl Call {
     pub fn join(
         client: &Client,
         room_id: Arc<str>,
+        arrival: Arrival,
         current: Option<Call>,
         legacy: &Legacy,
         events: &UnboundedSender<Event>,
@@ -103,12 +114,12 @@ impl Call {
             .ok()
             .and_then(|id| client.get_room(&id))
         {
-            Some(room) => Some(Self::start(room, current, legacy.clone(), events)),
+            Some(room) => Some(Self::start(room, arrival, current, legacy.clone(), events)),
             None => {
-                let _ = events.send(Event::Failed(Error::Matrix {
-                    action: "join the call",
-                    message: format!("{room_id} is not a known room"),
-                }));
+                let _ = events.send(Event::Failed(Error::text(
+                    "join the call",
+                    format!("{room_id} is not a known room"),
+                )));
                 current
             }
         }
@@ -130,6 +141,7 @@ impl Call {
 
     fn start(
         room: Room,
+        arrival: Arrival,
         previous: Option<Call>,
         legacy: Legacy,
         events: &UnboundedSender<Event>,
@@ -137,7 +149,7 @@ impl Call {
         let room_id = room.room_id().as_str().into();
         let events = events.clone();
         Self::spawn(room_id, |commands, left| {
-            live::run(room, previous, legacy, commands, left, events)
+            live::run(room, arrival, previous, legacy, commands, left, events)
         })
     }
 

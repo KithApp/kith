@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +37,14 @@ fun EncryptionPage(state: AppState, back: () -> Unit) {
     val client = state.client
     val locked = model.recovery == RecoveryStatus.INCOMPLETE ||
         model.recovery == RecoveryStatus.UNVERIFIED
+    DisposableEffect(model) {
+        model.encryptionOpen = true
+        onDispose {
+            model.encryptionOpen = false
+            model.unlockProblem = null
+            model.hideKey()
+        }
+    }
     SettingsPage(
         "Encryption",
         "Keep your encrypted messages readable on every device you sign in to.",
@@ -56,34 +64,46 @@ fun EncryptionPage(state: AppState, back: () -> Unit) {
                     "Show recovery key",
                     "Shows the key saved on this phone, so you can copy it somewhere safe.",
                     "Show",
-                    { client.security(SecurityCommand.ShowRecoveryKey) },
+                    {
+                        model.expectKey(KeyPlace.Show)
+                        client.security(SecurityCommand.ShowRecoveryKey)
+                    },
                 )
             }
+            KeyBlock(state, KeyPlace.Show)
         }
         MessageKeys(state)
         Group("Advanced") {
             if (model.recovery == RecoveryStatus.ENABLED) {
-                ActionRow(
+                MakeRow(
+                    state,
+                    KeyPlace.Change,
                     "Change recovery key",
                     "Makes a new key and saves it on this phone. The old key stops working.",
                     "Change",
-                    { client.security(SecurityCommand.ChangeRecoveryKey) },
-                )
+                ) { client.security(SecurityCommand.ChangeRecoveryKey) }
             }
+            KeyBlock(state, KeyPlace.Change)
             ActionRow(
                 "Reset encryption",
                 "Last resort when you have no other device and no recovery key. Messages you could not read before stay unreadable.",
-                "Reset",
+                if (model.making == KeyPlace.Reset) WORKING else "Reset",
                 {
                     state.overlay = Overlay.Confirm(
                         "Reset encryption?",
                         "Reset encryption",
                         RESET_WARNING,
                         danger = true,
-                    ) { client.security(SecurityCommand.ResetEncryption(null)) }
+                    ) {
+                        model.make(KeyPlace.Reset) {
+                            client.security(SecurityCommand.ResetEncryption(null))
+                        }
+                    }
                 },
                 danger = true,
+                enabled = model.making == null,
             )
+            KeyBlock(state, KeyPlace.Reset)
         }
     }
 }
@@ -137,29 +157,48 @@ private fun Status(title: String, good: Boolean?, yes: String, no: String) {
 @Composable
 private fun RecoveryActions(state: AppState) {
     when (state.settings.recovery) {
-        RecoveryStatus.INCOMPLETE -> ActionRow(
-            "Unlock with your recovery key",
-            "Enter the key you saved when you set up recovery. It is then kept on this phone so it unlocks by itself.",
-            "Unlock",
-            { state.overlay = Overlay.Unlock },
-            primary = true,
-        )
-        RecoveryStatus.DISABLED -> ActionRow(
+        RecoveryStatus.INCOMPLETE -> UnlockKey(state)
+        RecoveryStatus.ENABLED -> if (state.settings.keySaved == false) AddKey(state)
+        RecoveryStatus.DISABLED -> MakeRow(
+            state,
+            KeyPlace.SetUp,
             "Set up recovery",
             "Makes a recovery key so you can read your messages on new devices. The key is kept on this phone.",
             "Set up",
-            { state.client.enableRecovery() },
             primary = true,
-        )
-        RecoveryStatus.UNFINISHED -> ActionRow(
+        ) { state.client.enableRecovery() }
+        RecoveryStatus.UNFINISHED -> MakeRow(
+            state,
+            KeyPlace.SetUp,
             "Finish setting up recovery",
             "This device can read your messages, but your key backup is not fully saved in recovery. This saves it again with a new recovery key.",
             "Finish",
-            { state.client.security(SecurityCommand.ChangeRecoveryKey) },
             primary = true,
-        )
+        ) { state.client.security(SecurityCommand.ChangeRecoveryKey) }
         else -> Unit
     }
+    KeyBlock(state, KeyPlace.SetUp)
+}
+
+@Composable
+private fun MakeRow(
+    state: AppState,
+    place: KeyPlace,
+    title: String,
+    detail: String,
+    action: String,
+    primary: Boolean = false,
+    onMake: () -> Unit,
+) {
+    val model = state.settings
+    ActionRow(
+        title,
+        detail,
+        if (model.making == place) WORKING else action,
+        { model.make(place, onMake) },
+        primary = primary,
+        enabled = model.making == null,
+    )
 }
 
 @Composable
@@ -199,11 +238,13 @@ private fun MessageKeys(state: AppState) {
                         danger = true,
                     ) { client.security(SecurityCommand.SetKeyBackup(false)) }
                 } else {
+                    state.settings.expectKey(KeyPlace.Backup)
                     client.security(SecurityCommand.SetKeyBackup(true))
                 }
             },
             danger = on,
         )
+        KeyBlock(state, KeyPlace.Backup)
         ActionRow(
             "Export keys",
             "Saves your message keys to a file, protected with a passphrase.",

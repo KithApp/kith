@@ -25,7 +25,7 @@ fun mimeType(name: String): String = MimeTypeMap.getSingleton()
     .getMimeTypeFromExtension(File(name).extension.lowercase())
     ?: FALLBACK_TYPE
 
-suspend fun saveForUser(context: Context, file: File, name: String): Boolean =
+suspend fun saveForUser(context: Context, file: File, name: String): Uri? =
     withContext(Dispatchers.IO) {
         val type = mimeType(name)
         val (collection, folder) = place(type)
@@ -36,15 +36,15 @@ suspend fun saveForUser(context: Context, file: File, name: String): Boolean =
             put(MediaColumns.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
-        val target = resolver.insert(collection, values) ?: return@withContext false
+        val target = resolver.insert(collection, values) ?: return@withContext null
         try {
             val output = resolver.openOutputStream(target) ?: throw IOException("no output")
             output.use { to -> file.inputStream().use { it.copyTo(to) } }
             val done = ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }
-            resolver.update(target, done, null, null) == 1
+            target.takeIf { resolver.update(it, done, null, null) == 1 }
         } catch (_: IOException) {
             resolver.delete(target, null, null)
-            false
+            null
         }
     }
 
@@ -62,6 +62,20 @@ suspend fun forgetShared(context: Context) = withContext(Dispatchers.IO) {
 
 suspend fun openElsewhere(context: Context, file: File, name: String): Boolean {
     val address = offer(context, file, name) ?: return false
+    return openSaved(context, address, name)
+}
+
+suspend fun isThere(context: Context, address: Uri): Boolean = withContext(Dispatchers.IO) {
+    try {
+        context.contentResolver.openFileDescriptor(address, "r")?.use { true } == true
+    } catch (_: IOException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+}
+
+fun openSaved(context: Context, address: Uri, name: String): Boolean {
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(address, mimeType(name))
     return start(context, readable(intent, address))
 }

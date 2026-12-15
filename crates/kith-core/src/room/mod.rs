@@ -19,7 +19,7 @@ use matrix_sdk::{
 use matrix_sdk_ui::spaces::SpaceService;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{Error, Event, room_state, server::joined_room};
+use crate::{Error, Event, room_state, server::joined_room, working};
 
 pub use addresses::Addresses;
 pub use peek::PeekPage;
@@ -155,7 +155,9 @@ pub(crate) fn spawn(
     command: RoomCommand,
     events: UnboundedSender<Event>,
 ) {
+    let working = working::start(&command, &events);
     tokio::spawn(async move {
+        let _working = working;
         let event = match run(&client, &spaces, command).await {
             Ok(Some(event)) => event,
             Ok(None) => return,

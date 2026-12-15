@@ -192,10 +192,10 @@ impl Writer {
     ) -> Result<(), String> {
         let action = "create the emoji pack";
         let parsed = parse_room(room_id, action)?;
-        let room = self.client.get_room(&parsed).ok_or_else(|| Error::Matrix {
-            action,
-            message: format!("{room_id} is not a known room"),
-        })?;
+        let room = self
+            .client
+            .get_room(&parsed)
+            .ok_or_else(|| Error::text(action, format!("{room_id} is not a known room")))?;
         let _guard = self.lock.lock().await;
         self.loader.forget(&parsed);
         let states = self.loader.states(&room).await?;

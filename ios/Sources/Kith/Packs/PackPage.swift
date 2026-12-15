@@ -1,142 +1,179 @@
 import KithCore
 import SwiftUI
 
-private let cell: CGFloat = 56
-private let usages: [(PackUsage, String)] = [(.emoticon, "Emoji"), (.sticker, "Stickers"), (.both, "Both")]
+private let cell: CGFloat = 76
+private let emojiSize: CGFloat = 40
+private let searchFrom = 20
 
 struct PackPage: View {
     let state: AppState
     let pack: ManagedPack
     let back: () -> Void
     @State private var marked: Set<String> = []
+    @State private var query = ""
     @State private var chosen: PackEntry?
-    @State private var copying = false
+    @State private var copying: Bool?
+    @State private var more = false
+    @State private var adding = false
+    @State private var picking = false
+
+    private var selected: [String] { pack.entries.map(\.shortcode).filter { marked.contains($0) } }
+
+    private var found: [PackEntry] {
+        let wanted = query.trimmed
+        guard !wanted.isEmpty else { return pack.entries }
+        return pack.entries.filter {
+            $0.shortcode.localizedCaseInsensitiveContains(wanted)
+                || $0.image.body?.localizedCaseInsensitiveContains(wanted) == true
+        }
+    }
 
     var body: some View {
         let model = state.packs
         let ref = pack.pack
-        let selected = pack.entries.map(\.shortcode).filter { marked.contains($0) }
-        SettingsPage(packName(pack), hint: place(pack), onBack: back) {
-            if ref != .personal {
-                SwitchRow("Use in every room", on: pack.enabledGlobally) {
-                    state.client.emoji(command: .enablePack(pack: ref, on: $0))
-                }
-            }
-            if pack.editable { PackActions(state: state, pack: pack, back: back) }
+        SettingsPage(packName(pack), hint: nil, onBack: back) {
+            if pack.editable { IconButton(Icons.more, "More") { more = true } }
+        } content: {
+            top
             if let progress = model.progress { Note(progress) }
-            SettingsGroup("\(pack.entries.count) emoji") {
-                if selected.isEmpty {
-                    Note(
-                        pack.entries.isEmpty ? "No emoji yet."
-                            : pack.editable ? "Tap an emoji to edit it. Hold to pick several."
-                            : "You can't edit this pack. Tap the ones you want to copy."
-                    )
-                } else {
-                    HStack(spacing: Sizes.gap) {
-                        KithButton("Clear \(selected.count)", kind: .quiet) { marked = [] }
-                        KithButton("Copy") { copying = true }
-                        if pack.editable {
-                            KithButton("Delete", kind: .danger) {
-                                model.edit(ref, [.remove(value: selected)])
-                                marked = []
-                            }
-                        }
-                    }
-                    .padding(.vertical, Sizes.gap)
+            if marked.isEmpty {
+                if pack.entries.count >= searchFrom {
+                    Field(text: $query, "Search this pack", keyboard: .search, icon: Icons.search)
+                        .padding(Sizes.gap)
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: cell, maximum: cell), spacing: 0)], spacing: 0) {
-                    ForEach(pack.entries, id: \.shortcode) { entry in
-                        let code = entry.shortcode
-                        EmojiCell(emoji: entry.emoji, size: cell, onClick: {
-                            if marked.isEmpty && pack.editable { chosen = entry } else { toggle(code) }
-                        }) { toggle(code) }
-                        .frame(width: cell, height: cell)
-                        .background(marked.contains(code) ? Palette.selected : Palette.background, in: Shapes.small)
-                        .accessibilityAddTraits(marked.contains(code) ? .isSelected : [])
-                    }
-                }
+            } else {
+                selection
             }
+            grid
         }
+        .uploadImporter($adding, types: [.image], several: true) { model.upload(pack, $0) }
+        .picturePicker($picking, toasts: state.toasts) { model.edit(ref, [.setAvatar(value: $0)]) }
         .overlay {
             if let entry = chosen {
                 EntrySheet(state: state, pack: pack, entry: entry) { chosen = nil }
             }
-            if copying {
-                CopySheet(state: state, from: ref, codes: selected, movable: pack.editable) {
-                    copying = false
+            if let move = copying {
+                CopySheet(state: state, from: ref, codes: selected, move: move) {
+                    copying = nil
                     marked = []
                 }
+            }
+            if more {
+                PackMenu(state: state, pack: pack, onPicture: { picking = true }, onDeleted: back) { more = false }
             }
         }
         .onChange(of: ref) { _, _ in
             marked = []
+            query = ""
             chosen = nil
-            copying = false
+            copying = nil
+        }
+    }
+
+    @ViewBuilder private var top: some View {
+        HStack(spacing: Sizes.padding) {
+            let picture = PackPicture(pack: pack, size: Sizes.avatarCard)
+            if pack.editable {
+                Button { picking = true } label: { picture }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Change the picture")
+            } else {
+                picture
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                KithText(packName(pack), style: .title, lines: 2)
+                KithText(audience(pack), style: .label, color: Palette.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(Sizes.gap)
+        if pack.editable {
+            KithButton("Add images", kind: .primary, icon: Icons.add, wide: true) { adding = true }
+                .padding(Sizes.gap)
+        }
+        if pack.pack != .personal {
+            SwitchRow("Use in every room", on: pack.enabledGlobally) {
+                state.client.emoji(command: .enablePack(pack: pack.pack, on: $0))
+            }
+        }
+    }
+
+    private var selection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                IconButton(Icons.close, "Clear the selection") { marked = [] }
+                Line("\(marked.count) selected").frame(maxWidth: .infinity, alignment: .leading)
+                IconButton(Icons.copy, "Copy to another pack") { copying = false }
+                if pack.editable {
+                    IconButton(Icons.folderMove, "Move to another pack") { copying = true }
+                    IconButton(Icons.delete, "Delete", color: Palette.error, onClick: askDelete)
+                }
+            }
+        }
+        .background(Palette.field, in: Shapes.small)
+        .padding(Sizes.gap)
+    }
+
+    @ViewBuilder private var grid: some View {
+        let shown = found
+        if shown.isEmpty {
+            Note(query.trimmed.isEmpty ? "No emoji yet." : "No emoji match.")
+        }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), spacing: 0)], spacing: 0) {
+            ForEach(shown, id: \.shortcode) { entry in
+                let code = entry.shortcode
+                let picked = marked.contains(code)
+                VStack(spacing: Sizes.gap / 2) {
+                    EntryPicture(entry: entry, size: emojiSize)
+                    Line(code, style: .small)
+                }
+                .padding(Sizes.gap / 2)
+                .frame(maxWidth: .infinity, minHeight: cell)
+                .background(picked ? Palette.selected : .clear, in: Shapes.small)
+                .overlay(alignment: .topLeading) {
+                    if !marked.isEmpty { CheckMark(checked: picked) }
+                }
+                .contentShape(Rectangle())
+                .pressable(onLongPress: { toggle(code) }) {
+                    if marked.isEmpty { chosen = entry } else { toggle(code) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(code)
+                .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+            }
         }
     }
 
     private func toggle(_ code: String) {
         if marked.contains(code) { marked.remove(code) } else { marked.insert(code) }
     }
+
+    private func askDelete() {
+        let codes = selected
+        state.show(
+            .confirm(
+                title: "Delete \(codes.count) emoji?",
+                accept: "Delete",
+                hint: "They are gone for everyone who uses this pack.",
+                danger: true,
+                onAccept: {
+                    state.packs.edit(pack.pack, [.remove(value: codes)])
+                    marked = []
+                }
+            )
+        )
+    }
 }
 
-private struct PackActions: View {
-    let state: AppState
-    let pack: ManagedPack
-    let back: () -> Void
-    @State private var adding = false
-    @State private var picking = false
+struct EntryPicture: View {
+    let entry: PackEntry
+    let size: CGFloat
 
     var body: some View {
-        let model = state.packs
-        let ref = pack.pack
-        ActionRow(
-            "Add images",
-            detail: "The shortcode comes from the file name.",
-            action: "Add",
-            primary: true
-        ) { adding = true }
-        .uploadImporter($adding, types: [.image], several: true) { model.upload(pack, $0) }
-        ActionRow("Name", detail: packName(pack), action: "Rename") {
-            state.show(
-                .asked(
-                    AskedForm(
-                        title: "Rename the pack",
-                        hint: "People see it in the emoji picker.",
-                        accept: "Save",
-                        inputs: [FormInput(label: "Pack name", given: pack.name ?? "")]
-                    ) { values, _ in model.edit(ref, [.rename(value: values[0])]) }
-                )
-            )
-        }
-        ActionRow("Picture", detail: "Shown next to the name of the pack.", action: "Change") { picking = true }
-            .picturePicker($picking, toasts: state.toasts) { model.edit(ref, [.setAvatar(value: $0)]) }
-        SettingsGroup("Use as") {
-            ChoiceBar(
-                labels: usages.map(\.1),
-                selected: usages.firstIndex { $0.0 == pack.usage } ?? 0
-            ) { model.edit(ref, [.setUsage(value: usages[$0].0)]) }
-        }
-        if ref != .personal {
-            ActionRow(
-                "Delete pack",
-                detail: "All its emoji are gone for everyone.",
-                action: "Delete",
-                danger: true
-            ) {
-                state.show(
-                    .confirm(
-                        title: "Delete this pack?",
-                        accept: "Delete",
-                        hint: "Delete this pack and all its emoji for everyone?",
-                        danger: true,
-                        onAccept: {
-                            model.edit(ref, [.delete])
-                            back()
-                        }
-                    )
-                )
-            }
+        if let media = entry.emoji.media {
+            Emoticon(media: media, alt: entry.shortcode, size: size).frame(width: size, height: size)
+        } else {
+            Glyph(Icons.image, color: Palette.muted).frame(width: size, height: size)
         }
     }
 }

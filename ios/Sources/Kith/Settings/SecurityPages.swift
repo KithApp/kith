@@ -8,6 +8,8 @@ let resetWarning =
 struct EncryptionPage: View {
     let state: AppState
     let back: () -> Void
+    @State private var place = KeyPlace.actions
+    @State private var adding = false
 
     var body: some View {
         let model = state.settings
@@ -20,29 +22,50 @@ struct EncryptionPage: View {
         ) {
             SettingsGroup("Status") { StatusRows(model: model, locked: locked) }
             SettingsGroup("Actions") {
-                RecoveryActions(state: state)
+                RecoveryActions(state: state, place: $place)
                 ActionRow(
                     "Verify this device",
                     detail: "Unlock your messages without a key by scanning a code or comparing emoji with another device where you are signed in.",
                     action: "Verify"
                 ) { client.security(command: .verifyOwnDevice(value: nil)) }
-                if model.keySaved == true {
+                let shown = model.recoveryKey != nil && place == .actions
+                if shown { RecoveryKeyField(state: state) }
+                if model.recovery == .enabled, model.keySaved == false, !shown {
+                    if adding {
+                        UnlockField(state: state, accept: "Add")
+                    } else {
+                        ActionRow(
+                            "Add your recovery key",
+                            detail: "This phone doesn't have it yet. Kith needs it to sync your drafts. Another device shows it in the same place.",
+                            action: "Add",
+                            primary: true
+                        ) { adding = true }
+                    }
+                }
+                if model.keySaved == true, !shown {
                     ActionRow(
                         "Show recovery key",
                         detail: "Shows the key saved on this phone, so you can copy it somewhere safe.",
                         action: "Show"
-                    ) { client.security(command: .showRecoveryKey) }
+                    ) {
+                        place = .actions
+                        client.security(command: .showRecoveryKey)
+                    }
                 }
             }
-            MessageKeys(state: state)
+            MessageKeys(state: state, place: $place)
             SettingsGroup("Advanced") {
                 if model.recovery == .enabled {
                     ActionRow(
                         "Change recovery key",
                         detail: "Makes a new key and saves it on this phone. The old key stops working.",
-                        action: "Change"
-                    ) { client.security(command: .changeRecoveryKey) }
+                        action: model.makingKey ? "Working" : "Change"
+                    ) {
+                        place = .advanced
+                        model.makeKey(.changeRecoveryKey)
+                    }
                 }
+                if place == .advanced { RecoveryKeyField(state: state) }
                 ActionRow(
                     "Reset encryption",
                     detail: "Last resort when you have no other device and no recovery key. Messages you could not read before stay unreadable.",
@@ -55,11 +78,19 @@ struct EncryptionPage: View {
                             accept: "Reset encryption",
                             hint: resetWarning,
                             danger: true,
-                            onAccept: { client.security(command: .resetEncryption(password: nil)) }
+                            onAccept: {
+                                place = .advanced
+                                model.makeKey(.resetEncryption(password: nil))
+                            }
                         )
                     )
                 }
             }
+        }
+        .onAppear { model.keyInPage = true }
+        .onDisappear {
+            model.keyInPage = false
+            model.recoveryKey = nil
         }
     }
 }
@@ -133,30 +164,39 @@ private struct Status: View {
 
 private struct RecoveryActions: View {
     let state: AppState
+    @Binding var place: KeyPlace
+    @State private var unlocking = false
 
     var body: some View {
         switch state.settings.recovery {
         case .incomplete:
-            ActionRow(
+            if unlocking { UnlockField(state: state) }
+            else { ActionRow(
                 "Unlock with your recovery key",
                 detail: "Enter the key you saved when you set up recovery. It is then kept on this phone so it unlocks by itself.",
                 action: "Unlock",
                 primary: true
-            ) { state.show(.unlock) }
+            ) { unlocking = true } }
         case .disabled:
             ActionRow(
                 "Set up recovery",
                 detail: "Makes a recovery key so you can read your messages on new devices. The key is kept on this phone.",
                 action: "Set up",
                 primary: true
-            ) { state.client.enableRecovery() }
+            ) {
+                place = .actions
+                state.client.enableRecovery()
+            }
         case .unfinished:
             ActionRow(
                 "Finish setting up recovery",
                 detail: "This device can read your messages, but your key backup is not fully saved in recovery. This saves it again with a new recovery key.",
-                action: "Finish",
+                action: state.settings.makingKey ? "Working" : "Finish",
                 primary: true
-            ) { state.client.security(command: .changeRecoveryKey) }
+            ) {
+                place = .actions
+                state.settings.makeKey(.changeRecoveryKey)
+            }
         default: EmptyView()
         }
     }
@@ -164,6 +204,7 @@ private struct RecoveryActions: View {
 
 private struct MessageKeys: View {
     let state: AppState
+    @Binding var place: KeyPlace
     @State private var importing = false
 
     var body: some View {
@@ -187,9 +228,11 @@ private struct MessageKeys: View {
                         )
                     )
                 } else {
+                    place = .messageKeys
                     client.security(command: .setKeyBackup(value: true))
                 }
             }
+            if place == .messageKeys { RecoveryKeyField(state: state) }
             ActionRow(
                 "Export keys",
                 detail: "Saves your message keys to a file, protected with a passphrase.",

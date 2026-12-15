@@ -1,12 +1,16 @@
 use tokio::sync::oneshot;
 
-use crate::{awake, browser};
+use crate::{awake, browser, quiet};
 
 use super::{Client, command::Command};
 
 impl Client {
     pub fn set_awake(&self, awake: bool) {
         awake::set(awake);
+    }
+
+    pub fn set_quiet_beside_computer(&self, quiet: bool) {
+        quiet::set_quiet_beside_computer(quiet);
     }
 
     pub fn reconnect(&self) {

@@ -4,3 +4,5 @@
 -keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
 -dontwarn java.awt.**
 -dontwarn livekit.org.**
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable

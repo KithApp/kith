@@ -31,7 +31,7 @@ use kith_core::{AvatarChange, ChannelKind, Place, ServerCommand};
 
 use crate::{files, input::TextInput};
 
-use super::ChatView;
+use super::{ChatView, page::Form};
 
 pub use directory::{MemberRow, group_digits, role_name};
 pub use drag::{draggable_category, draggable_channel, draggable_server};
@@ -114,6 +114,18 @@ impl ServerState {
             .as_ref()
             .filter(|(created, _)| **created == *room_id)
             .map(|(_, space_id)| space_id.clone())
+    }
+
+    pub fn has_page(&self) -> bool {
+        self.behind.is_empty()
+            && matches!(
+                self.dialog,
+                Some(ServerDialog::Create(_) | ServerDialog::Invite(_))
+            )
+    }
+
+    pub fn covers_window(&self) -> bool {
+        self.dialog.is_some() && !self.has_page()
     }
 
     pub fn close(&mut self) -> bool {
@@ -217,6 +229,11 @@ impl ChatView {
         if let Some(ServerDialog::Panel(panel)) = self.server.dialog.replace(dialog) {
             self.server.behind.push(*panel);
         }
+        if self.server.has_page() {
+            self.card = None;
+            self.peek = None;
+            self.join_dialog = None;
+        }
         self.refocus_composer = false;
         cx.notify();
     }
@@ -314,27 +331,32 @@ impl ChatView {
         });
     }
 
+    pub fn render_server_form(&self, cx: &mut Context<Self>) -> Option<Form> {
+        match self.server.dialog.as_ref()? {
+            ServerDialog::Create(dialog) => Some(dialog.render(self, cx)),
+            ServerDialog::Invite(dialog) => Some(dialog.render(&self.avatars, cx)),
+            ServerDialog::Panel(_) | ServerDialog::Confirm(_) => None,
+        }
+    }
+
     pub fn render_server(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let dialog = match self.server.dialog.as_ref()? {
-            ServerDialog::Create(dialog) => dialog.render(cx),
-            ServerDialog::Panel(panel) => panel.render(self, cx),
-            ServerDialog::Invite(dialog) => dialog.render(&self.avatars, cx),
-            ServerDialog::Confirm(dialog) => dialog.render(self, cx),
+        if !self.server.covers_window() {
+            return None;
+        }
+        let (panel, question) = match self.server.dialog.as_ref()? {
+            ServerDialog::Panel(panel) => return Some(panel.render(self, None, cx)),
+            ServerDialog::Confirm(dialog) => {
+                (self.server.behind.last(), Some(dialog.render(self, cx)))
+            }
+            _ => (self.server.behind.last(), None),
         };
-        let behind = match self.server.dialog {
-            Some(ServerDialog::Panel(_)) => None,
-            _ => self.server.behind.last(),
-        };
-        let Some(behind) = behind else {
-            return Some(dialog);
-        };
-        let behind = behind.render(self, cx);
+        let panel = panel.map(|panel| panel.render(self, self.render_server_form(cx), cx));
         Some(
             div()
                 .absolute()
                 .inset_0()
-                .child(behind)
-                .child(dialog)
+                .children(panel)
+                .children(question)
                 .into_any_element(),
         )
     }

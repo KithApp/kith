@@ -60,7 +60,8 @@ struct ConversationView: View {
     }
 
     @ViewBuilder private var timeline: some View {
-        let empty = conversation.rootId == nil && conversation.reachedStart
+        let transfers = conversation.rootId == nil ? chat.room.partner.map { state.transfers.with($0) } ?? [] : []
+        let empty = conversation.rootId == nil && conversation.reachedStart && transfers.isEmpty
             && !conversation.rows.contains { $0.text != nil }
         if empty {
             RoomStart(state: state, room: chat.room)
@@ -68,7 +69,12 @@ struct ConversationView: View {
             TimelineTable(
                 state: state,
                 actions: actions,
-                rows: conversation.rows,
+                placed: placeTransfers(
+                    transfers,
+                    in: conversation.rows,
+                    reachedStart: conversation.reachedStart,
+                    atNewest: conversation.focus == nil
+                ),
                 revealed: conversation.revealed,
                 expandedRuns: conversation.expandedRuns,
                 histories: chat.histories,

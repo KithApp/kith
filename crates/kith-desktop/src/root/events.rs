@@ -111,9 +111,16 @@ impl Root {
                     cx.notify();
                 })
             }
+            Event::Working(work) => {
+                self.title_bar
+                    .update(cx, |bar, cx| bar.set_working(work, cx));
+            }
             Event::Security(event) => self.security_event(event, cx),
             Event::QrLogin(event) => self.qr_login_event(event, window, cx),
-            Event::IncomingCall(call) => self.incoming = call,
+            Event::IncomingCall(call) => {
+                self.incoming.clone_from(&call);
+                self.with_call(cx, |view, cx| view.set_incoming(call, cx));
+            }
             Event::CallDeclined { user_id, name } => {
                 let name = people::name(&user_id, &name, cx);
                 self.toasts.info(format!("{name} declined the call."), cx);
@@ -177,6 +184,17 @@ impl Root {
         }
     }
 
+    fn settings_notice(&mut self, message: SharedString, cx: &mut Context<Self>) {
+        if self.settings.is_some() {
+            self.with_settings(cx, |settings, cx| {
+                settings.status = Some(message);
+                cx.notify();
+            });
+        } else {
+            self.toasts.info(message, cx);
+        }
+    }
+
     fn account_event(&mut self, event: AccountEvent, cx: &mut Context<Self>) {
         match event {
             AccountEvent::Failed(error) if error.is_cancelled() => {}
@@ -195,6 +213,9 @@ impl Root {
         {
             self.toasts.info(VERIFICATION_WAITS, cx);
         }
+        if matches!(event, SecurityEvent::Failed(_)) {
+            self.with_settings(cx, SettingsView::security_failed);
+        }
         match event {
             SecurityEvent::Failed(error) if error.is_cancelled() => {}
             SecurityEvent::Devices(devices) => {
@@ -209,8 +230,8 @@ impl Root {
                     cx.notify();
                 });
             }
-            SecurityEvent::KeysExported => self.toasts.info(
-                "Your keys are saved. Keep the file and its passphrase safe.",
+            SecurityEvent::KeysExported => self.settings_notice(
+                "Your keys are saved. Keep the file and its passphrase safe.".into(),
                 cx,
             ),
             SecurityEvent::KeysImported { imported, total } => {
@@ -219,7 +240,10 @@ impl Root {
                     (0, _) => "You already had all the keys in this file.".into(),
                     _ => format!("Imported {imported} of {total} keys.").into(),
                 };
-                self.toasts.info(message, cx)
+                self.settings_notice(message, cx)
+            }
+            SecurityEvent::SavedKey(key) if self.settings.is_some() => {
+                self.with_settings(cx, |settings, cx| settings.saved_key(key, cx));
             }
             SecurityEvent::SignedOut(_) => self.client.security(SecurityCommand::LoadDevices),
             event => {

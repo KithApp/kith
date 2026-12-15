@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use livekit::webrtc::{
     audio_source::native::NativeAudioSource,
     ice_candidate::IceCandidate,
@@ -5,21 +7,26 @@ use livekit::webrtc::{
     media_stream_track::MediaStreamTrack,
     peer_connection::{AnswerOptions, OfferOptions, PeerConnection, PeerConnectionState},
     peer_connection_factory::{
-        ContinualGatheringPolicy, IceServer, PeerConnectionFactory, RtcConfiguration,
-        native::PeerConnectionFactoryExt,
+        ContinualGatheringPolicy, IceServer, IceTransportsType, PeerConnectionFactory,
+        RtcConfiguration, native::PeerConnectionFactoryExt,
     },
     rtp_sender::RtpSender,
     session_description::{SdpType, SessionDescription},
     video_source::native::NativeVideoSource,
 };
-use matrix_sdk::{Client, ruma::api::client::voip::get_turn_server_info};
+use matrix_sdk::{
+    Client, HttpError,
+    ruma::api::{client::voip::get_turn_server_info, error::FromHttpResponseError},
+};
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 
 use super::signal::{Candidate, Description, STREAM_ID};
 use crate::Error;
 
 const ACTION: &str = "set up the call";
+static HIDES_ADDRESS: AtomicBool = AtomicBool::new(false);
 const AUDIO_TRACK: &str = "microphone";
+const NO_RELAY: &str = "your homeserver has no relay, so your IP address can't be hidden";
 
 pub(super) enum PeerEvent {
     Candidate(Candidate),
@@ -37,11 +44,9 @@ pub(super) struct Peer {
     ready: bool,
 }
 
+#[track_caller]
 fn failed(error: &dyn std::fmt::Display) -> Error {
-    Error::Matrix {
-        action: ACTION,
-        message: error.to_string(),
-    }
+    Error::text(ACTION, error)
 }
 
 impl Peer {
@@ -52,6 +57,12 @@ impl Peer {
         let factory = PeerConnectionFactory::default();
         let mut configuration = RtcConfiguration::default();
         configuration.ice_servers = ice_servers(client).await;
+        if HIDES_ADDRESS.load(Ordering::Relaxed) {
+            if !offers_hiding(&configuration.ice_servers) {
+                return Err(failed(&NO_RELAY));
+            }
+            configuration.ice_transport_type = IceTransportsType::Relay;
+        }
         configuration.continual_gathering_policy = ContinualGatheringPolicy::GatherOnce;
         let connection = factory
             .create_peer_connection(configuration)
@@ -192,7 +203,38 @@ impl Peer {
     }
 }
 
-async fn ice_servers(client: &Client) -> Vec<IceServer> {
+pub(crate) fn set_hides_address(hides: bool) {
+    HIDES_ADDRESS.store(hides, Ordering::Relaxed);
+}
+
+pub(crate) async fn offers_relay(client: &Client) -> Option<bool> {
+    let request = get_turn_server_info::v3::Request::new();
+    match client.send(request).await {
+        Ok(servers) => Some(has_relay(&servers.uris)),
+        Err(HttpError::Api(error))
+            if matches!(*error, FromHttpResponseError::Deserialization(_)) =>
+        {
+            Some(false)
+        }
+        Err(error) if error.as_client_api_error().is_some_and(is_unsupported) => Some(false),
+        Err(_) => None,
+    }
+}
+
+fn is_unsupported(error: &matrix_sdk::ruma::api::error::Error) -> bool {
+    matches!(error.status_code.as_u16(), 400..=499) && error.status_code.as_u16() != 429
+}
+
+pub(crate) fn offers_hiding(servers: &[IceServer]) -> bool {
+    servers.iter().any(|server| has_relay(&server.urls))
+}
+
+fn has_relay(urls: &[String]) -> bool {
+    urls.iter()
+        .any(|url| url.starts_with("turn:") || url.starts_with("turns:"))
+}
+
+pub(crate) async fn ice_servers(client: &Client) -> Vec<IceServer> {
     let request = get_turn_server_info::v3::Request::new();
     match client.send(request).await {
         Ok(servers) if !servers.uris.is_empty() => vec![IceServer {
@@ -201,5 +243,18 @@ async fn ice_servers(client: &Client) -> Vec<IceServer> {
             password: servers.password,
         }],
         _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_turn_servers_count_as_a_relay() {
+        let urls = |url: &str| [url.to_owned()];
+        assert!(has_relay(&urls("turns:relay.example.org:5349")));
+        assert!(!has_relay(&urls("stun:relay.example.org")));
+        assert!(!has_relay(&[]));
     }
 }

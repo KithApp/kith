@@ -31,7 +31,6 @@ pub enum EncryptionDialog {
         _subscription: Subscription,
     },
     ShowKey(SharedString),
-    NoKey,
     Unverified,
 }
 
@@ -86,23 +85,12 @@ impl ChatView {
         cx.notify();
     }
 
-    fn saved_key(&mut self, key: Option<Arc<str>>, cx: &mut Context<Self>) {
-        match key {
-            Some(key) => self.recovery_key(key, cx),
-            None => {
-                self.encryption_dialog = Some(EncryptionDialog::NoKey);
-                cx.notify();
-            }
-        }
-    }
-
     pub fn security_event(
         &mut self,
         event: SecurityEvent,
         cx: &mut Context<Self>,
     ) -> Option<SharedString> {
         match event {
-            SecurityEvent::SavedKey(key) => self.saved_key(key, cx),
             SecurityEvent::Verification(verification) => {
                 self.verification_changed(verification, cx)
             }
@@ -113,7 +101,8 @@ impl ChatView {
                 }
             }
             SecurityEvent::ScanFrame(frame) => self.scan_frame(&frame, cx),
-            SecurityEvent::SignedOut(_)
+            SecurityEvent::SavedKey(_)
+            | SecurityEvent::SignedOut(_)
             | SecurityEvent::Devices(_)
             | SecurityEvent::Keys { .. }
             | SecurityEvent::QrLoginOffered(_)
@@ -165,10 +154,7 @@ impl ChatView {
     }
 
     pub fn close_dialogs(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.reason.take().is_some()
-            || self.confirm.take().is_some()
-            || self.peek.take().is_some()
-        {
+        if self.reason.take().is_some() || self.confirm.take().is_some() {
             self.refocus_composer = self.server.dialog.is_none();
             cx.notify();
             return true;
@@ -177,20 +163,23 @@ impl ChatView {
             cx.notify();
             return true;
         }
-        let open = self.join_dialog.take().is_some()
-            | self.details.take().is_some()
-            | self.card.take().is_some()
-            | self.location.take().is_some()
-            | self.poll_dialog.take().is_some()
-            | self.encryption_dialog.take().is_some()
-            | self.close_verification()
-            | self.server.close()
-            | self.close_explore(cx);
+        let open = self.details.take().is_some()
+            || self.encryption_dialog.take().is_some()
+            || self.close_verification();
         if open {
             self.refocus_composer = true;
             cx.notify();
+            return true;
         }
-        open
+        if !self.server.covers_window() && self.close_page(cx) {
+            return true;
+        }
+        if self.server.close() {
+            self.refocus_composer = self.server.dialog.is_none();
+            cx.notify();
+            return true;
+        }
+        self.close_dock(cx)
     }
 
     fn ask_reset(&mut self, cx: &mut Context<Self>) {
@@ -234,22 +223,11 @@ impl ChatView {
         )
     }
 
-    fn render_recovery_options(&self, new_key: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn render_recovery_options(&self, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()
             .flex_wrap()
             .gap(px(PADDING))
-            .when(new_key, |this| {
-                this.child(
-                    button("new-key", "Make a new key", ButtonKind::Primary).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.encryption_dialog = None;
-                            this.client.security(SecurityCommand::ChangeRecoveryKey);
-                            cx.notify();
-                        },
-                    )),
-                )
-            })
             .child(
                 button(
                     "verify-device",
@@ -275,7 +253,7 @@ impl ChatView {
                     .gap(px(PADDING * 2.0))
                     .child(dialog::with_status(input.clone().into_any_element(), status))
                     .child(div().text_color(rgb(theme::TEXT_SECONDARY)).child("Lost your key? You can also confirm this device from another device where you are signed in, or reset encryption as a last resort."))
-                    .child(self.render_recovery_options(false, cx))
+                    .child(self.render_recovery_options(cx))
                     .into_any_element(),
                 "Enter the recovery key you saved when you set up encryption, then press Enter."
                     .into(),
@@ -283,24 +261,8 @@ impl ChatView {
             )),
             EncryptionDialog::Unverified => Some(dialog::render(
                 "Verify this device",
-                self.render_recovery_options(false, cx),
+                self.render_recovery_options(cx),
                 UNVERIFIED.into(),
-                cx,
-            )),
-            EncryptionDialog::NoKey => Some(dialog::render(
-                "No saved recovery key",
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(PADDING * 2.0))
-                    .child(div().w_full().whitespace_normal().text_color(rgb(theme::TEXT)).child("There is no recovery key saved in your system keyring for this account."))
-                    .child(self.render_recovery_options(
-                        matches!(self.recovery, RecoveryStatus::Enabled | RecoveryStatus::Unfinished),
-                        cx,
-                    ))
-                    .into_any_element(),
-                "A new key replaces the old one, and the old one stops working. Verifying with another device unlocks your messages without a key."
-                    .into(),
                 cx,
             )),
             EncryptionDialog::ShowKey(key) => {

@@ -11,7 +11,7 @@ use matrix_sdk::{Client, Room, ruma::RoomId};
 use matrix_sdk_ui::spaces::SpaceService;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
-use crate::{Error, Event, MediaRef};
+use crate::{Error, Event, MediaRef, working};
 
 pub(crate) use presence::PresenceWatcher;
 pub(crate) use status::{OwnStatus, StatusTask};
@@ -214,14 +214,19 @@ async fn run(
                 ));
             }
             command => {
-                tokio::spawn(edit::apply(
+                let working = working::start(&command, &events);
+                let applied = edit::apply(
                     client.clone(),
                     spaces.clone(),
                     command,
                     support,
                     status.clone(),
                     events.clone(),
-                ));
+                );
+                tokio::spawn(async move {
+                    let _working = working;
+                    applied.await;
+                });
             }
         }
     }

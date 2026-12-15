@@ -14,11 +14,10 @@ struct Overlays: View {
     @ViewBuilder
     private func shown(_ kind: Overlay.Kind, close: @escaping () -> Void) -> some View {
         switch kind {
-        case .menu, .selectText, .endPoll, .reason, .add, .newPoll, .location, .picker, .reactions,
-             .readers, .copyEmoji, .source, .forward, .chatMenu:
+        case .menu, .selectText, .endPoll, .reason, .add, .newPoll, .picker, .reactions,
+             .readers, .copyEmoji, .source, .forward, .chatMenu, .transferMenu:
             messages(kind, close)
-        case .room, .space, .category, .addMenu, .notify, .moveTo, .create, .delete, .spaceProfile,
-             .leaveSpace, .leave, .roomCard, .peek:
+        case .room, .space, .category, .addMenu, .create, .delete, .leaveSpace, .leave, .roomCard, .peek:
             rooms(kind, close)
         default: others(kind, close)
         }
@@ -48,10 +47,7 @@ struct Overlays: View {
         case .reason(let ask): ReasonPrompt(state: state, ask: ask, onClosed: close)
         case .add(let composer): AddSheet(state: state, composer: composer, onClosed: close)
         case .newPoll(let composer, let question, let edited):
-            PollPrompt(
-                state: state, composer: composer, question: question, edited: edited, onClosed: close
-            )
-        case .location(let composer): LocationPrompt(composer: composer, onClosed: close)
+            PollSheet(composer: composer, question: question, edited: edited, onClosed: close)
         case .picker(let target): PickerSheet(state: state, target: target, onClosed: close)
         case .reactions(let message): ReactionsSheet(state: state, message: message, onClosed: close)
         case .readers(let users): ReadersSheet(state: state, users: users, onClosed: close)
@@ -61,6 +57,7 @@ struct Overlays: View {
             RoomPickerSheet(
                 state: state, title: "Forward to", onPick: { state.forward(id, to: $0) }, onClosed: close
             )
+        case .transferMenu(let transfer): TransferMenu(state: state, transfer: transfer, onClosed: close)
         case .chatMenu(let chat): ChatMenu(state: state, chat: chat, onClosed: close)
         default: EmptyView()
         }
@@ -74,17 +71,11 @@ struct Overlays: View {
         case .category(let id, let name):
             CategoryMenu(state: state, id: id, name: name, onClosed: close)
         case .addMenu: AddMenu(state: state, onClosed: close)
-        case .notify(let id, let name, let space):
-            NotifySheet(state: state, id: id, name: name, space: space, onClosed: close)
-        case .moveTo(let spaceId, let id):
-            MoveSheet(state: state, spaceId: spaceId, id: id, onClosed: close)
-        case .create(let target): CreatePrompt(state: state, target: target, onClosed: close)
+        case .create(let target): CreateSheet(state: state, target: target, onClosed: close)
         case .delete(let spaceId, let id, let name, let category):
             DeletePrompt(
                 state: state, spaceId: spaceId, id: id, name: name, category: category, onClosed: close
             )
-        case .spaceProfile(let id, let name):
-            SpaceProfilePrompt(state: state, id: id, name: name, onClosed: close)
         case .leaveSpace(let id, let name):
             LeaveSpacePrompt(state: state, id: id, name: name, onClosed: close)
         case .leave(let id, let name, let direct):
@@ -114,7 +105,7 @@ struct Overlays: View {
         case .video(let media, let name):
             VideoScreen(state: state, media: media, name: name, onClosed: close)
         case .viewer(let image): PictureViewer(state: state, image: image, onClosed: close)
-        case .status: StatusPrompt(state: state, onClosed: close)
+        case .status: StatusSheet(state: state, onClosed: close)
         case .unlock: UnlockPrompt(state: state, onClosed: close)
         case .scanToLink:
             QrScanPrompt(
@@ -129,10 +120,12 @@ struct Overlays: View {
                 onClosed: close
             )
         case .asked(let form): FormPrompt(form: form, onClosed: close)
+        case .joinCall(let roomId): JoinSheet(state: state, roomId: roomId, onClosed: close)
+        case .soundMenu(let sound, let pack):
+            SoundMenu(state: state, sound: sound, pack: pack, onClosed: close)
+        case .soundPack(let pack): SoundPackMenu(state: state, pack: pack, onClosed: close)
         case .sound(let userId, let name):
             SoundSheet(state: state, userId: userId, name: name, onClosed: close)
-        case .nickname(let userId, let name):
-            NicknamePrompt(state: state, userId: userId, name: name, onClosed: close)
         case .profile(let userId, let name, let avatar):
             ProfileSheet(
                 state: state, userId: userId, name: name, avatar: avatar, onClosed: close

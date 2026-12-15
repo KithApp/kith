@@ -84,9 +84,8 @@ pub(crate) async fn apply(
         MembershipChange::Leave(room_id) => {
             let parsed = RoomId::parse(&*room_id)
                 .map_err(|error| Error::matrix("leave the room")(&error))?;
-            let room = client.get_room(&parsed).ok_or_else(|| Error::Matrix {
-                action: "leave the room",
-                message: format!("{room_id} is not a known room"),
+            let room = client.get_room(&parsed).ok_or_else(|| {
+                Error::text("leave the room", format!("{room_id} is not a known room"))
             })?;
             room.leave()
                 .await
@@ -102,9 +101,11 @@ pub(crate) async fn apply(
             join(client, successor.into(), via).await.map(Some)
         }
         MembershipChange::JoinAddress(address) => {
-            let (target, via) = parse_address(&address).ok_or_else(|| Error::Matrix {
-                action: "join the room",
-                message: format!("{address} is not a room address or link"),
+            let (target, via) = parse_address(&address).ok_or_else(|| {
+                Error::text(
+                    "join the room",
+                    format!("{address} is not a room address or link"),
+                )
             })?;
             join(client, target, via).await.map(Some)
         }
@@ -164,10 +165,9 @@ fn room_and_user(
 
 fn known_room(client: &Client, room_id: &str, action: &'static str) -> Result<Room, Error> {
     let parsed = RoomId::parse(room_id).map_err(|error| Error::matrix(action)(&error))?;
-    client.get_room(&parsed).ok_or_else(|| Error::Matrix {
-        action,
-        message: format!("{room_id} is not a known room"),
-    })
+    client
+        .get_room(&parsed)
+        .ok_or_else(|| Error::text(action, format!("{room_id} is not a known room")))
 }
 
 async fn mark_read(room: &Room, mentions: &ThreadMentions) -> Result<(), Error> {

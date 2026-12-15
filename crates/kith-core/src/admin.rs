@@ -11,7 +11,7 @@ use matrix_sdk::{
 };
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{Error, Event};
+use crate::{Error, Event, working};
 
 const LOAD_ACTION: &str = "load the account";
 const LOCK_ACTION: &str = "change the lock";
@@ -47,7 +47,9 @@ pub enum AdminEvent {
 }
 
 pub(crate) fn spawn(client: Client, command: AdminCommand, events: UnboundedSender<Event>) {
+    let working = working::start(&command, &events);
     tokio::spawn(async move {
+        let _working = working;
         let event = match run(&client, command).await {
             Ok(user) => AdminEvent::User(user),
             Err(error) => AdminEvent::Failed(error),

@@ -6,7 +6,12 @@ use matrix_sdk::{
 };
 use tokio::sync::{Semaphore, mpsc::UnboundedSender};
 
-use crate::{Error, Event, outbox::Outbox};
+use crate::{
+    Error, Event,
+    outbox::Outbox,
+    vault::{self, Vault},
+    working::Working,
+};
 
 use super::{
     Gif, GifCommand, GifError, GifEvent, ImportReport,
@@ -17,10 +22,9 @@ use super::{
     klipy::Klipy,
     library::GifLibrary,
     media,
-    private::PrivateGifs,
+    private::{PrivateGifs, SYNC_ACTION, VAULT_PREFIX},
     shared::{self, Choice, Stamp},
     uploads::Uploads,
-    vault::Vault,
 };
 
 const FLUSH_DELAY: Duration = Duration::from_secs(1);
@@ -95,7 +99,7 @@ impl Actor {
             uploads: Uploads::default(),
             outbox: Outbox::new(),
             private: PrivateGifs::default(),
-            vault: Vault::default(),
+            vault: Vault::new(VAULT_PREFIX, SYNC_ACTION),
             synced: false,
         }
     }
@@ -114,7 +118,7 @@ impl Actor {
             self.emit(GifEvent::Library(self.library.clone()));
         }
         self.load();
-        self.pull(Vault::all());
+        self.pull(vault::all());
         while let Some(message) = receiver.recv().await {
             self.receive(message).await;
         }
@@ -212,7 +216,7 @@ impl Actor {
         match command {
             GifCommand::LoadLibrary => {
                 if !self.synced {
-                    self.pull(Vault::all());
+                    self.pull(vault::all());
                 }
                 self.emit(GifEvent::Library(self.library.clone()));
             }
@@ -353,7 +357,9 @@ impl Actor {
         let (client, http) = (self.client.clone(), self.http.clone());
         let events = self.events.clone();
         let uploads = self.uploads.clone();
+        let working = Working::start("Sending the GIF", &events);
         self.outbox.push(async move {
+            let _working = working;
             if let Err(error) = media::send(
                 &client,
                 &http,
@@ -448,7 +454,9 @@ impl Actor {
 
     fn pull(&self, buckets: Vec<u8>) {
         let client = self.client.clone();
-        self.reply(async move { Message::Pulled(Vault::pull(&client, buckets).await) });
+        self.reply(
+            async move { Message::Pulled(Vault::pull(&client, VAULT_PREFIX, buckets).await) },
+        );
     }
 
     async fn save_local(&self, packed: &Packed) {
@@ -494,5 +502,5 @@ impl Actor {
 
 fn private_bucket(event: &Raw<AnyGlobalAccountDataEvent>) -> Option<u8> {
     let event_type: String = event.get_field("type").ok()??;
-    Vault::bucket_of_type(&event_type)
+    vault::bucket_of_type(VAULT_PREFIX, &event_type)
 }

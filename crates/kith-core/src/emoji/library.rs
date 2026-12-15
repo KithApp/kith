@@ -3,12 +3,12 @@ use std::sync::Arc;
 use matrix_sdk::{Room, ruma::RoomId};
 
 use crate::one_line::line;
-use crate::{Error, MediaRef};
+use crate::{Error, MediaRef, account_data::enabled_packs};
 
 use super::{
     Emoji, ExistingImage,
     packs::{
-        PackContent, PackLoader, StatePack, USER_TYPES, can_edit, enabled_rooms, mxc_media,
+        ENABLED_TYPES, PackContent, PackLoader, StatePack, USER_TYPES, can_edit, mxc_media,
         read_typed, room_name,
     },
 };
@@ -98,7 +98,7 @@ pub(super) async fn load(
     scope: Option<&RoomId>,
 ) -> Result<PackLibrary, Error> {
     let client = loader.client();
-    let enabled = enabled_rooms(client).await;
+    let enabled = enabled_packs(client, &ENABLED_TYPES).await;
     let mut library = PackLibrary::default();
     let mut rooms: Vec<(Room, Arc<[StatePack]>)> = Vec::new();
     match scope {
@@ -113,7 +113,8 @@ pub(super) async fn load(
             let mut found = loader.every_state().await?;
             for room in client.joined_rooms() {
                 let states = found.remove(room.room_id()).unwrap_or_default();
-                if room.is_space() || !states.is_empty() {
+                if room.is_space() || !states.is_empty() || !room.is_direct().await.unwrap_or(false)
+                {
                     rooms.push((room, states));
                 }
             }

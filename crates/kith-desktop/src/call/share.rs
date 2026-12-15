@@ -7,6 +7,7 @@ use kith_core::{
 };
 
 use crate::{
+    root::title_bar,
     settings::{self, Settings},
     theme, toast,
     ui::{ButtonKind, button, choice, menu_row, section_label, switch},
@@ -82,8 +83,8 @@ impl CallView {
         cx.notify();
     }
 
-    pub fn close_share(&mut self, cx: &mut Context<Self>) -> bool {
-        let open = self.share.take().is_some();
+    pub fn close_dialog(&mut self, cx: &mut Context<Self>) -> bool {
+        let open = self.share.take().is_some() | self.joining.take().is_some();
         cx.notify();
         open
     }
@@ -94,7 +95,7 @@ impl CallView {
         cx.notify();
     }
 
-    pub fn render_share(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_share(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let draft = self.share.as_ref()?;
         let live = self
             .state
@@ -184,24 +185,34 @@ impl CallView {
                     .child(note(HARDWARE_NOTE)),
             )
             .child(actions(live, cx));
+        Some(dialog.into_any_element())
+    }
+
+    pub(super) fn render_dialog(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let dialog = self.render_share(cx)?;
         let viewport = window.viewport_size();
+        let top = title_bar::height(window);
         Some(
             deferred(
                 anchored()
                     .position_mode(AnchoredPositionMode::Window)
-                    .position(point(px(0.0), px(0.0)))
+                    .position(point(px(0.0), top))
                     .child(
                         div()
-                            .id("share-backdrop")
+                            .id("call-dialog-backdrop")
                             .occlude()
                             .flex()
                             .items_center()
                             .justify_center()
                             .w(viewport.width)
-                            .h(viewport.height)
+                            .h(viewport.height - top)
                             .font_family(theme::TEXT_FONT)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.close_share(cx);
+                                this.close_dialog(cx);
                             }))
                             .child(dialog),
                     ),
@@ -220,7 +231,7 @@ fn actions(live: bool, cx: &mut Context<CallView>) -> impl IntoElement {
         .child(
             button("cancel-share", "Cancel", ButtonKind::Quiet).on_click(cx.listener(
                 |this, _, _, cx| {
-                    this.close_share(cx);
+                    this.close_dialog(cx);
                 },
             )),
         )

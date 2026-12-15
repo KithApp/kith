@@ -8,11 +8,11 @@ use gpui::{
 use crate::{
     emoji::{COMPLETE_CONTEXT, CompleteAccept, CompleteDismiss, CompleteNext, CompletePrevious},
     icons::{self, Icon},
-    input, theme,
+    input, theme, transfers,
     ui::{icon_button, menu_row, menu_rows, popover, tooltip},
 };
 
-use super::{ChatView, compose::Compose, header::closes};
+use super::{ChatView, compose::Compose, dock::label_row, header::closes};
 
 const MARGIN: f32 = 20.0;
 const BOTTOM: f32 = 18.0;
@@ -24,12 +24,19 @@ const MENU_WIDTH: f32 = 232.0;
 const MENU_ROW_HEIGHT: f32 = 34.0;
 const MENU_GAP: f32 = 12.0;
 const MENU_ICON_SIZE: f32 = 18.0;
-const LABEL_HEIGHT: f32 = 30.0;
-const LABEL_PADDING: f32 = 12.0;
+const PAIR: u64 = 2;
 
 type Handler = fn(&mut ChatView, &mut gpui::Window, &mut Context<ChatView>);
+type Row = (&'static str, Icon, &'static str, Handler);
 
-const ADD_ROWS: [(&str, Icon, &str, Handler); 4] = [
+const SEND_DIRECTLY: Row = (
+    "add-direct",
+    icons::FORWARD,
+    "Send directly",
+    |view, _, cx| view.send_directly(cx),
+);
+
+const ADD_ROWS: [Row; 4] = [
     ("add-file", icons::FILE, "Upload a file", |view, _, cx| {
         view.attach(cx)
     }),
@@ -43,7 +50,7 @@ const ADD_ROWS: [(&str, Icon, &str, Handler); 4] = [
         "add-poll",
         icons::POLL,
         "Start a poll",
-        |view, window, cx| view.open_poll_dialog("", window, cx),
+        |view, window, cx| view.open_poll("", window, cx),
     ),
     (
         "add-location",
@@ -59,6 +66,19 @@ impl ChatView {
         cx.notify();
     }
 
+    fn direct_person(&self) -> Option<Arc<str>> {
+        let room = self.open_room.as_ref()?;
+        room.direct_user
+            .clone()
+            .filter(|_| room.is_direct && room.joined_members == PAIR)
+    }
+
+    fn send_directly(&mut self, cx: &mut Context<Self>) {
+        if let Some(user_id) = self.direct_person() {
+            transfers::send(self.client.clone(), user_id, cx);
+        }
+    }
+
     pub fn close_add_menu(&mut self, cx: &mut Context<Self>) -> bool {
         let open = std::mem::take(&mut self.add_menu);
         if open {
@@ -68,11 +88,11 @@ impl ChatView {
     }
 
     pub fn render_composer(&self, active: bool, cx: &mut Context<Self>) -> AnyElement {
-        div()
+        let bars = div()
             .flex()
             .flex_col()
-            .flex_none()
             .px(px(MARGIN))
+            .children(self.render_dock(cx))
             .children(self.render_pending(cx))
             .children(self.render_completion(cx))
             .children(self.render_target(cx))
@@ -80,7 +100,13 @@ impl ChatView {
             .when(self.recording.is_none(), |this| {
                 this.child(self.render_bar(active, cx))
             })
-            .child(self.render_activity())
+            .child(self.render_activity());
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .when(active, |this| this.child(self.gifs.clone()))
+            .child(bars)
             .into_any_element()
     }
 
@@ -107,31 +133,13 @@ impl ChatView {
             ),
             Compose::Edit { .. } => (icons::EDIT, "Editing message".into()),
         };
-        Some(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(GAP))
-                .h(px(LABEL_HEIGHT))
-                .px(px(LABEL_PADDING))
-                .text_size(px(theme::SMALL_TEXT_SIZE))
-                .text_color(rgb(theme::TEXT_SECONDARY))
-                .child(icon)
-                .child(div().flex_1().min_w_0().truncate().child(label))
-                .child(
-                    div()
-                        .id("cancel-compose")
-                        .flex_none()
-                        .cursor_pointer()
-                        .text_color(rgb(theme::MUTED))
-                        .hover(|style| style.text_color(rgb(theme::TEXT)))
-                        .tooltip(tooltip("Cancel (Esc)"))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.cancel_compose(window, cx)),
-                        )
-                        .child(icons::CLOSE),
-                ),
-        )
+        Some(label_row(
+            "cancel-compose",
+            icon,
+            label,
+            Self::cancel_compose,
+            cx,
+        ))
     }
 
     fn render_bar(&self, active: bool, cx: &mut Context<Self>) -> Div {
@@ -164,10 +172,13 @@ impl ChatView {
                 slot().child(
                     quiet_button("gif", "GIFs")
                         .text_size(px(theme::SMALL_TEXT_SIZE))
+                        .when(active && self.gifs.read(cx).is_open(), |this| {
+                            this.text_color(rgb(theme::TEXT_BRIGHT))
+                        })
                         .on_click(cx.listener(|this, _, window, cx| {
                             let composer = this.composer.clone();
                             this.gifs
-                                .update(cx, |gifs, cx| gifs.open(composer, window, cx))
+                                .update(cx, |gifs, cx| gifs.toggle(composer, window, cx))
                         }))
                         .child("GIF"),
                 ),
@@ -181,7 +192,9 @@ impl ChatView {
                     }),
                 )),
             )
-            .when(menu_open, |this| this.child(render_add_menu(cx)))
+            .when(menu_open, |this| {
+                this.child(add_menu(self.direct_person().is_some(), cx))
+            })
     }
 
     fn render_input(&self, cx: &mut Context<Self>) -> Div {
@@ -225,18 +238,21 @@ fn quiet_button(id: &'static str, label: &'static str) -> Stateful<Div> {
         .tooltip(tooltip(label))
 }
 
-fn render_add_menu(cx: &mut Context<ChatView>) -> AnyElement {
-    let rows = ADD_ROWS.map(|(id, icon, label, handler)| {
-        menu_row(id, false, theme::TEXT_SECONDARY)
-            .h(px(MENU_ROW_HEIGHT))
-            .gap(px(MENU_GAP))
-            .child(icon.size(MENU_ICON_SIZE))
-            .child(label)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.close_add_menu(cx);
-                handler(this, window, cx)
-            }))
-    });
+fn add_menu(direct: bool, cx: &mut Context<ChatView>) -> AnyElement {
+    let rows = ADD_ROWS
+        .into_iter()
+        .chain(direct.then_some(SEND_DIRECTLY))
+        .map(|(id, icon, label, handler)| {
+            menu_row(id, false, theme::TEXT_SECONDARY)
+                .h(px(MENU_ROW_HEIGHT))
+                .gap(px(MENU_GAP))
+                .child(icon.size(MENU_ICON_SIZE))
+                .child(label)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.close_add_menu(cx);
+                    handler(this, window, cx)
+                }))
+        });
     popover("add-menu")
         .absolute()
         .left_0()

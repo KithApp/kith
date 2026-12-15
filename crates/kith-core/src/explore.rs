@@ -15,7 +15,9 @@ use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::one_line::name_or;
-use crate::{Error, Event, MediaRef, Network, Person, avatar, ignored, networks, one_line, spaces};
+use crate::{
+    Error, Event, MediaRef, Network, Person, avatar, ignored, networks, one_line, spaces, working,
+};
 
 const PEOPLE_LIMIT: u64 = 30;
 const PEOPLE_ACTION: &str = "search for people";
@@ -109,7 +111,9 @@ pub(crate) fn spawn(
     command: ExploreCommand,
     events: UnboundedSender<Event>,
 ) {
+    let working = working::start(&command, &events);
     tokio::spawn(async move {
+        let _working = working;
         let event = match command {
             ExploreCommand::Search { id, query } => ExploreEvent::Page {
                 id,
@@ -260,8 +264,5 @@ async fn space_name(client: &Client, space_id: &str, via: &[Arc<str>]) -> Result
         .filter(|name| !name.trim().is_empty())
         .or_else(|| preview.canonical_alias.map(|alias| alias.to_string()))
         .map(Arc::from)
-        .ok_or_else(|| Error::Matrix {
-            action: NAME_ACTION,
-            message: format!("{space_id} has no name"),
-        })
+        .ok_or_else(|| Error::text(NAME_ACTION, format!("{space_id} has no name")))
 }

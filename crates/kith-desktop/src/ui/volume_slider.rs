@@ -15,15 +15,27 @@ pub fn volume_slider(
     change: impl Fn(u32, &mut App) + 'static,
     settled: impl Fn(&mut App) + 'static,
 ) -> Stateful<Div> {
+    let most = MAX_VOLUME as f32;
+    let change = move |fraction: f32, cx: &mut App| change((fraction * most).round() as u32, cx);
+    drag_slider(id, volume as f32 / most, track, change, settled)
+}
+
+pub fn drag_slider(
+    id: impl Into<ElementId>,
+    fraction: f32,
+    track: &SliderTrack,
+    change: impl Fn(f32, &mut App) + 'static,
+    settled: impl Fn(&mut App) + 'static,
+) -> Stateful<Div> {
     let change = Rc::new(change);
     let settled = Rc::new(settled);
     let (pressed, dragged) = (track.clone(), track.clone());
     let press = change.clone();
-    slider(id, volume as f32 / MAX_VOLUME as f32, track)
+    slider(id, fraction, track)
         .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, _, cx| {
             cx.stop_propagation();
             pressed.set_dragging(true);
-            press(pressed.volume(event.position.x), cx);
+            press(pressed.fraction(event.position.x), cx);
         })
         .child(
             canvas(
@@ -36,7 +48,7 @@ pub fn volume_slider(
                     let change = change.clone();
                     window.on_mouse_event(move |event: &MouseMoveEvent, _, _, cx| {
                         if track.is_dragging() {
-                            change(track.volume(event.position.x), cx);
+                            change(track.fraction(event.position.x), cx);
                         }
                     });
                     let track = dragged.clone();

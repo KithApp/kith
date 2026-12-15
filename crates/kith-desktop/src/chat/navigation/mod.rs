@@ -23,6 +23,7 @@ pub struct RailItem {
 }
 
 pub enum SidebarRow {
+    Devices,
     Inbox,
     Invites(SharedString),
     Header(SharedString),
@@ -68,6 +69,7 @@ pub struct InviteRow {
     pub inviter: Option<Arc<str>>,
 }
 
+pub type Offers = FxHashSet<Arc<str>>;
 pub type SpaceNames = FxHashMap<Arc<str>, Option<Arc<str>>>;
 
 pub struct Navigation {
@@ -79,6 +81,18 @@ pub struct Navigation {
 }
 
 impl Navigation {
+    pub fn mark_offers(&mut self, offers: &Offers, open: Option<&Arc<str>>) {
+        let waits = |id: &Arc<str>| offers.contains(id) && Some(id) != open;
+        for row in &mut self.sidebar {
+            if let SidebarRow::Room(room) = row {
+                room.unread |= waits(&room.id);
+            }
+        }
+        if let Some(home) = self.rail.first_mut() {
+            home.unread |= offers.iter().any(waits);
+        }
+    }
+
     pub fn build(
         rooms: &[RoomSummary],
         spaces: &[SpaceSummary],
@@ -129,6 +143,7 @@ impl Navigation {
                     sidebar.insert(0, SidebarRow::Invites(invites.len().to_string().into()));
                 }
                 if !rooms.is_empty() {
+                    sidebar.insert(0, SidebarRow::Devices);
                     sidebar.insert(0, SidebarRow::Inbox);
                 }
                 sidebar
@@ -294,6 +309,7 @@ mod tests {
     }
 
     pub const INBOX: &str = "Inbox";
+    pub const DEVICES: &str = "My devices";
 
     pub fn room_ids(sidebar: &[SidebarRow]) -> Vec<&str> {
         sidebar
@@ -303,6 +319,7 @@ mod tests {
                 | SidebarRow::Category { name: title, .. }
                 | SidebarRow::Parent { name: title, .. } => title.as_ref(),
                 SidebarRow::Inbox => INBOX,
+                SidebarRow::Devices => DEVICES,
                 SidebarRow::Invites(count) => count.as_ref(),
                 SidebarRow::Room(room) => &*room.id,
                 SidebarRow::CallMember { user_id, .. } => user_id,
@@ -328,7 +345,7 @@ mod tests {
         );
         assert_eq!(
             room_ids(&navigation.sidebar),
-            vec![INBOX, "2", ROOMS, "joined"]
+            vec![INBOX, DEVICES, "2", ROOMS, "joined"]
         );
         let invites: Vec<(&str, &str)> = navigation
             .invites
@@ -366,7 +383,7 @@ mod tests {
         );
         assert_eq!(
             room_ids(&navigation.sidebar),
-            vec![INBOX, DIRECT_MESSAGES, "dm", ROOMS, "loose"]
+            vec![INBOX, DEVICES, DIRECT_MESSAGES, "dm", ROOMS, "loose"]
         );
         assert_eq!(navigation.rail[1].name.as_ref(), "My Server");
         assert!(navigation.rail[0].avatar.is_none());

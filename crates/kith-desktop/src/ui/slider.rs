@@ -2,8 +2,6 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::{Div, ElementId, Pixels, Stateful, canvas, div, prelude::*, px, relative, rgb};
 
-use kith_core::MAX_VOLUME;
-
 use crate::theme;
 
 const HIT_HEIGHT: f32 = 14.0;
@@ -24,10 +22,6 @@ impl SliderTrack {
             return 0.0;
         }
         ((f32::from(position) - start) / width).clamp(0.0, 1.0)
-    }
-
-    pub(super) fn volume(&self, position: Pixels) -> u32 {
-        (self.fraction(position) * MAX_VOLUME as f32).round() as u32
     }
 
     pub fn is_dragging(&self) -> bool {

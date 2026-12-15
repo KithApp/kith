@@ -16,6 +16,7 @@ import dev.alessiodam.kith.picker.PickerTarget
 import dev.alessiodam.kith.rooms.RoomRow
 import dev.alessiodam.kith.rooms.SidebarRow
 import dev.alessiodam.kith.settings.Form
+import dev.alessiodam.kith.settings.Section
 import dev.alessiodam.kith.spaces.CreateTarget
 
 sealed interface Overlay {
@@ -23,14 +24,20 @@ sealed interface Overlay {
     class SelectText(val text: String) : Overlay
     class EndPoll(val id: MessageId, val conversation: Conversation) : Overlay
     class Reason(val ask: Ask) : Overlay
-    class Add(val pickers: Pickers, val composer: ComposerModel) : Overlay
+    class Add(
+        val pickers: Pickers,
+        val direct: (() -> Unit)?,
+        val composer: ComposerModel,
+    ) : Overlay
+
     class NewPoll(
         val composer: ComposerModel,
         val question: String = "",
         val edited: Pair<MessageId, Poll>? = null,
+        val back: Overlay? = null,
     ) : Overlay
 
-    class Location(val composer: ComposerModel) : Overlay
+    class Location(val composer: ComposerModel, val back: Overlay) : Overlay
     class Picker(val target: PickerTarget) : Overlay
     class Leave(val id: String, val name: String, val direct: Boolean) : Overlay
     class RoomCard(val address: String) : Overlay
@@ -68,10 +75,11 @@ sealed interface Overlay {
     class SpaceProfile(val id: String, val name: String) : Overlay
     class LeaveSpace(val id: String, val name: String) : Overlay
     data object Status : Overlay
-    data object Unlock : Overlay
     data object ScanToLink : Overlay
     data object ScanToLogIn : Overlay
     class Asked(val form: Form) : Overlay
+    class JoinCall(val roomId: String) : Overlay
+    class Transfer(val id: String, val name: String) : Overlay
     class Sound(val userId: String, val name: String) : Overlay
     class Viewer(val image: Image) : Overlay
     class Nickname(val userId: String, val name: String) : Overlay
@@ -96,7 +104,7 @@ sealed interface Page {
     data object Explore : Page
     data object Inbox : Page
     data object Invites : Page
-    data object Settings : Page
+    data class Settings(val section: Section? = null) : Page
     data class RoomSettings(val id: String, val back: Page? = null) : Page
     data class Invite(val id: String, val back: Page? = null) : Page
 }

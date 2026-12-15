@@ -105,7 +105,7 @@ mod tests {
     use super::{
         super::{
             Navigation,
-            tests::{INBOX, room, room_ids},
+            tests::{DEVICES, INBOX, room, room_ids},
         },
         *,
     };
@@ -143,7 +143,7 @@ mod tests {
         );
         assert_eq!(
             room_ids(&navigation.sidebar),
-            vec![INBOX, ROOMS, "first", "loose", "second", "inside"]
+            vec![INBOX, DEVICES, ROOMS, "first", "loose", "second", "inside"]
         );
         assert_eq!(navigation.unnamed, vec![parent("!outside").unwrap()]);
         names.insert("!outside".into(), Some("Outside".into()));
@@ -159,11 +159,11 @@ mod tests {
         assert_eq!(
             room_ids(&navigation.sidebar),
             vec![
-                INBOX, ROOMS, "loose", "inside", "Outside", "first", "second"
+                INBOX, DEVICES, ROOMS, "loose", "inside", "Outside", "first", "second"
             ]
         );
         assert!(matches!(
-            &navigation.sidebar[4],
+            &navigation.sidebar[5],
             SidebarRow::Parent { name, address }
                 if name.as_ref() == "Outside"
                     && &**address == "https://matrix.to/#/!outside?via=example.org"
@@ -179,7 +179,7 @@ mod tests {
             &NotificationRules::default(),
             &names,
         );
-        assert_eq!(navigation.sidebar.len(), 6);
+        assert_eq!(navigation.sidebar.len(), 7);
         assert!(navigation.unnamed.is_empty());
     }
 }

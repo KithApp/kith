@@ -15,41 +15,71 @@ use std::time::Duration;
 use tokio::runtime::Handle;
 use tokio::sync::watch::{self, Receiver, Sender};
 
+#[cfg(not(feature = "mobile"))]
+const PAUSED: usize = 0;
+const AWAY: usize = 1;
+const WITHOUT_A_MONITOR: [bool; 2] = [true, false];
 #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-const AWAY_AFTER: Duration = Duration::from_mins(10);
+const IDLE_AFTER: [Duration; 2] = [Duration::from_mins(2), Duration::from_mins(10)];
 
-static AWAY: OnceLock<Sender<bool>> = OnceLock::new();
+type Levels = [Sender<bool>; 2];
+
+static LEVELS: OnceLock<Levels> = OnceLock::new();
+
+#[cfg(not(feature = "mobile"))]
+pub(crate) fn watch_paused() -> Receiver<bool> {
+    levels()[PAUSED].subscribe()
+}
 
 pub(crate) fn watch_away() -> Receiver<bool> {
-    AWAY.get_or_init(|| {
-        let (away, _) = watch::channel(false);
+    levels()[AWAY].subscribe()
+}
+
+fn levels() -> &'static Levels {
+    LEVELS.get_or_init(|| {
+        let levels = WITHOUT_A_MONITOR.map(|idle| watch::channel(idle).0);
         #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         std::thread::spawn({
-            let away = away.clone();
+            let levels = levels.clone();
             let runtime = Handle::current();
-            move || run(&away, &runtime)
+            move || {
+                run(&levels, &runtime);
+                for (level, idle) in levels.iter().zip(WITHOUT_A_MONITOR) {
+                    set(level, idle);
+                }
+            }
         });
-        away
+        levels
     })
-    .subscribe()
 }
 
 #[cfg(target_os = "linux")]
-fn run(away: &Sender<bool>, runtime: &Handle) {
+fn run(levels: &Levels, runtime: &Handle) {
     match wayland_client::Connection::connect_to_env() {
         Ok(connection) => {
-            if wayland::run(&connection, away.clone()).is_err() {
-                let _ = runtime.block_on(mutter::run(away));
+            if wayland::run(&connection, levels.clone()).is_err() {
+                let _ = runtime.block_on(mutter::run(levels));
             }
         }
         Err(_) => {
-            let _ = x11::run(away);
+            let _ = x11::run(levels);
         }
     }
-    away.send_replace(false);
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
-fn run(away: &Sender<bool>, _: &Handle) {
-    input::run(away);
+fn run(levels: &Levels, _: &Handle) {
+    input::run(levels);
+}
+
+#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+fn set(level: &Sender<bool>, idle: bool) {
+    level.send_if_modified(|current| std::mem::replace(current, idle) != idle);
+}
+
+#[cfg(target_os = "linux")]
+fn set_all(levels: &Levels, idle: bool) {
+    for level in levels {
+        set(level, idle);
+    }
 }

@@ -1,10 +1,11 @@
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{
-    App, AsyncApp, Context, Entity, Subscription, Task, TitlebarOptions, WeakEntity,
-    WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowOptions, prelude::*, px, size,
+    App, AsyncApp, Context, Entity, Subscription, Task, TitlebarOptions, WeakEntity, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle, WindowOptions,
+    prelude::*, px, size,
 };
-use kith_core::{Client, Event, ProfileCommand};
+use kith_core::{Client, Event, Handled, ProfileCommand};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::{
@@ -12,10 +13,11 @@ use crate::{
     call::incoming,
     emoji,
     notifications::{self, Notifier, Post},
-    people, placement, profile,
-    root::Root,
+    people, placement, profile, reports,
+    root::{Root, title_bar::CloseWindow},
     settings::Settings,
     snapshot::Snapshot,
+    transfers::{self, Transfers},
     tray::Tray,
     updates,
 };
@@ -52,6 +54,7 @@ impl Controller {
         launches: UnboundedReceiver<()>,
         cx: &mut App,
     ) -> Entity<Self> {
+        let events = client.watch_for_freezes(events);
         let controller = cx.new(|cx| Self::new(client, cx));
         cx.spawn({
             let controller = controller.clone();
@@ -137,8 +140,10 @@ impl Controller {
             window_bounds: Some(bounds),
             titlebar: Some(TitlebarOptions {
                 title: Some(TITLE.into()),
+                appears_transparent: true,
                 ..Default::default()
             }),
+            window_decorations: Some(WindowDecorations::Client),
             window_min_size: Some(size(px(MIN_WIDTH), px(MIN_HEIGHT))),
             window_background: WindowBackgroundAppearance::Opaque,
             app_id: Some(APP_ID.into()),
@@ -146,17 +151,10 @@ impl Controller {
         };
         let controller = cx.entity();
         let opened = cx.open_window(options, move |window, cx| {
+            reports::set_gpu(window);
             let closing = controller.downgrade();
             window.on_window_should_close(cx, move |window, cx| {
-                let root = window.root::<Root>().flatten();
-                let bounds = window.window_bounds();
-                let _ = closing.update(cx, |this, cx| {
-                    this.bounds = Some(bounds);
-                    this.client.profile(ProfileCommand::PausePresence(true));
-                    if let Some(root) = root {
-                        this.remember(&root, cx);
-                    }
-                });
+                before_closing(&closing, window, cx);
                 true
             });
             let handle = window.window_handle().downcast::<Root>();
@@ -169,12 +167,12 @@ impl Controller {
                     this.client.clone(),
                     this.snapshot.replay(),
                     this.target.take().filter(|target| {
-                        &*target.room_id == notifications::INBOX
+                        [notifications::INBOX, notifications::DEVICES].contains(&&*target.room_id)
                             || this.snapshot.has_room(&target.room_id)
                     }),
                 )
             });
-            cx.new(|cx| {
+            let root = cx.new(|cx| {
                 let mut root = Root::new(client, window, cx);
                 for event in events {
                     root.handle(event, window, cx);
@@ -183,7 +181,16 @@ impl Controller {
                     root.open_room(target.room_id, target.thread_id, window, cx);
                 }
                 root
-            })
+            });
+            let closing = controller.downgrade();
+            let title_bar = root.read(cx).title_bar.clone();
+            window
+                .subscribe(&title_bar, cx, move |_, _: &CloseWindow, window, cx| {
+                    before_closing(&closing, window, cx);
+                    window.remove_window();
+                })
+                .detach();
+            root
         });
         cx.spawn(async move |this, cx| {
             let opened = opened.await;
@@ -245,6 +252,7 @@ impl Controller {
                 body,
                 avatar,
                 thread_id,
+                quiet: _,
             } => {
                 if !self.is_silent(&room_id, cx) && block_lists::person(&sender_id, cx).is_none() {
                     let title = people::notification_title(
@@ -288,6 +296,18 @@ impl Controller {
                 notifications::set(rules, cx);
                 self.update_attention(cx);
             }
+            Event::Transfer(transfer) => {
+                if let Some(title) = transfers::offer(&transfer, cx)
+                    && cx.global::<Settings>().notifications
+                    && !self.is_active(cx)
+                {
+                    let room_id = self.snapshot.direct_room(&transfer.user_id);
+                    self.notifier
+                        .post(notifications::offered(title, room_id), cx);
+                }
+                cx.default_global::<Transfers>().apply(transfer);
+            }
+            Event::Transfers(history) => cx.set_global(Transfers::new(history)),
             Event::Nicknames(nicknames) => {
                 people::set(nicknames, cx);
                 cx.refresh_windows();
@@ -304,6 +324,7 @@ impl Controller {
             Event::Profiles(event) if self.window.is_none() => profile::handle(event, None, cx),
             event => {
                 if let Event::LoggedIn { user_id } = &event {
+                    cx.set_global(Transfers::default());
                     profile::reset(user_id.clone(), cx);
                 }
                 let rooms_changed = matches!(
@@ -356,11 +377,12 @@ impl Controller {
 
 async fn forward_events(
     controller: Entity<Controller>,
-    mut events: UnboundedReceiver<Event>,
+    (mut events, handled): (UnboundedReceiver<Event>, Handled),
     cx: &mut AsyncApp,
 ) {
     while let Some(event) = events.recv().await {
         controller.update(cx, |controller, cx| controller.handle(event, cx));
+        handled.one_more();
     }
 }
 
@@ -374,6 +396,18 @@ async fn show_on_launch(
             return;
         }
     }
+}
+
+fn before_closing(controller: &WeakEntity<Controller>, window: &mut Window, cx: &mut App) {
+    let root = window.root::<Root>().flatten();
+    let bounds = window.window_bounds();
+    let _ = controller.update(cx, |this, cx| {
+        this.bounds = Some(bounds);
+        this.client.profile(ProfileCommand::PausePresence(true));
+        if let Some(root) = root {
+            this.remember(&root, cx);
+        }
+    });
 }
 
 #[cfg(target_os = "windows")]

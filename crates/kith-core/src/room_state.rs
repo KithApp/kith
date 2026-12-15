@@ -68,8 +68,20 @@ pub(crate) async fn event_content<T: DeserializeOwned>(
     room_id: &RoomId,
     event_type: StateEventType,
 ) -> Result<Option<T>, HttpError> {
-    let request =
-        get_state_event_for_key::v3::Request::new(room_id.to_owned(), event_type, String::new());
+    event_content_at(client, room_id, event_type, "").await
+}
+
+pub(crate) async fn event_content_at<T: DeserializeOwned>(
+    client: &Client,
+    room_id: &RoomId,
+    event_type: StateEventType,
+    state_key: &str,
+) -> Result<Option<T>, HttpError> {
+    let request = get_state_event_for_key::v3::Request::new(
+        room_id.to_owned(),
+        event_type,
+        state_key.to_owned(),
+    );
     match client.send(request).await {
         Ok(response) => Ok(serde_json::from_str(response.event_or_content.get()).ok()),
         Err(error) if matches!(error.client_api_error_kind(), Some(ErrorKind::NotFound)) => {

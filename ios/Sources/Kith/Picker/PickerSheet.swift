@@ -30,13 +30,16 @@ struct PickerTarget {
     let emoji: (Emoji) -> Void
     let gif: ((Gif, GifView) -> Void)?
     let sticker: ((Sticker) -> Void)?
+    let onRemove: (() -> Void)?
 
     init(
         emoji: @escaping (Emoji) -> Void,
+        onRemove: (() -> Void)? = nil,
         gif: ((Gif, GifView) -> Void)? = nil,
         sticker: ((Sticker) -> Void)? = nil
     ) {
         self.emoji = emoji
+        self.onRemove = onRemove
         self.gif = gif
         self.sticker = sticker
     }
@@ -55,48 +58,62 @@ struct PickerSheet: View {
     @State private var search = ""
 
     var body: some View {
-        let emoji = state.emoji
-        ZStack {
-            Sheet(scrolls: false, onClosed: onClosed) { sheet in
-                VStack(spacing: Sizes.gap / 2) {
-                    if target.gif != nil {
-                        ChoiceBar(
-                            labels: PickerTab.allCases.map(\.label),
-                            selected: PickerTab.allCases.firstIndex(of: tab) ?? 0
-                        ) { tab = PickerTab.allCases[$0] }
-                    }
-                    HStack(spacing: 0) {
-                        Field(text: $search, tab == .gifs ? gifView.hint : tab.hint, keyboard: .search, icon: Icons.search)
-                        if tab == .emoji {
-                            IconButton(Icons.account, "Skin tone", selected: toning) { toning.toggle() }
-                        }
-                    }
-                    if toning && tab == .emoji {
-                        ToneRow { tone in
-                            emoji.setTone(tone)
-                            toning = false
-                        }
-                    }
-                    content(sheet).frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .containerRelativeFrame(.vertical) { length, _ in
-                    length * (length < shortWindow ? shortHeight : height)
+        Sheet(
+            title: tagged == nil ? nil : "Tag GIF",
+            scrolls: false,
+            onBack: tagged == nil ? nil : { tagged = nil },
+            onClosed: onClosed
+        ) { sheet in
+            ZStack(alignment: .top) {
+                choices(sheet)
+                    .opacity(tagged == nil ? 1 : 0)
+                    .allowsHitTesting(tagged == nil)
+                    .accessibilityHidden(tagged != nil)
+                if let tagged { ScrollView { TagRows(model: state.gifs, gif: tagged) } }
+            }
+            .containerRelativeFrame(.vertical) { length, _ in
+                length * (length < shortWindow ? shortHeight : height)
+            }
+        }
+        .task { state.emoji.ensurePacks() }
+    }
+
+    private func choices(_ sheet: SheetScope) -> some View {
+        VStack(spacing: Sizes.gap / 2) {
+            if target.gif != nil {
+                ChoiceBar(
+                    labels: PickerTab.allCases.map(\.label),
+                    selected: PickerTab.allCases.firstIndex(of: tab) ?? 0
+                ) {
+                    tab = PickerTab.allCases[$0]
+                    held = nil
+                    heldGif = nil
                 }
             }
-            if let held {
-                EmojiMenu(state: state, emoji: held) { self.held = nil }
+            if let remove = target.onRemove {
+                MenuRow(Icons.delete, "Remove the emoji") { sheet.close(then: remove) }
             }
+            HStack(spacing: 0) {
+                Field(text: $search, tab == .gifs ? gifView.hint : tab.hint, keyboard: .search, icon: Icons.search)
+                if tab == .emoji {
+                    IconButton(Icons.account, "Skin tone", selected: toning) { toning.toggle() }
+                }
+            }
+            if toning && tab == .emoji {
+                ToneRow { tone in
+                    state.emoji.setTone(tone)
+                    toning = false
+                }
+            }
+            if let held { EmojiActions(state: state, emoji: held, sheet: sheet) { self.held = nil } }
             if let gif = heldGif {
-                GifMenu(model: state.gifs, gif: gif, onTag: {
+                GifActions(model: state.gifs, gif: gif, onTag: {
                     tagged = gif
                     heldGif = nil
                 }) { heldGif = nil }
             }
-            if let tagged {
-                TagSheet(model: state.gifs, gif: tagged) { self.tagged = nil }
-            }
+            content(sheet).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .task { emoji.ensurePacks() }
     }
 
     @ViewBuilder
@@ -149,48 +166,58 @@ private struct ToneRow: View {
     }
 }
 
-private struct EmojiMenu: View {
+private struct EmojiActions: View {
     let state: AppState
     let emoji: Emoji
-    let onClosed: () -> Void
+    let sheet: SheetScope
+    let onDone: () -> Void
 
     var body: some View {
         let model = state.emoji
         let favorite = model.isFavorite(emoji)
-        let title = emoji.shortcode.map { ":\($0.trimmingCharacters(in: [":"])):" } ?? emoji.key
-        Sheet(title: title, onClosed: onClosed) { sheet in
-            MenuRow(
+        HStack(spacing: Sizes.gap) {
+            if let media = emoji.media {
+                Emoticon(media: media, alt: emoji.shortcode ?? "emoji", size: Sizes.avatarList)
+            } else {
+                KithText(emoji.key, style: .title)
+            }
+            Line(emoji.shortcode.map { ":\($0.trimmingCharacters(in: [":"])):" } ?? "")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            IconButton(
                 favorite ? Icons.star : Icons.starOutline,
                 favorite ? "Remove from favorites" : "Add to favorites"
-            ) { sheet.close { model.setFavorite(emoji, !favorite) } }
+            ) { model.setFavorite(emoji, !favorite) }
             if emoji.media != nil {
-                MenuRow(Icons.copy, "Copy to pack", opens: true) {
+                IconButton(Icons.copy, "Copy to pack") {
                     sheet.close {
                         let source = model.sticker(emoji.key).map(sourceOf) ?? sourceOf(emoji)
                         state.show(.copyEmoji([source]))
                     }
                 }
             }
+            IconButton(Icons.close, "Close", onClick: onDone)
         }
+        .padding(.leading, Sizes.fieldPadding)
+        .background(Palette.field, in: Shapes.small)
     }
 }
 
-private struct GifMenu: View {
+private struct GifActions: View {
     let model: GifModel
     let gif: Gif
     let onTag: () -> Void
-    let onClosed: () -> Void
+    let onDone: () -> Void
 
     var body: some View {
         let favorite = model.isFavorite(gif.url)
-        Sheet(onClosed: onClosed) { sheet in
+        HStack(spacing: 0) {
             MenuRow(
                 favorite ? Icons.star : Icons.starOutline,
                 favorite ? "Remove from favorites" : "Add to favorites"
-            ) { sheet.close { model.setFavorite(gif, !favorite) } }
-            if favorite {
-                MenuRow(Icons.flag, "Tags", opens: true, onClick: onTag)
-            }
+            ) { model.setFavorite(gif, !favorite) }
+            if favorite { IconButton(Icons.flag, "Tags", onClick: onTag) }
+            IconButton(Icons.close, "Close", onClick: onDone)
         }
+        .background(Palette.field, in: Shapes.small)
     }
 }

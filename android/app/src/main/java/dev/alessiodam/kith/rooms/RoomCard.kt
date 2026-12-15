@@ -28,6 +28,7 @@ import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Prompt
+import dev.alessiodam.kith.ui.SheetForm
 import dev.alessiodam.kith.ui.SpaceTile
 import dev.alessiodam.kith.ui.Text
 
@@ -53,30 +54,28 @@ fun stepFor(preview: RoomPreview) = when (preview.relation) {
 }
 
 @Composable
-fun RoomCard(state: AppState, address: String, onClose: () -> Unit) {
+fun RoomCard(state: AppState, address: String, onClosed: () -> Unit) {
     val reason = rememberTextFieldState()
     val answer = state.card
     val preview = (answer as? PreviewAnswer.Loaded)?.value
     val step = preview?.let(::stepFor)
     val accept = step?.accept
-    Prompt(
+    SheetForm(
         when (answer) {
             null -> "Looking for the room"
             is PreviewAnswer.Failed -> "Couldn't find this room"
             is PreviewAnswer.Loaded -> if (answer.value.isSpace) "Space" else "Room"
         },
-        accept ?: "Close",
-        {
-            if (preview != null && step != null && accept != null) {
-                take(state, preview, step, address, reason.trimmed().ifEmpty { null })
+        accept,
+        { sheet ->
+            if (preview != null && step != null) {
+                sheet.close { take(state, preview, step, address, reason.trimmed().ifEmpty { null }) }
             }
-            onClose()
         },
-        onClose,
+        onClosed,
         hint = (answer as? PreviewAnswer.Failed)?.problem?.message,
         danger = step == Step.Withdraw,
-        cancel = if (accept == null) null else "Cancel",
-    ) {
+    ) { sheet ->
         when (answer) {
             null -> Dots(Modifier.padding(vertical = Sizes.Padding))
             is PreviewAnswer.Failed -> Unit
@@ -85,8 +84,10 @@ fun RoomCard(state: AppState, address: String, onClose: () -> Unit) {
         step?.note?.let { Text(it, style = LocalType.current.label) }
         if (preview != null && preview.canPeek && step != Step.Open) {
             Button("Look inside", {
-                val model = PeekModel(state.client, preview.id, state::failed)
-                state.overlay = Overlay.Peek(preview.name, model)
+                sheet.step {
+                    val model = PeekModel(state.client, preview.id, state::failed)
+                    state.overlay = Overlay.Peek(preview.name, model)
+                }
             })
         }
         if (step == Step.Ask) {

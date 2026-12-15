@@ -36,6 +36,12 @@ struct CallTile: View {
                     .padding(.horizontal, inset)
                     .background(Palette.background, in: Shapes.small)
                     .padding(inset)
+            } else if let playing = tile.sound {
+                Line(playing, style: .small, color: Palette.text)
+                    .padding(.horizontal, inset)
+                    .background(Palette.background, in: Shapes.small)
+                    .padding(inset)
+                    .accessibilityLabel("Plays \(playing)")
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -90,28 +96,6 @@ struct VoiceMarks: View {
     }
 }
 
-struct IncomingCard: View {
-    let state: AppState
-
-    var body: some View {
-        if let call = state.device?.incoming {
-            Prompt(
-                call.name,
-                accept: "Answer",
-                hint: callLabel(call),
-                cancel: "Decline",
-                onAccept: {
-                    withMicrophone(state) {
-                        state.client.answerCall()
-                        state.openRoom(call.roomId)
-                    }
-                },
-                onClose: { state.client.declineCall() }
-            )
-        }
-    }
-}
-
 struct SoundSheet: View {
     let state: AppState
     let userId: String
@@ -134,6 +118,11 @@ struct SoundSheet: View {
                     next.stream = UInt32($0)
                     volumes.change(userId, next)
                 }
+            }
+            VolumeRow(label: "Soundboard", value: Int(person.soundboard), onSettled: { volumes.save(userId) }) {
+                var next = volumes.of(userId)
+                next.soundboard = UInt32($0)
+                volumes.change(userId, next)
             }
             SwitchRow("Mute for me", on: person.muted, detail: "You hear nothing from them. They can't see it.") {
                 var next = person

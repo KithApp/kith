@@ -52,13 +52,30 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.is_open(room_id)
-            || self.active_thread().as_deref() != thread_id
-            || !matches!(self.compose, Compose::New)
-            || !self.composer.read(cx).text().is_empty()
-        {
+        if !self.is_open(room_id) {
             return;
         }
+        let inactive = self.active_thread().as_deref() != thread_id;
+        if inactive {
+            if !self.has_inactive_composer(thread_id) {
+                return;
+            }
+            self.toggle_active_composer();
+        }
+        if self.is_draft_untouched(cx) && draft != self.saved_draft {
+            self.show_draft(draft, window, cx);
+        }
+        if inactive {
+            self.toggle_active_composer();
+        }
+    }
+
+    fn is_draft_untouched(&self, cx: &Context<Self>) -> bool {
+        let empty = self.composer.read(cx).text().is_empty();
+        self.draft(cx) == self.saved_draft && (!empty || matches!(self.compose, Compose::New))
+    }
+
+    fn show_draft(&mut self, draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
         self.compose = match &draft.target {
             DraftTarget::New => Compose::New,
             DraftTarget::Reply(id) => Compose::Reply {

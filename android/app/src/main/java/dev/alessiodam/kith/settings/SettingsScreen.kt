@@ -56,8 +56,8 @@ enum class Section(val group: String, val label: String, val icon: Icon) {
 }
 
 @Composable
-fun SettingsScreen(state: AppState, onBack: () -> Unit) {
-    var section by rememberSaveable { mutableStateOf<Section?>(null) }
+fun SettingsScreen(state: AppState, opened: Section?, onBack: () -> Unit) {
+    var section by rememberSaveable { mutableStateOf(opened) }
     var last by rememberSaveable { mutableStateOf(Section.Profile) }
     section?.let { last = it }
     LaunchedEffect(Unit) {

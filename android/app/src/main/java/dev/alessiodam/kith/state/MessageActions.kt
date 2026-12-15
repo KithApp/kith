@@ -1,7 +1,5 @@
 package dev.alessiodam.kith.state
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.chat.ChatRow
 import dev.alessiodam.kith.chat.drawQuote
 import dev.alessiodam.kith.chat.plainOf
@@ -63,7 +61,7 @@ fun AppState.forward(id: MessageId, to: RoomSummary) {
 fun AppState.sendGif(gif: Gif, view: GifView, room: RoomSummary, conversation: Conversation) {
     val send = {
         gifs.send(gif, view, conversation.rootId)
-        conversation.composer.gifSent()
+        conversation.composer.showNewest()
     }
     if (gif.encrypted != null && !room.encrypted) {
         overlay = Overlay.Confirm(

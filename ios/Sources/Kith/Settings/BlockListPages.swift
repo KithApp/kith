@@ -2,6 +2,7 @@ import KithCore
 import SwiftUI
 
 private let shownRules = 100
+private let suggestedList = "#community-moderation-effort-bl:neko.dev"
 private let kinds: [(PolicyKind, String)] = [
     (.user, "@name:example.org"),
     (.room, "!room:example.org"),
@@ -15,10 +16,11 @@ struct BlockListsPage: View {
     @State private var last: String?
 
     var body: some View {
+        let shown = open ?? last
         SlidingPane(open: open != nil, onClose: { open = nil }) {
             BlockLists(state: state, back: back) { open = $0 }
         } above: {
-            if let list = state.settings.policies?.lists.first(where: { $0.roomId == last }) {
+            if let list = state.settings.policies?.lists.first(where: { $0.roomId == shown }) {
                 BlockListPage(state: state, list: list) { open = nil }
             }
         }
@@ -40,10 +42,15 @@ private struct BlockLists: View {
             hint: "Shared lists of people, rooms and homeservers. Messages and invites of blocked people are hidden.",
             onBack: back
         ) {
-            SettingsGroup("Your lists") {
-                let lists = policies?.lists ?? []
+            let lists = policies?.lists ?? []
+            SettingsGroup(lists.isEmpty ? "Suggested" : "Your lists") {
                 if lists.isEmpty {
-                    Note("You use no block list. Follow one, or make your own.")
+                    ActionRow(
+                        "Community Moderation Effort",
+                        detail: "A list that many communities share, at \(suggestedList).",
+                        action: "Follow",
+                        primary: true
+                    ) { state.followList(suggestedList) }
                 }
                 ForEach(lists, id: \.roomId) { shown in
                     let count = policies?.rules.filter { $0.listId == shown.roomId }.count ?? 0

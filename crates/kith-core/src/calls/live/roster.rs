@@ -56,6 +56,7 @@ impl Live {
         self.memberships = memberships;
         self.key_retries = KEY_RETRIES;
         self.distribute_keys().await;
+        self.follow_move().await;
         self.emit();
     }
 
@@ -100,6 +101,7 @@ impl Live {
     }
 
     pub(crate) fn emit(&mut self) {
+        self.copy_moved_sound();
         let encryption = self.joined.encryption.as_ref();
         let waiting = if encryption.is_some() {
             MediaEncryption::Waiting
@@ -136,6 +138,7 @@ impl Live {
             encryption: self.encryption_state(local.as_str(), MediaEncryption::Working),
             key_index: encryption.map(|encryption| encryption.own_index()),
             own: true,
+            sound: self.sounding.get(local.as_str()).cloned(),
         };
         let live = iter::once(own).chain(remote.iter().map(|(identity, media, deafened)| {
             LiveParticipant {
@@ -146,6 +149,7 @@ impl Live {
                 key_index: encryption
                     .and_then(|encryption| encryption.received_index(identity.as_str())),
                 own: false,
+                sound: self.sounding.get(identity.as_str()).cloned(),
             }
         }));
         let participants = participants(live, &self.members, &self.speaking, &self.unknown_name);

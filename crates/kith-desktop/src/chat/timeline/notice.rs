@@ -44,6 +44,10 @@ pub(super) enum Run {
 }
 
 impl NoticeRow {
+    pub fn timestamp_ms(&self) -> u64 {
+        self.timestamp_ms
+    }
+
     pub fn new(notice: Notice, zone: &TimeZone, clock_24h: bool, nicknames: &NicknameMap) -> Self {
         let mut row = Self {
             icon: icons::SETTINGS,

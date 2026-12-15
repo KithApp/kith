@@ -1,7 +1,6 @@
 package dev.alessiodam.kith.state
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import android.os.Build
 import dev.alessiodam.kith.core.RoomEvent
 import dev.alessiodam.kith.spaces.Advanced
 
@@ -21,7 +20,9 @@ fun AppState.roomEvent(event: RoomEvent) {
             ?.handle(event.page)
         is RoomEvent.Link -> {
             copy(event.value)
-            toasts.info("Link copied.")
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                toasts.info("Link copied.")
+            }
         }
         is RoomEvent.Upgraded -> {
             page = null

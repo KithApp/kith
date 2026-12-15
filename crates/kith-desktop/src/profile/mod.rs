@@ -28,7 +28,7 @@ use card::{CardView, OpenCard};
 
 pub use card::WIDTH as CARD_WIDTH;
 pub use editor::settings_section;
-pub use nickname::open as open_nickname;
+pub use nickname::edit as edit_nickname;
 pub use overlay::render_overlay;
 pub use presence::{PresenceLine, is_online, status_dot, with_dot};
 pub use server::open as open_server_profile;
@@ -49,11 +49,10 @@ pub struct ProfileStore {
     revision: u64,
     watched: Vec<Arc<str>>,
     card: Option<OpenCard>,
-    server: Option<server::ServerDialog>,
-    nickname: Option<nickname::NicknameDialog>,
+    server: Option<server::SpaceProfile>,
+    nickname: Option<nickname::NicknameField>,
     own: Option<OwnProfile>,
     own_status: Option<PresenceLine>,
-    preview: Option<(CardView, Option<PresenceLine>)>,
     editor: Option<Entity<editor::ProfileEditor>>,
     status: Option<SharedString>,
     focus: FocusHandle,
@@ -77,7 +76,6 @@ impl ProfileStore {
             nickname: None,
             own: None,
             own_status: None,
-            preview: None,
             editor: None,
             status: None,
             focus: cx.focus_handle(),
@@ -147,13 +145,6 @@ pub fn handle(event: ProfileEvent, window: Option<&mut Window>, cx: &mut App) {
         }),
         ProfileEvent::Own(own) => {
             let editor = cx.update_global::<ProfileStore, _>(|store, _| {
-                store.preview = Some((
-                    CardView::own(&own, clock_24h, Timestamp::now()),
-                    store
-                        .support
-                        .presence
-                        .then(|| PresenceLine::own(own.presence, own.status.clone())),
-                ));
                 store.own = Some(own.clone());
                 store.editor.clone()
             });
@@ -264,7 +255,6 @@ pub fn reset(user_id: Arc<str>, cx: &mut App) {
         store.nickname = None;
         store.own = None;
         store.own_status = None;
-        store.preview = None;
         store.editor = None;
         store.status = None;
     });

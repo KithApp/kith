@@ -7,6 +7,10 @@ on:
         description: Sign the Android app and turn on its push notifications
         type: boolean
         default: false
+      dev:
+        description: Number of the dev build, empty for a normal version
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -21,6 +25,9 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+      - if: inputs.dev
+        shell: bash
+        run: packaging/dev-version.sh ${{ inputs.dev }}
       - run: packaging/linux/dependencies.sh
       - run: rustup update stable --no-self-update && rustup default stable
       - name: Get the NVIDIA headers
@@ -45,6 +52,9 @@ jobs:
     environment: ${{ inputs.release && 'release' || '' }}
     steps:
       - uses: actions/checkout@v7
+      - if: inputs.dev
+        shell: bash
+        run: packaging/dev-version.sh ${{ inputs.dev }}
       - uses: actions/download-artifact@v8
         with:
           name: kith-linux-x86_64
@@ -70,6 +80,9 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
+      - if: inputs.dev
+        shell: bash
+        run: packaging/dev-version.sh ${{ inputs.dev }}
       - uses: ./.github/actions/gstreamer
       - run: rustup update stable --no-self-update
       - run: rustup default stable
@@ -106,6 +119,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
+      - if: inputs.dev
+        shell: bash
+        run: packaging/dev-version.sh ${{ inputs.dev }}
       - uses: ./.github/actions/gstreamer
       - run: rustup update stable --no-self-update && rustup default stable
       - uses: Swatinem/rust-cache@v2
@@ -135,6 +151,9 @@ jobs:
     environment: ${{ inputs.release && 'release' || '' }}
     steps:
       - uses: actions/checkout@v7
+      - if: inputs.dev
+        shell: bash
+        run: packaging/dev-version.sh ${{ inputs.dev }}
       - uses: ./.github/actions/android
         with:
           target: aarch64-linux-android

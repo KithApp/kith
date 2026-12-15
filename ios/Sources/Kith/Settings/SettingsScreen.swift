@@ -60,12 +60,13 @@ struct SettingsScreen: View {
     @State private var last = SettingsSection.profile
 
     var body: some View {
+        let shown = section ?? last
         Panes(open: section != nil, onClose: { section = nil }) {
             SectionList(state: state, onBack: onBack) { section = $0 }
         } empty: {
-            SectionPage(state: state, section: last, back: onBack)
+            SectionPage(state: state, section: shown, back: onBack)
         } above: {
-            SectionPage(state: state, section: section ?? last) { section = nil }
+            SectionPage(state: state, section: shown) { section = nil }
         }
         .onChange(of: section) { _, now in if let now { last = now } }
         .task {

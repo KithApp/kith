@@ -16,6 +16,7 @@ object Icons {
     val VideoOff = Icon("\udb82\udfdb")
     val Volume = Icon("\udb81\udd7e")
     val VolumeOff = Icon("\udb81\udd81")
+    val Music = Icon("\udb80\udf87")
     val Play = Icon("\udb81\udc0a")
     val Pause = Icon("\udb80\udfe4")
     val Replay = Icon("\udb81\udc59")

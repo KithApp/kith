@@ -29,13 +29,7 @@ struct UnlockPrompt: View {
         }
     }
 
-    private func unlock() {
-        let model = state.settings
-        guard !key.isEmpty, !model.unlocking else { return }
-        model.unlocking = true
-        model.unlockProblem = nil
-        state.client.recover(key: key.trimmed)
-    }
+    private func unlock() { state.settings.unlock(key) }
 }
 
 struct RecoveryKeyPrompt: View {

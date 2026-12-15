@@ -16,6 +16,7 @@ pub use dbus::Notifier;
 pub use system::Notifier;
 
 pub const INBOX: &str = "inbox";
+pub const DEVICES: &str = "my-devices";
 
 pub struct Post {
     pub room_id: Arc<str>,
@@ -86,6 +87,16 @@ pub fn missed(rooms: &[(Arc<str>, u32)]) -> Post {
             1 => "In one room while Kith was closed.".into(),
             count => format!("In {count} rooms while Kith was closed.").into(),
         },
+        avatar: None,
+    }
+}
+
+pub fn offered(title: String, room_id: Option<Arc<str>>) -> Post {
+    Post {
+        room_id: room_id.unwrap_or_else(|| DEVICES.into()),
+        thread_id: None,
+        title,
+        body: "Open Kith to save or decline it.".into(),
         avatar: None,
     }
 }

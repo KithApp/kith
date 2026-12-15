@@ -54,9 +54,8 @@ pub(super) async fn move_to_parent(
         None => {
             let mut walk = Walk::new(joined_room(client, space_id, action)?);
             loop {
-                let found = walk.next(client).await.ok_or_else(|| Error::Matrix {
-                    action,
-                    message: format!("{target} is not a category of this space"),
+                let found = walk.next(client).await.ok_or_else(|| {
+                    Error::text(action, format!("{target} is not a category of this space"))
                 })?;
                 let (category, children) = found?;
                 if category.room_id() == target {
@@ -68,10 +67,9 @@ pub(super) async fn move_to_parent(
     if new_parent.room_id() == from.room.room_id() {
         return Ok(());
     }
-    let user_id = client.user_id().ok_or_else(|| Error::Matrix {
-        action,
-        message: "not logged in".into(),
-    })?;
+    let user_id = client
+        .user_id()
+        .ok_or_else(|| Error::text(action, "not logged in"))?;
     for parent in [&from.room, &new_parent] {
         let allowed = parent
             .power_levels()

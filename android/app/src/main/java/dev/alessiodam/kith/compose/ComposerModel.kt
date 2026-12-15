@@ -120,7 +120,7 @@ class ComposerModel(
         sent += 1
     }
 
-    fun gifSent() {
+    fun showNewest() {
         sent += 1
     }
 
@@ -224,7 +224,9 @@ class ComposerModel(
     }
 
     fun draftLoaded(draft: Draft) {
-        if (text.text.isEmpty() && target == DraftTarget.New) {
+        val untouched = currentDraft() == saved &&
+            (text.text.isNotEmpty() || target == DraftTarget.New)
+        if (untouched && draft != saved) {
             text.setTextAndPlaceCursorAtEnd(draft.text)
             target = draft.target
             saved = draft
@@ -232,12 +234,16 @@ class ComposerModel(
     }
 
     fun storeDraft() {
-        val body = text.text.toString()
-        val draft = Draft(body, if (body.isEmpty()) DraftTarget.New else target)
+        val draft = currentDraft()
         if (draft != saved) {
             saved = draft
             client.saveDraft(roomId, rootId, draft)
         }
+    }
+
+    private fun currentDraft(): Draft {
+        val body = text.text.toString()
+        return Draft(body, if (body.isEmpty()) DraftTarget.New else target)
     }
 
     private fun post(body: String, replyTo: MessageId?) = if (rootId == null) {

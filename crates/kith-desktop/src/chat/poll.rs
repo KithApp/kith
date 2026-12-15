@@ -1,5 +1,6 @@
 use gpui::{
-    AnyElement, Context, Entity, Focusable, SharedString, Subscription, Window, div, prelude::*, px,
+    AnyElement, App, Context, Entity, Focusable, ScrollHandle, SharedString, Subscription, Window,
+    div, prelude::*, px,
 };
 use kith_core::{MAX_POLL_ANSWERS, MIN_POLL_ANSWERS, MessageId, PollCommand, ThreadCommand};
 
@@ -9,15 +10,20 @@ use crate::{
     ui::switch,
 };
 
-use super::{ChatView, dialog, server::form};
+use super::{ChatView, dock::Dock, server::form};
 
-const ANSWER_GAP: f32 = 8.0;
+const GAP: f32 = 8.0;
+const OPTION_GAP: f32 = 20.0;
+const ANSWERS_HEIGHT: f32 = 208.0;
 const QUESTION_PLACEHOLDER: &str = "What do you want to ask?";
 const ANSWER_PLACEHOLDER: &str = "An answer";
+const MORE_PLACEHOLDER: &str = "Another answer, if you want one";
+const EDIT_WARNING: &str = "Votes that are already in can get lost when you change the answers.";
 
-pub struct PollDialog {
+pub struct Poll {
     question: Entity<TextInput>,
     answers: Vec<Entity<TextInput>>,
+    scroll: ScrollHandle,
     several: bool,
     hidden: bool,
     editing: Option<MessageId>,
@@ -25,34 +31,16 @@ pub struct PollDialog {
 }
 
 impl ChatView {
-    pub fn open_poll_dialog(
-        &mut self,
-        question: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let input = poll_input(QUESTION_PLACEHOLDER, cx);
-        input.update(cx, |input, cx| input.set_text(question, window, cx));
-        let mut dialog = PollDialog {
-            question: input.clone(),
-            answers: Vec::new(),
-            several: false,
-            hidden: false,
-            editing: None,
-            _subscriptions: Vec::new(),
-        };
-        self.watch_poll_input(&mut dialog, &input, window, cx);
-        for _ in 0..MIN_POLL_ANSWERS {
-            self.push_poll_answer(&mut dialog, window, cx);
+    pub fn open_poll(&mut self, question: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if question.is_empty()
+            && let Some(poll) = self.poll().filter(|poll| poll.editing.is_none())
+        {
+            let focus = poll.question.focus_handle(cx);
+            window.focus(&focus, cx);
+            return;
         }
-        let focus = if question.is_empty() {
-            dialog.question.focus_handle(cx)
-        } else {
-            dialog.answers[0].focus_handle(cx)
-        };
-        window.focus(&focus, cx);
-        self.poll_dialog = Some(dialog);
-        cx.notify();
+        let poll = Poll::new(question, &[], None, window, cx);
+        self.show_poll(poll, window, cx);
     }
 
     pub fn edit_poll(
@@ -63,224 +51,293 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_poll_dialog(question, window, cx);
-        let Some(mut dialog) = self.poll_dialog.take() else {
-            return;
-        };
-        while dialog.answers.len() < answers.len() {
-            self.push_poll_answer(&mut dialog, window, cx);
-        }
-        for (input, answer) in dialog.answers.iter().zip(answers) {
-            input.update(cx, |input, cx| input.set_text(answer, window, cx));
-        }
-        dialog.editing = Some(id);
-        self.poll_dialog = Some(dialog);
+        let poll = Poll::new(question, answers, Some(id), window, cx);
+        self.show_poll(poll, window, cx);
+    }
+
+    fn show_poll(&mut self, poll: Poll, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = poll.first_empty(cx).unwrap_or(&poll.question);
+        let focus = focus.focus_handle(cx);
+        window.focus(&focus, cx);
+        self.refocus_composer = false;
+        self.dock = Some(Dock::Poll(poll));
         cx.notify();
     }
 
-    fn watch_poll_input(
-        &self,
-        dialog: &mut PollDialog,
+    fn poll(&mut self) -> Option<&mut Poll> {
+        match &mut self.dock {
+            Some(Dock::Poll(poll)) => Some(poll),
+            _ => None,
+        }
+    }
+
+    fn poll_typed(
+        &mut self,
         input: &Entity<TextInput>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        dialog
-            ._subscriptions
-            .push(cx.observe(input, |_, _, cx| cx.notify()));
-        dialog._subscriptions.push(cx.subscribe_in(
-            input,
-            window,
-            |this, _, _: &Submitted, _, cx| this.submit_poll(cx),
-        ));
+        if let Some(poll) = self.poll()
+            && poll.answers.last() == Some(input)
+            && !input.read(cx).text().trim().is_empty()
+            && poll.answers.len() < MAX_POLL_ANSWERS
+        {
+            poll.push_answer("", window, cx);
+            poll.scroll.scroll_to_bottom();
+        }
+        cx.notify();
     }
 
-    fn push_poll_answer(
-        &self,
-        dialog: &mut PollDialog,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let input = poll_input(ANSWER_PLACEHOLDER, cx);
-        self.watch_poll_input(dialog, &input, window, cx);
-        dialog.answers.push(input);
-    }
-
-    fn add_poll_answer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut dialog) = self.poll_dialog.take() else {
+    fn submit_poll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Dock::Poll(poll)) = &self.dock else {
             return;
         };
-        if dialog.answers.len() < MAX_POLL_ANSWERS {
-            self.push_poll_answer(&mut dialog, window, cx);
-            if let Some(last) = dialog.answers.last() {
-                let focus = last.focus_handle(cx);
+        let Some((question, answers)) = poll.content(cx) else {
+            if let Some(empty) = poll.first_empty(cx) {
+                let focus = empty.focus_handle(cx);
                 window.focus(&focus, cx);
             }
-        }
-        self.poll_dialog = Some(dialog);
-    }
-
-    fn submit_poll(&mut self, cx: &mut Context<Self>) {
-        let Some(dialog) = &self.poll_dialog else {
             return;
         };
-        let Some((question, answers)) = poll_content(dialog, cx) else {
-            return;
-        };
-        if let Some(id) = dialog.editing.clone() {
+        if let Some(id) = poll.editing.clone() {
             self.client.poll(PollCommand::Edit {
                 id,
                 question,
                 answers,
             });
-            self.poll_dialog = None;
-            self.refocus_composer = true;
-            cx.notify();
-            return;
-        }
-        let command = PollCommand::Create {
-            question,
-            max_choices: if dialog.several {
-                u32::try_from(answers.len()).unwrap_or(1)
-            } else {
-                1
-            },
-            answers,
-            hidden_until_end: dialog.hidden,
-        };
-        if self.composing_in_thread() {
-            self.client.thread(ThreadCommand::Poll(command));
         } else {
-            self.client.poll(command);
+            let command = PollCommand::Create {
+                question,
+                max_choices: if poll.several {
+                    u32::try_from(answers.len()).unwrap_or(1)
+                } else {
+                    1
+                },
+                answers,
+                hidden_until_end: poll.hidden,
+            };
+            if self.composing_in_thread() {
+                self.client.thread(ThreadCommand::Poll(command));
+            } else {
+                self.client.poll(command);
+            }
         }
-        self.poll_dialog = None;
-        self.refocus_composer = true;
-        cx.notify();
+        self.close_dock(cx);
+    }
+}
+
+impl Poll {
+    fn new(
+        question: &str,
+        answers: &[SharedString],
+        editing: Option<MessageId>,
+        window: &mut Window,
+        cx: &mut Context<ChatView>,
+    ) -> Self {
+        let input = cx.new(|cx| TextInput::new(QUESTION_PLACEHOLDER, false, cx));
+        input.update(cx, |input, cx| input.set_text(question, window, cx));
+        let mut poll = Self {
+            question: input.clone(),
+            answers: Vec::new(),
+            scroll: ScrollHandle::new(),
+            several: false,
+            hidden: false,
+            editing,
+            _subscriptions: Vec::new(),
+        };
+        poll.watch(&input, window, cx);
+        for answer in answers {
+            poll.push_answer(answer, window, cx);
+        }
+        while poll.answers.len() < MIN_POLL_ANSWERS {
+            poll.push_answer("", window, cx);
+        }
+        if !answers.is_empty() && poll.answers.len() < MAX_POLL_ANSWERS {
+            poll.push_answer("", window, cx);
+        }
+        poll
     }
 
-    pub fn render_poll_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let dialog = self.poll_dialog.as_ref()?;
-        let create = dialog.editing.is_none();
-        let hint = if create {
-            "Everyone in the room can vote and change their vote until you end the poll."
+    pub fn title(&self) -> &'static str {
+        if self.editing.is_some() {
+            "Editing poll"
         } else {
-            "Votes that are already in can get lost when you change the answers."
+            "New poll"
+        }
+    }
+
+    pub fn inputs(&self) -> impl Iterator<Item = &Entity<TextInput>> {
+        std::iter::once(&self.question).chain(&self.answers)
+    }
+
+    fn watch(
+        &mut self,
+        input: &Entity<TextInput>,
+        window: &mut Window,
+        cx: &mut Context<ChatView>,
+    ) {
+        self._subscriptions.extend([
+            cx.observe_in(input, window, |this, input, window, cx| {
+                this.poll_typed(&input, window, cx)
+            }),
+            cx.subscribe_in(input, window, |this, _, _: &Submitted, window, cx| {
+                this.submit_poll(window, cx)
+            }),
+        ]);
+    }
+
+    fn push_answer(&mut self, text: &str, window: &mut Window, cx: &mut Context<ChatView>) {
+        let placeholder = if self.answers.len() < MIN_POLL_ANSWERS {
+            ANSWER_PLACEHOLDER
+        } else {
+            MORE_PLACEHOLDER
         };
-        let ready = poll_content(dialog, cx).is_some();
-        let removable = dialog.answers.len() > MIN_POLL_ANSWERS;
+        let input = cx.new(|cx| TextInput::new(placeholder, false, cx));
+        if !text.is_empty() {
+            input.update(cx, |input, cx| input.set_text(text, window, cx));
+        }
+        self.watch(&input, window, cx);
+        self.answers.push(input);
+    }
+
+    fn first_empty(&self, cx: &App) -> Option<&Entity<TextInput>> {
+        self.inputs()
+            .take(1 + MIN_POLL_ANSWERS)
+            .find(|input| input.read(cx).text().trim().is_empty())
+    }
+
+    fn content(&self, cx: &App) -> Option<(String, Vec<String>)> {
+        content(
+            self.question.read(cx).text(),
+            self.answers.iter().map(|input| input.read(cx).text()),
+        )
+    }
+
+    pub fn render(&self, cx: &mut Context<ChatView>) -> AnyElement {
+        let create = self.editing.is_none();
+        let removable = self.answers.len() > MIN_POLL_ANSWERS;
+        let last = self.answers.len() - 1;
         let answers = div()
+            .id("poll-answers")
             .flex()
             .flex_col()
-            .gap(px(ANSWER_GAP))
-            .child(form::label("Answers"))
-            .children(dialog.answers.iter().enumerate().map(|(index, input)| {
+            .gap(px(GAP))
+            .max_h(px(ANSWERS_HEIGHT))
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .children(self.answers.iter().enumerate().map(|(index, input)| {
+                let spare = index == last && input.read(cx).text().is_empty();
                 div()
                     .flex()
+                    .flex_none()
                     .items_center()
-                    .gap(px(ANSWER_GAP))
+                    .gap(px(GAP))
                     .child(div().flex_1().min_w_0().child(input.clone()))
-                    .when(removable, |this| {
+                    .when(removable && !spare, |this| {
                         this.child(form::icon_button(
                             ("remove-answer", index),
                             icons::CLOSE,
                             "Remove this answer",
                             true,
                             Box::new(move |this, _, _| {
-                                if let Some(dialog) = &mut this.poll_dialog {
-                                    dialog.answers.remove(index);
+                                if let Some(poll) = this.poll() {
+                                    poll.answers.remove(index);
                                 }
                             }),
                             cx,
                         ))
                     })
-            }))
-            .into_any_element();
-        let body = form::body(vec![
-            Some(form::field("Question", &dialog.question)),
-            Some(answers),
-            create.then(|| {
-                option_row(
-                    "poll-several",
-                    "People can choose several answers",
-                    dialog.several,
-                    |dialog| &mut dialog.several,
-                    cx,
-                )
-            }),
-            create.then(|| {
-                option_row(
-                    "poll-hidden",
-                    "Hide the results until the poll ends",
-                    dialog.hidden,
-                    |dialog| &mut dialog.hidden,
-                    cx,
-                )
-            }),
-            Some(form::actions(vec![
-                form::button(
-                    "poll-add-answer",
-                    "Add answer",
-                    false,
-                    dialog.answers.len() < MAX_POLL_ANSWERS,
-                    Box::new(|this, window, cx| this.add_poll_answer(window, cx)),
-                    cx,
-                ),
-                form::cancel("poll-cancel", "Cancel", cx),
-                form::button(
-                    "poll-create",
-                    if create { "Create poll" } else { "Save" },
-                    true,
-                    ready,
-                    Box::new(|this, _, cx| this.submit_poll(cx)),
-                    cx,
-                ),
-            ])),
-        ]);
-        Some(dialog::render(
-            if create {
-                "Create a poll"
-            } else {
-                "Edit the poll"
-            },
-            body,
-            hint.into(),
-            cx,
-        ))
+            }));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(GAP))
+            .child(self.question.clone())
+            .child(answers)
+            .when(!create, |this| this.child(form::help(EDIT_WARNING)))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_x(px(OPTION_GAP))
+                    .gap_y(px(GAP))
+                    .when(create, |this| {
+                        this.child(option(
+                            "poll-several",
+                            "Several answers",
+                            self.several,
+                            |poll| &mut poll.several,
+                            cx,
+                        ))
+                        .child(option(
+                            "poll-hidden",
+                            "Hide results until it ends",
+                            self.hidden,
+                            |poll| &mut poll.hidden,
+                            cx,
+                        ))
+                    })
+                    .child(div().flex_1())
+                    .child(form::button(
+                        "poll-create",
+                        if create { "Create poll" } else { "Save" },
+                        true,
+                        self.content(cx).is_some(),
+                        Box::new(|this, window, cx| this.submit_poll(window, cx)),
+                        cx,
+                    )),
+            )
+            .into_any_element()
     }
 }
 
-fn option_row(
+fn option(
     id: &'static str,
     label: &'static str,
     on: bool,
-    field: fn(&mut PollDialog) -> &mut bool,
+    field: fn(&mut Poll) -> &mut bool,
     cx: &mut Context<ChatView>,
 ) -> AnyElement {
     div()
         .flex()
+        .flex_none()
         .items_center()
-        .gap(px(ANSWER_GAP))
-        .child(div().flex_1().min_w_0().child(label))
+        .gap(px(GAP))
         .child(switch(id, on).on_click(cx.listener(move |this, _, _, cx| {
-            if let Some(dialog) = &mut this.poll_dialog {
-                *field(dialog) = !on;
+            if let Some(poll) = this.poll() {
+                *field(poll) = !on;
                 cx.notify();
             }
         })))
+        .child(form::label(label))
         .into_any_element()
 }
 
-fn poll_input(placeholder: &'static str, cx: &mut Context<ChatView>) -> Entity<TextInput> {
-    cx.new(|cx| TextInput::new(placeholder, false, cx))
-}
-
-fn poll_content(dialog: &PollDialog, cx: &gpui::App) -> Option<(String, Vec<String>)> {
-    let question = dialog.question.read(cx).text().trim().to_string();
-    let answers: Vec<String> = dialog
-        .answers
-        .iter()
-        .map(|input| input.read(cx).text().trim().to_string())
+fn content<'a>(
+    question: &str,
+    answers: impl Iterator<Item = &'a str>,
+) -> Option<(String, Vec<String>)> {
+    let question = question.trim().to_owned();
+    let answers: Vec<String> = answers
+        .map(|answer| answer.trim().to_owned())
         .filter(|answer| !answer.is_empty())
         .collect();
     (!question.is_empty() && answers.len() >= MIN_POLL_ANSWERS).then_some((question, answers))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_poll_needs_a_question_and_two_answers_and_skips_empty_ones() {
+        let poll = |question, answers: &[&'static str]| content(question, answers.iter().copied());
+        assert_eq!(
+            poll(" Lunch? ", &["Pizza", " ", "Soup ", ""]),
+            Some(("Lunch?".into(), vec!["Pizza".into(), "Soup".into()]))
+        );
+        assert_eq!(poll("", &["Pizza", "Soup"]), None);
+        assert_eq!(poll("Lunch?", &["Pizza", " "]), None);
+    }
 }

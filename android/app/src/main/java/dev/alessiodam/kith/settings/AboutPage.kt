@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.compose.runtime.Composable
 import dev.alessiodam.kith.BuildConfig
 import dev.alessiodam.kith.core.buildCommit
+import dev.alessiodam.kith.device.modelName
+import dev.alessiodam.kith.device.systemName
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.openLink
 import dev.alessiodam.kith.ui.Button
@@ -25,9 +27,8 @@ private fun facts(state: AppState): List<Pair<String, String>> {
         "Version" to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}), " +
             "${BuildConfig.BUILD_TYPE} build",
         "Commit" to buildCommit(),
-        "System" to "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), " +
-            "security patch ${Build.VERSION.SECURITY_PATCH}",
-        "Phone" to "${Build.MANUFACTURER} ${Build.MODEL}, ${Build.SUPPORTED_ABIS.firstOrNull()}",
+        "System" to "$systemName, security patch ${Build.VERSION.SECURITY_PATCH}",
+        "Phone" to "$modelName, ${Build.SUPPORTED_ABIS.firstOrNull()}",
         "Push" to when {
             !state.push.available -> "Not in this build"
             state.push.failed -> "Google's push service doesn't answer"

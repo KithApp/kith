@@ -5,6 +5,7 @@ mod cross;
 mod android;
 mod client;
 mod composer;
+mod crash;
 mod helpers;
 #[cfg(target_os = "ios")]
 mod ios;

@@ -84,6 +84,7 @@ impl ChatView {
                     icons::PHONE,
                     "Join voice",
                     MenuAction::JoinVoice {
+                        position,
                         room_id: row.id.clone(),
                         name: row.name.clone(),
                     },

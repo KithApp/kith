@@ -14,7 +14,7 @@ use crate::{
     ui::{ButtonKind, button},
 };
 
-use super::{ChatView, dialog};
+use super::{ChatView, page::Form};
 
 const GAP: f32 = 8.0;
 const AVATAR_SIZE: f32 = 44.0;
@@ -53,6 +53,11 @@ impl Step {
 
 impl ChatView {
     pub fn open_card(&mut self, address: Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.explore.is_none() {
+            self.leave_pages();
+        }
+        self.refocus_composer = false;
+        window.focus(&self.idle_focus, cx);
         let reason = cx.new(|cx| TextInput::new("Say who you are, if you want to", false, cx));
         let subscription =
             cx.subscribe_in(&reason, window, |this, _, _: &Submitted, window, cx| {
@@ -98,7 +103,12 @@ impl ChatView {
         let (room_id, address) = (preview.id.clone(), card.address.clone());
         let invited = preview.relation == RoomRelation::Invited;
         let reason = card.reason.read(cx).text().trim().to_owned();
-        match Step::for_room(preview) {
+        let step = Step::for_room(preview);
+        if matches!(step, Step::Closed(_)) {
+            return;
+        }
+        self.close_page(cx);
+        match step {
             Step::Open => self.open_joined(room_id, window, cx),
             Step::Join if invited => {
                 self.pending_open = Some(room_id.clone());
@@ -113,12 +123,11 @@ impl ChatView {
             Step::Withdraw => self
                 .client
                 .change_membership(MembershipChange::Leave(room_id)),
-            Step::Closed(_) => return,
+            Step::Closed(_) => {}
         }
-        self.close_dialogs(cx);
     }
 
-    pub fn render_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub fn render_card(&self, cx: &mut Context<Self>) -> Option<Form> {
         let card = self.card.as_ref()?;
         let (title, content, step) = match &card.preview {
             None => (
@@ -148,8 +157,10 @@ impl ChatView {
             Some(Step::Closed(_)) | None => None,
         };
         let inside = match &card.preview {
-            Some(Ok(preview)) if preview.can_peek && step != Some(Step::Open) => {
-                Some((preview.id.clone(), SharedString::from(preview.name.clone())))
+            Some(Ok(preview))
+                if preview.can_peek && step != Some(Step::Open) && self.peek.is_none() =>
+            {
+                Some(preview.id.clone())
             }
             _ => None,
         };
@@ -173,17 +184,10 @@ impl ChatView {
                     .flex()
                     .justify_end()
                     .gap(px(GAP))
-                    .child(
-                        button("card-close", "Close", ButtonKind::Quiet).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.close_dialogs(cx);
-                            },
-                        )),
-                    )
-                    .children(inside.map(|(room_id, name)| {
-                        button("card-peek", "Look inside", ButtonKind::Plain).on_click(cx.listener(
-                            move |this, _, _, cx| this.open_peek(room_id.clone(), name.clone(), cx),
-                        ))
+                    .children(inside.map(|room_id| {
+                        button("card-peek", "Look inside", ButtonKind::Plain).on_click(
+                            cx.listener(move |this, _, _, cx| this.open_peek(room_id.clone(), cx)),
+                        )
                     }))
                     .children(accept.map(|(label, kind)| {
                         button("card-accept", label, kind).on_click(
@@ -191,8 +195,13 @@ impl ChatView {
                         )
                     })),
             )
+            .children(self.render_peek(cx))
             .into_any_element();
-        Some(dialog::render(title, body, SharedString::default(), cx))
+        Some(Form {
+            title,
+            hint: SharedString::default(),
+            body,
+        })
     }
 
     pub fn render_replaced(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

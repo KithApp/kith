@@ -10,6 +10,7 @@ use kith_core::{
 };
 
 use crate::{
+    avatar::Avatar,
     emoji::CopySource,
     gifs::ChosenGif,
     ui::{ButtonKind, button},
@@ -56,7 +57,10 @@ pub enum MenuAction {
     JoinVoice {
         room_id: Arc<str>,
         name: SharedString,
+        position: Point<Pixels>,
     },
+    Sound(super::sound::SoundAction),
+    ForgetTransfer(Arc<str>),
     LeaveVoice,
     Mention {
         user_id: Arc<str>,
@@ -70,11 +74,13 @@ pub enum MenuAction {
     ServerProfile {
         space_id: Arc<str>,
         name: SharedString,
+        position: Point<Pixels>,
     },
     Verify(Arc<str>),
     Nickname {
         user_id: Arc<str>,
         name: SharedString,
+        position: Point<Pixels>,
     },
     RemoveNickname(Arc<str>),
     Moderate {
@@ -184,9 +190,21 @@ impl ChatView {
             MenuAction::MarkRead(room_ids) => self
                 .client
                 .change_membership(MembershipChange::MarkRead(room_ids)),
-            MenuAction::JoinVoice { room_id, name } => self
-                .call
-                .update(cx, |call, cx| call.join(room_id, name, cx)),
+            MenuAction::JoinVoice {
+                room_id,
+                name,
+                position,
+            } => {
+                let room = self.rooms.iter().find(|room| room.id == room_id);
+                let members = room
+                    .map(|room| room.call_members.clone())
+                    .unwrap_or_default();
+                self.call.update(cx, |call, cx| {
+                    call.join(room_id, name, members, position, cx)
+                })
+            }
+            MenuAction::ForgetTransfer(id) => self.forget_transfer(id, cx),
+            MenuAction::Sound(action) => self.run_sound_action(action, window, cx),
             MenuAction::LeaveVoice => self.client.leave_call(),
             MenuAction::Mention { user_id, name } => self.mention_user(&user_id, &name, window, cx),
             MenuAction::Message(user_id) => self
@@ -195,10 +213,17 @@ impl ChatView {
             MenuAction::Verify(user_id) => {
                 self.client.security(SecurityCommand::VerifyUser(user_id))
             }
-            MenuAction::Nickname { user_id, name } => {
-                crate::profile::open_nickname(user_id, name, window, cx);
-                self.refocus_composer = false;
-                cx.notify();
+            MenuAction::Nickname {
+                user_id,
+                name,
+                position,
+            } => {
+                let seed = self
+                    .find_member(&user_id)
+                    .is_none()
+                    .then(|| (name, Avatar::new(&user_id, None)));
+                self.open_profile(user_id.clone(), seed, position, window, cx);
+                crate::profile::edit_nickname(user_id, window, cx);
             }
             MenuAction::MuteForMe(user_id) => crate::call::volumes::toggle_muted(&user_id, cx),
             MenuAction::WatchStream { device, watch } => self.client.watch_stream(device, watch),
@@ -241,8 +266,12 @@ impl ChatView {
                 room_id,
                 position,
             } => self.open_move_menu(space_id, room_id, position, window, cx),
-            MenuAction::ServerProfile { space_id, name } => {
-                crate::profile::open_server_profile(space_id, name, window, cx);
+            MenuAction::ServerProfile {
+                space_id,
+                name,
+                position,
+            } => {
+                crate::profile::open_server_profile(space_id, name, position, window, cx);
                 self.refocus_composer = false;
                 cx.notify();
             }

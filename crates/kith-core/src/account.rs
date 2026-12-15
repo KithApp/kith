@@ -22,7 +22,7 @@ use crate::{
     Error, Event,
     auth::{Authorizer, ContactProof, EmailPurpose},
     engine::Signal,
-    one_line,
+    one_line, working,
 };
 
 const PASSWORD_ACTION: &str = "change your password";
@@ -120,7 +120,9 @@ pub(crate) fn spawn(
     events: UnboundedSender<Event>,
     signals: UnboundedSender<Signal>,
 ) {
+    let working = working::start(&command, &events);
     tokio::spawn(async move {
+        let _working = working;
         let result = match command {
             AccountCommand::Load => Ok(Some(AccountEvent::Details(load(&client).await))),
             AccountCommand::ChangePassword {

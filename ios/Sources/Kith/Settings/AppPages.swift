@@ -49,6 +49,17 @@ struct PrivacyPage: View {
                     ) { state.client.setIgnored(userId: userId, ignored: false) }
                 }
             }
+            SettingsGroup("Hide my IP address") {
+                ChoiceToggle(state, "In calls", relayDetail.calls, \.hidesAddressInCalls)
+                ChoiceToggle(state, "In direct files", relayDetail.files, \.hidesAddress)
+            }
+            SettingsGroup("Problem reports") {
+                SwitchRow(
+                    "Send anonymous problem reports",
+                    on: state.preferences.now.sharesReports == true,
+                    detail: "Sent when Kith crashes, freezes or can't do something. They help the development of Kith by a LOT. A report has the place in the code and the model and system version of your phone, never your messages, names or account."
+                ) { state.answerReports($0) }
+            }
             SettingsGroup("Links") {
                 ChoiceToggle(
                     state,
@@ -63,6 +74,24 @@ struct PrivacyPage: View {
                     \.encryptedLinkPreviews
                 )
             }
+        }
+        .task { state.client.transfer(command: .checkRelay) }
+    }
+
+    private var relayDetail: (calls: String, files: String) {
+        switch state.settings.relay {
+        case true?: (
+            "Calls without a call server go through the relay of your homeserver, so the other person can't see your address. This adds delay and can make sound and video a lot worse. Your homeserver supports this.",
+            "Files you send directly go through the relay of your homeserver. This is slower. Your homeserver supports this."
+        )
+        case false?: (
+            "Your homeserver has no relay, so it does not support this. Calls without a call server fail while this is on.",
+            "Your homeserver has no relay, so it does not support this. Files you send directly fail while this is on."
+        )
+        case nil: (
+            "Calls without a call server go through a relay of your homeserver, so the other person can't see your address. This adds delay and can make sound and video a lot worse, and not every homeserver has one.",
+            "Files you send directly go through a relay of your homeserver. This is slower, and not every homeserver has one."
+        )
         }
     }
 }

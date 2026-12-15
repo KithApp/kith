@@ -36,6 +36,7 @@ struct Caller: Equatable {
 
 enum SidebarRow: Equatable {
     case inbox
+    case devices(unread: Bool)
     case invites(count: Int)
     case header(String)
     case category(id: String, name: String, depth: Int)
@@ -46,6 +47,7 @@ enum SidebarRow: Equatable {
     var key: String {
         switch self {
         case .inbox: "inbox"
+        case .devices: "devices"
         case .invites: "invites"
         case .header(let title): "header \(title)"
         case .category(let id, _, _): "category \(id)"
@@ -78,14 +80,22 @@ struct NavigationInput {
     var showUnjoined = true
     var hideMuted = false
     var muted: Set<String> = []
+    var offers: Set<String> = []
+    var userId = ""
     var spaceNames: [String: String?] = [:]
 }
 
-func navigation(_ input: NavigationInput) -> Navigation {
+func navigation(_ given: NavigationInput) -> Navigation {
+    var input = given
+    for index in input.rooms.indices where input.rooms[index].partner.map(input.offers.contains) == true {
+        input.rooms[index].markedUnread = true
+    }
     let byId = Dictionary(input.rooms.map { ($0.id, $0) }) { _, last in last }
     let spaces = withCategoryRooms(input.spaces, input.rooms)
     let home = homeRooms(input.rooms, byId, spaces)
-    let rail = [railItem(nil, directMessages, nil, home, input.muted)] + spaces.map { space in
+    var direct = railItem(nil, directMessages, nil, home, input.muted)
+    direct.unread = direct.unread || input.offers.contains(input.userId)
+    let rail = [direct] + spaces.map { space in
         railItem(space.id, space.name, space.avatar, space.rooms.compactMap { byId[$0] }, input.muted)
     }
     let invited = input.rooms.filter(\.invited).map {
@@ -97,7 +107,10 @@ func navigation(_ input: NavigationInput) -> Navigation {
     var unnamed: [ParentSpace] = []
     var sidebar: [SidebarRow] = []
     if input.space == nil {
-        if !input.rooms.isEmpty { sidebar.append(.inbox) }
+        if !input.rooms.isEmpty {
+            sidebar.append(.inbox)
+            sidebar.append(.devices(unread: input.offers.contains(input.userId)))
+        }
         if !invites.isEmpty { sidebar.append(.invites(count: invites.count)) }
         sidebar.addHome(home, joinedSpaces(input.rooms, spaces), input, &unnamed)
     } else {

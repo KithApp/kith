@@ -28,6 +28,18 @@ Use the buttons next to the message box to send files, voice messages of up to 3
 
 Kith never reads where you are. To share a place, paste a map link or coordinates.
 
+## Continue on another device
+
+A message you started on one device waits in the message box on your others. Kith encrypts these drafts, so your homeserver can't read them. This works on devices that have your [recovery key](encryption.md). Files you attached stay on the device.
+
+## Send a file directly
+
+In a direct message, **Send directly** sends a file of any size straight to the other person, without storing it on a homeserver. It shows up in the conversation like a message, and the other person presses **Save** there. Both of you need Kith open, and the other person has 2 minutes to answer. Only your two devices remember these files in the conversation, other Matrix apps don't show them.
+
+To send a file to yourself, open **My devices** above your direct messages.
+
+The two devices connect to each other, so each one sees the IP address of the other once the file is accepted. To avoid that, turn on **In direct files** under **Settings**, **Privacy**, **Hide my IP address**. This needs a relay on your homeserver, and the setting says if yours has one.
+
 ## Reply, react and forward
 
 - **Reply** answers a message in the room. **Create thread** starts a side conversation, so the room stays tidy.

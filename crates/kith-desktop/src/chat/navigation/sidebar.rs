@@ -190,7 +190,7 @@ mod tests {
         super::home::ROOMS,
         super::{
             Navigation, SpaceNames,
-            tests::{INBOX, room, room_ids},
+            tests::{DEVICES, INBOX, room, room_ids},
         },
         *,
     };
@@ -299,7 +299,7 @@ mod tests {
         );
         assert_eq!(
             room_ids(&navigation.sidebar),
-            vec![INBOX, ROOMS, "voice", "@bob:localhost", "text"]
+            vec![INBOX, DEVICES, ROOMS, "voice", "@bob:localhost", "text"]
         );
     }
 

@@ -18,7 +18,15 @@ struct Voice<Id> {
     gain: f32,
 }
 
+struct Clip<Id> {
+    id: Id,
+    samples: Vec<i16>,
+    position: usize,
+    gain: f32,
+}
+
 pub(in crate::calls) struct Mixer<Id> {
+    clips: Mutex<Vec<Clip<Id>>>,
     voices: Mutex<Vec<Voice<Id>>>,
     silent: AtomicBool,
 }
@@ -26,6 +34,7 @@ pub(in crate::calls) struct Mixer<Id> {
 impl<Id> Default for Mixer<Id> {
     fn default() -> Self {
         Self {
+            clips: Mutex::default(),
             voices: Mutex::default(),
             silent: AtomicBool::default(),
         }
@@ -46,6 +55,29 @@ impl<Id: PartialEq> Mixer<Id> {
         let mut voices = self.voices.lock().expect("mixer lock");
         if let Some(voice) = voices.iter_mut().find(|voice| &voice.id == id) {
             voice.gain = gain;
+        }
+    }
+
+    pub fn add_clip(&self, id: Id, samples: Vec<i16>, gain: f32) {
+        self.clips.lock().expect("clip lock").push(Clip {
+            id,
+            samples,
+            position: 0,
+            gain,
+        });
+    }
+
+    pub fn remove_clips(&self, id: &Id) {
+        self.clips
+            .lock()
+            .expect("clip lock")
+            .retain(|clip| &clip.id != id);
+    }
+
+    pub fn set_clip_gain(&self, id: &Id, gain: f32) {
+        let mut clips = self.clips.lock().expect("clip lock");
+        for clip in clips.iter_mut().filter(|clip| &clip.id == id) {
+            clip.gain = gain;
         }
     }
 
@@ -72,10 +104,25 @@ impl<Id: PartialEq> Mixer<Id> {
 
     pub fn mix(&self, output: &mut [f32; CHUNK_SAMPLES]) -> bool {
         output.fill(0.0);
+        let mut clips = self.clips.lock().expect("clip lock");
+        let clips_heard = !clips.is_empty();
+        clips.retain_mut(|clip| clip.add_to(output));
+        drop(clips);
         let mut voices = self.voices.lock().expect("mixer lock");
         voices
             .iter_mut()
-            .fold(false, |heard, voice| voice.add_to(output) | heard)
+            .fold(clips_heard, |heard, voice| voice.add_to(output) | heard)
+    }
+}
+
+impl<Id> Clip<Id> {
+    fn add_to(&mut self, output: &mut [f32; CHUNK_SAMPLES]) -> bool {
+        let left = &self.samples[self.position..];
+        for (mixed, sample) in output.iter_mut().zip(left) {
+            *mixed += f32::from(*sample) * self.gain;
+        }
+        self.position += left.len().min(CHUNK_SAMPLES);
+        self.position < self.samples.len()
     }
 }
 
@@ -127,6 +174,19 @@ mod tests {
         mixer.set_gain(&b, 0.5);
         assert!(mixer.mix(&mut output));
         assert!(output.iter().all(|sample| *sample == -15.0));
+    }
+
+    #[test]
+    fn a_clip_plays_once_from_start_to_end() {
+        let mixer = Mixer::default();
+        let mut output = [0.0; CHUNK_SAMPLES];
+        mixer.add_clip("a", vec![100; CHUNK_SAMPLES + 2], 0.5);
+        assert!(mixer.mix(&mut output));
+        assert!(output.iter().all(|sample| *sample == 50.0));
+        mixer.set_clip_gain(&"a", 1.0);
+        assert!(mixer.mix(&mut output));
+        assert_eq!(output[..3], [100.0, 100.0, 0.0]);
+        assert!(!mixer.mix(&mut output));
     }
 
     #[test]

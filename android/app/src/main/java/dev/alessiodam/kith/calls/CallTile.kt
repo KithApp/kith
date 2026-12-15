@@ -104,6 +104,7 @@ fun CallTile(
                 }
             }
         }
+        tile.voice?.sound?.let { PlayedSound(it, Modifier.align(Alignment.TopStart)) }
         Row(
             Modifier
                 .align(Alignment.BottomStart)
@@ -125,6 +126,23 @@ fun CallTile(
             if (!tile.screen && person?.muted == true) SilencedMark()
             tile.voice?.let { VoiceMarks(it) }
         }
+    }
+}
+
+@Composable
+private fun PlayedSound(sound: String, modifier: Modifier) = Row(
+    modifier
+        .padding(Inset)
+        .background(Palette.Background, Shapes.Small)
+        .padding(horizontal = Inset, vertical = Inset / 3),
+    horizontalArrangement = Arrangement.spacedBy(Inset),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Glyph(Icons.Music, size = StateIcon, label = "Plays a sound")
+    if (isPicture(sound)) {
+        SoundSymbol(sound, StateIcon)
+    } else {
+        Line(sound, style = LocalType.current.small, color = Palette.Text)
     }
 }
 

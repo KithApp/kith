@@ -7,6 +7,7 @@ struct NavigationTests {
         navigation.sidebar.map { row in
             switch row {
             case .inbox: "Inbox"
+            case .devices(let unread): unread ? "New on devices" : "Devices"
             case .invites(let count): String(count)
             case .header(let title): title
             case .category(_, let name, _): name
@@ -28,7 +29,7 @@ struct NavigationTests {
             sampleRoom("dm-invite", direct: true).with { $0.invited = true },
         ]
         let built = navigation(NavigationInput(rooms: rooms, spaces: []))
-        #expect(names(built) == ["Inbox", "2", "Rooms", "joined"])
+        #expect(names(built) == ["Inbox", "Devices", "2", "Rooms", "joined"])
         #expect(built.invites.map(\.room.id) == ["dm-invite", "room-invite"])
     }
 
@@ -42,7 +43,7 @@ struct NavigationTests {
         ]
         let spaces = [SpaceSummary(id: "space", name: "S", avatar: nil, rooms: ["channel", "category"])]
         let built = navigation(NavigationInput(rooms: rooms, spaces: spaces))
-        #expect(names(built) == ["Inbox", directMessages, "dm", "Rooms", "loose"])
+        #expect(names(built) == ["Inbox", "Devices", directMessages, "dm", "Rooms", "loose"])
         #expect(built.rail.map(\.unread) == [false, true])
     }
 
@@ -51,7 +52,7 @@ struct NavigationTests {
         let input = NavigationInput(rooms: all, spaces: [], muted: ["quiet"])
         #expect(rooms(navigation(input)).map(\.note) == ["", "2"])
         let hidden = NavigationInput(rooms: Array(all.prefix(1)), spaces: [], hideMuted: true, muted: ["quiet"])
-        #expect(names(navigation(hidden)) == ["Inbox"])
+        #expect(names(navigation(hidden)) == ["Inbox", "Devices"])
     }
 
     @Test func aSpaceSplitsLooseRoomsAndKeepsCategories() {
@@ -96,6 +97,15 @@ struct NavigationTests {
         let unnamed = navigation(NavigationInput(rooms: all, spaces: []))
         #expect(unnamed.unnamed == [outside])
         let named = navigation(NavigationInput(rooms: all, spaces: [], spaceNames: ["outside": "Outside"]))
-        #expect(names(named) == ["Inbox", "Rooms", "loose", "Outside", "first"])
+        #expect(names(named) == ["Inbox", "Devices", "Rooms", "loose", "Outside", "first"])
+    }
+
+    @Test func anOfferMarksTheDirectMessageAndYourOwnDevices() {
+        let all = [sampleRoom("bob", direct: true), sampleRoom("eve", direct: true)]
+        let input = NavigationInput(rooms: all, spaces: [], offers: ["@bob:localhost", "@me"], userId: "@me")
+        let built = navigation(input)
+        #expect(names(built).prefix(2) == ["Inbox", "New on devices"])
+        #expect(rooms(built).map(\.unread) == [true, false])
+        #expect(built.rail.map(\.unread) == [true])
     }
 }

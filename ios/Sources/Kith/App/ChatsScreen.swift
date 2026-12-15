@@ -31,6 +31,7 @@ struct ChatsScreen: View {
         case .find: FindPage(state: state, onBack: close)
         case .explore: ExplorePage(state: state, onBack: close)
         case .inbox: InboxScreen(state: state, onBack: close)
+        case .myDevices: MyDevicesPage(state: state, onBack: close)
         case .invites: InvitesPage(state: state, onBack: close)
         case .settings: SettingsScreen(state: state, onBack: close)
         case .roomSettings(let id, let back):

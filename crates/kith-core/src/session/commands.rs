@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    AccountCommand, Error, Event, GifCommand, MediaRef, account, avatar, drafts,
+    AccountCommand, Error, Event, GifCommand, MediaRef, account, avatar,
     emoji::EmojiCommand,
     encryption,
     engine::Signal,
@@ -16,10 +16,13 @@ use crate::{
     secrets::{self, SecretKind},
     security::{self, SecurityCommand},
     spaces,
+    working::{Labelled, Unfinished, Working},
 };
 
 use super::{KLIPY_ACCOUNT, Session};
 
+const MEMBERSHIP_ACTION: &str = "finish that";
+const NO_ANSWER: &str = "the homeserver takes too long to answer, try again later";
 const FIRST_EVENTS_WAIT: Duration = Duration::from_secs(30);
 
 impl Session {
@@ -29,12 +32,11 @@ impl Session {
 
     pub async fn save_draft(
         &self,
-        room_id: &str,
-        thread_id: Option<&str>,
-        draft: drafts::Draft,
-        events: &UnboundedSender<Event>,
+        room_id: Arc<str>,
+        thread_id: Option<Arc<str>>,
+        draft: crate::Draft,
     ) {
-        drafts::save(&self.client, room_id, thread_id, draft, events).await;
+        self.drafts.save(room_id, thread_id, draft).await;
     }
 
     pub fn load_channels(&self, space_id: Arc<str>, events: &UnboundedSender<Event>) {
@@ -49,7 +51,9 @@ impl Session {
     pub fn recover(&self, key: String, events: &UnboundedSender<Event>) {
         let client = self.client.clone();
         let events = events.clone();
+        let working = Working::start("Unlocking your messages", &events);
         tokio::spawn(async move {
+            let _working = working;
             let result = encryption::recover(&client, &key).await.err();
             let _ = events.send(Event::Recovered(result));
         });
@@ -58,7 +62,9 @@ impl Session {
     pub fn enable_recovery(&self, events: &UnboundedSender<Event>) {
         let client = self.client.clone();
         let events = events.clone();
+        let working = Working::start("Making a recovery key", &events);
         tokio::spawn(async move {
+            let _working = working;
             let _ = events.send(match encryption::enable(&client).await {
                 Ok(key) => Event::RecoveryKey(key),
                 Err(error) => Event::Failed(error),
@@ -105,6 +111,10 @@ impl Session {
         self.policies.handle(command);
     }
 
+    pub fn transfer(&self, command: crate::TransferCommand) {
+        self.transfers.handle(command);
+    }
+
     pub fn preview_link(&self, url: Arc<str>, events: &UnboundedSender<Event>) {
         self.link_previews.load(&self.client, url, events);
     }
@@ -122,9 +132,19 @@ impl Session {
             _ => None,
         };
         let signals = self.signals.clone();
+        let label = change.label();
         tokio::spawn(async move {
             let direct_invite = membership::direct_invite(&client, &change).await;
-            match membership::apply(&client, &mentions, change).await {
+            let work = membership::apply(&client, &mentions, change);
+            let applied = match label {
+                Some(label) => match Working::limited(label, &events, work).await {
+                    Ok(applied) => applied,
+                    Err(Unfinished::Cancelled) => return,
+                    Err(Unfinished::TooLong) => Err(Error::text(MEMBERSHIP_ACTION, NO_ANSWER)),
+                },
+                None => work.await,
+            };
+            match applied {
                 Ok(Some(room_id)) => {
                     let _ = events.send(Event::Joined { room_id, address });
                     if let Some(room_id) = direct_invite {
@@ -153,10 +173,10 @@ impl Session {
                 }
             };
             if !saved {
-                let _ = events.send(Event::Failed(Error::Matrix {
-                    action: "save the Klipy key",
-                    message: "the system keyring is not available".into(),
-                }));
+                let _ = events.send(Event::Failed(Error::text(
+                    "save the Klipy key",
+                    "the system keyring is not available",
+                )));
             }
         });
         self.gifs.handle(GifCommand::SetKlipyKey(applied), None);

@@ -10,7 +10,6 @@ mod media;
 mod private;
 mod shared;
 mod uploads;
-mod vault;
 
 use std::{fmt, path::PathBuf, sync::Arc};
 

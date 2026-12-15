@@ -4,53 +4,76 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AddSheet: View {
+    private enum Step { case poll, location }
+
     let state: AppState
     let composer: ComposerModel
     let onClosed: () -> Void
+    @State private var step: Step?
     @State private var photos = false
     @State private var files = false
+    @State private var direct = false
     @State private var camera = false
     @State private var picked: [PhotosPickerItem] = []
 
     var body: some View {
-        Sheet(onClosed: onClosed) { sheet in
-            MenuRow(Icons.image, "Photos and videos") { photos = true }
-            MenuRow(Icons.file, "Files") { files = true }
-            MenuRow(Icons.imagePlus, "Take a photo") { openCamera() }
-            MenuRow(Icons.poll, "Start a poll") {
-                sheet.close { state.show(.newPoll(composer)) }
+        Sheet(title: title, onBack: step == nil ? nil : { step = nil }, onClosed: onClosed) { sheet in
+            switch step {
+            case .poll: PollForm(composer: composer) { sheet.close() }
+            case .location: LocationForm(composer: composer) { sheet.close() }
+            case nil: choices(sheet)
             }
-            MenuRow(Icons.mapMarker, "Share a location") {
-                sheet.close { state.show(.location(composer)) }
-            }
-            Color.clear.frame(height: 0)
-                .photosPicker(isPresented: $photos, selection: $picked, matching: .any(of: [.images, .videos]))
-                .fileImporter(isPresented: $files, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                    if case .success(let found) = result { composer.files.add(found) }
+        }
+    }
+
+    private var title: String? {
+        switch step {
+        case .poll: createPoll
+        case .location: "Share a location"
+        case nil: nil
+        }
+    }
+
+    @ViewBuilder private func choices(_ sheet: SheetScope) -> some View {
+        MenuRow(Icons.image, "Photos and videos") { photos = true }
+        MenuRow(Icons.file, "Files") { files = true }
+        if let person = state.chat?.room.partner {
+            MenuRow(Icons.send, "Send directly") { direct = true }
+                .sendsDirectly($direct, state.transfers, to: person) {
+                    composer.sentElsewhere()
                     sheet.close()
                 }
-                .fullScreenCover(isPresented: $camera) {
-                    CameraPicker { file in
-                        camera = false
-                        if let file { composer.files.add(file) }
-                        sheet.close()
-                    }
-                    .ignoresSafeArea()
+        }
+        MenuRow(Icons.imagePlus, "Take a photo") { openCamera() }
+        MenuRow(Icons.poll, createPoll, opens: true) { step = .poll }
+        MenuRow(Icons.mapMarker, "Share a location", opens: true) { step = .location }
+        Color.clear.frame(height: 0)
+            .photosPicker(isPresented: $photos, selection: $picked, matching: .any(of: [.images, .videos]))
+            .fileImporter(isPresented: $files, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                if case .success(let found) = result { composer.files.add(found) }
+                sheet.close()
+            }
+            .fullScreenCover(isPresented: $camera) {
+                CameraPicker { file in
+                    camera = false
+                    if let file { composer.files.add(file) }
+                    sheet.close()
                 }
-                .onChange(of: picked) { _, items in
-                    guard !items.isEmpty else { return }
-                    picked = []
-                    Task {
-                        for item in items {
-                            if let file = try? await item.loadTransferable(type: PickedFile.self) {
-                                composer.files.add(file.url)
-                            }
+                .ignoresSafeArea()
+            }
+            .onChange(of: picked) { _, items in
+                guard !items.isEmpty else { return }
+                picked = []
+                Task {
+                    for item in items {
+                        if let file = try? await item.loadTransferable(type: PickedFile.self) {
+                            composer.files.add(file.url)
                         }
                     }
-                    sheet.close()
                 }
-                .onChange(of: photos) { _, open in if !open && picked.isEmpty { sheet.close() } }
-        }
+                sheet.close()
+            }
+            .onChange(of: photos) { _, open in if !open && picked.isEmpty { sheet.close() } }
     }
 
     private func openCamera() {

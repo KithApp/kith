@@ -8,15 +8,22 @@ use crate::{
 use super::{State, Updates, can_restart, restart};
 use crate::settings::Settings;
 
-const RELEASES: &str = "https://github.com/alessiodam/kith/releases/latest";
+const RELEASES: &str = "https://github.com/alessiodam/kith/releases/tag";
 const PADDING: f32 = 8.0;
 
 impl Updates {
-    fn offer(&self) -> Option<&SharedString> {
+    fn offer(&self) -> Option<SharedString> {
         match &self.state {
-            State::Ready(version) => Some(version),
-            _ => self.newer.as_ref(),
+            State::Ready(version) => Some(version.clone()),
+            _ if self.installer.is_some() => None,
+            _ => Some(self.newer.as_ref()?.version.clone().into()),
         }
+    }
+}
+
+pub fn open_download(cx: &mut App) {
+    if let Some(newer) = super::newer(cx) {
+        cx.open_url(&format!("{RELEASES}/{}", newer.tag));
     }
 }
 
@@ -31,7 +38,7 @@ fn dismiss(version: &SharedString, cx: &mut App) {
 
 pub fn render(cx: &App) -> Option<AnyElement> {
     let updates = cx.global::<Updates>();
-    let version = updates.offer()?.clone();
+    let version = updates.offer()?;
     if cx.global::<Settings>().dismissed_version.as_deref() == Some(version.as_ref()) {
         return None;
     }
@@ -44,7 +51,7 @@ pub fn render(cx: &App) -> Option<AnyElement> {
         ),
         (false, _) => Some(
             button("download-update", "Download", ButtonKind::Plain)
-                .on_click(|_, _, cx| cx.open_url(RELEASES)),
+                .on_click(|_, _, cx| open_download(cx)),
         ),
     };
     Some(

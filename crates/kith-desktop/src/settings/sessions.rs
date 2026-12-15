@@ -113,7 +113,8 @@ impl SettingsView {
                 let device = &session.device;
                 let (verify_id, sign_out_id) = (device.id.clone(), device.id.clone());
                 let name = SharedString::from(device.name.clone());
-                let rename_id = device.id.clone();
+                let (rename_id, renamed) = (device.id.clone(), device.id.clone());
+                let rename_name = name.clone();
                 let controls = div()
                     .flex()
                     .flex_none()
@@ -123,7 +124,11 @@ impl SettingsView {
                         "Rename",
                         false,
                         Box::new(move |this, _, window, cx| {
-                            this.ask(Ask::RenameSession(rename_id.clone()), window, cx)
+                            let ask = Ask::RenameSession {
+                                id: rename_id.clone(),
+                                name: rename_name.clone(),
+                            };
+                            this.ask(ask, window, cx)
                         }),
                         cx,
                     ))
@@ -163,7 +168,7 @@ impl SettingsView {
                 } else {
                     (icons::SHIELD_ALERT, theme::ERROR, "Not verified")
                 };
-                div()
+                let row = div()
                     .flex()
                     .items_center()
                     .gap(px(GAP))
@@ -196,7 +201,15 @@ impl SettingsView {
                                     ),
                             ),
                     )
-                    .child(controls)
+                    .child(controls);
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(row)
+                    .children(self.render_prompt_for(
+                        |ask| matches!(ask, Ask::RenameSession { id, .. } if *id == renamed),
+                        cx,
+                    ))
                     .into_any_element()
             })
             .collect()

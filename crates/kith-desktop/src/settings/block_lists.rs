@@ -24,6 +24,7 @@ const KINDS: [(PolicyKind, &str); 3] = [
     (PolicyKind::Room, "Room"),
     (PolicyKind::Homeserver, "Homeserver"),
 ];
+const SUGGESTED: &str = "#community-moderation-effort-bl:neko.dev";
 const PURPOSE: &str = "Shared lists of people, rooms and homeservers. Messages and invites of blocked people are hidden.";
 
 type Submit = fn(&mut SettingsView, &mut Window, &mut Context<SettingsView>);
@@ -99,8 +100,18 @@ impl SettingsView {
     ) -> AnyElement {
         if lists.is_empty() {
             return group(
-                "Your lists",
-                vec![note("You use no block list. Follow one, or make your own.")],
+                "Suggested",
+                vec![row(
+                    "Community Moderation Effort",
+                    format!("A list that many communities share, at {SUGGESTED}."),
+                    button(
+                        "follow-suggested",
+                        "Follow",
+                        true,
+                        Box::new(|this, _, _, cx| this.follow_address(SUGGESTED, cx)),
+                        cx,
+                    ),
+                )],
             );
         }
         group(
@@ -204,7 +215,11 @@ impl SettingsView {
 
     fn follow_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let address = take(&self.block_lists.address, window, cx);
-        match change_for(&address) {
+        self.follow_address(&address, cx);
+    }
+
+    fn follow_address(&mut self, address: &str, cx: &mut Context<Self>) {
+        match change_for(address) {
             Some(MembershipChange::JoinAddress(address)) => {
                 self.block_lists.following = Some(address.as_str().into());
                 self.status = None;

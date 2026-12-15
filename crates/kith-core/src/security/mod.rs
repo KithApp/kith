@@ -9,7 +9,7 @@ use std::{path::PathBuf, sync::Arc};
 use matrix_sdk::Client;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{Error, Event, auth::Authorizer, encryption, qr_login};
+use crate::{Error, Event, auth::Authorizer, encryption, qr_login, working};
 
 pub use devices::Device;
 pub(crate) use scan::{CameraScan, read_code};
@@ -84,7 +84,9 @@ pub(crate) fn spawn(
     command: SecurityCommand,
     verifier: Verifier,
 ) {
+    let working = working::start(&command, &verifier.events);
     tokio::spawn(async move {
+        let _working = working;
         let events = &verifier.events;
         let emit = |event: Event| {
             let _ = events.send(event);

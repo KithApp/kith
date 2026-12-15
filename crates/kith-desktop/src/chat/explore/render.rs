@@ -3,13 +3,12 @@ use gpui::{AnyElement, Context, FontWeight, SharedString, div, list, prelude::*,
 use crate::{
     icons::{self, Icon},
     theme,
-    ui::{ButtonKind, button, page_close, switch, tooltip},
+    ui::{ButtonKind, button, switch, tooltip},
 };
 
 use super::{ChatView, Explore, ExploreRow, Status};
 
 const PADDING: f32 = 16.0;
-const PAGE_TOP: f32 = 56.0;
 const GAP: f32 = 8.0;
 const CONTENT_WIDTH: f32 = 760.0;
 const SERVER_WIDTH: f32 = 260.0;
@@ -83,12 +82,10 @@ impl ChatView {
             div()
                 .id("explore")
                 .track_focus(&explore.focus)
-                .occlude()
-                .absolute()
-                .inset_0()
                 .flex()
                 .justify_center()
-                .bg(rgb(theme::BACKGROUND))
+                .flex_1()
+                .min_h_0()
                 .child(
                     div()
                         .flex()
@@ -97,28 +94,10 @@ impl ChatView {
                         .w(px(CONTENT_WIDTH))
                         .max_w_full()
                         .gap(px(GAP))
-                        .pt(px(PAGE_TOP))
+                        .pt(px(PADDING))
                         .px(px(PADDING))
-                        .child(
-                            div()
-                                .text_size(px(theme::PAGE_TITLE_TEXT_SIZE))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(theme::TEXT_BRIGHT))
-                                .child("Explore"),
-                        )
-                        .child(
-                            div()
-                                .pb(px(GAP))
-                                .text_color(rgb(theme::MUTED))
-                                .child("Public rooms and spaces you can join. Pick a space to see its rooms first."),
-                        )
                         .child(body),
                 )
-                .child(page_close("close-explore").on_click(cx.listener(|this, _, _, cx| {
-                    this.explore = None;
-                    this.refocus_composer = true;
-                    cx.notify();
-                })))
                 .into_any_element(),
         )
     }

@@ -62,6 +62,7 @@ pub struct CallParticipant {
     pub encryption: MediaEncryption,
     pub key_index: Option<u8>,
     pub own: bool,
+    pub sound: Option<Arc<str>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,6 +72,8 @@ pub struct CallState {
     pub connected_at: Option<Instant>,
     pub muted: bool,
     pub deafened: bool,
+    pub moving: bool,
+    pub sounds: bool,
     pub camera: bool,
     pub screen_share: Option<ScreenShare>,
     pub key_index: Option<u8>,
@@ -86,6 +89,8 @@ impl CallState {
             connected_at: None,
             muted: false,
             deafened: false,
+            moving: false,
+            sounds: false,
             camera: false,
             screen_share: None,
             key_index: None,
@@ -128,6 +133,7 @@ pub(crate) struct LiveParticipant<'a> {
     pub encryption: MediaEncryption,
     pub key_index: Option<u8>,
     pub own: bool,
+    pub sound: Option<Arc<str>>,
 }
 
 pub(crate) fn participants<'a>(
@@ -152,6 +158,7 @@ pub(crate) fn participants<'a>(
                 encryption: participant.encryption,
                 key_index: participant.key_index,
                 own: participant.own,
+                sound: participant.sound,
             }
         })
         .collect();
@@ -175,6 +182,7 @@ mod tests {
             encryption: MediaEncryption::Off,
             key_index: None,
             own,
+            sound: None,
         }
     }
 

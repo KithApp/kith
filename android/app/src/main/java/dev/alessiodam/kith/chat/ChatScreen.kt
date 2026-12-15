@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import dev.alessiodam.kith.calls.joinCall
 import dev.alessiodam.kith.calls.rememberMicrophone
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.members.MembersPane
@@ -112,7 +113,7 @@ private fun VoiceButton(state: AppState, chat: ChatModel) {
             else -> "Join voice, $people people are in the call"
         },
         {
-            if (here) state.call.show(true) else withMicrophone { state.client.joinCall(id) }
+            if (here) state.call.show(true) else withMicrophone { state.joinCall(id) }
         },
         color = if (people > 0 || here) Palette.Live else Palette.TextSecondary,
     )

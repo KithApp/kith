@@ -10,11 +10,15 @@ use crate::{
     ui::{ButtonKind, button},
 };
 
+use super::{CallView, ShowCall};
+
 const WIDTH: f32 = 320.0;
 const TOP: f32 = 56.0;
 const PADDING: f32 = 16.0;
 const GAP: f32 = 12.0;
 const AVATAR_SIZE: f32 = 44.0;
+const STRIP_AVATAR: f32 = 28.0;
+const STRIP_GAP: f32 = 8.0;
 
 pub fn caller(call: &IncomingCall, cx: &App) -> String {
     people::name(&call.user_id, &call.name, cx).to_string()
@@ -96,4 +100,44 @@ pub fn render(call: &IncomingCall, cx: &mut Context<Root>) -> AnyElement {
                 ),
         )
         .into_any_element()
+}
+
+impl CallView {
+    pub(super) fn render_incoming(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let call = self.incoming.as_ref()?;
+        let room_id = call.room_id.clone();
+        Some(
+            super::panel::strip()
+                .flex_wrap()
+                .gap(px(STRIP_GAP))
+                .child(self.avatars.render(
+                    &Avatar::new(&call.user_id, call.avatar.clone()),
+                    STRIP_AVATAR,
+                ))
+                .child(super::panel::strip_text(
+                    caller(call, cx).into(),
+                    label(call).into_any_element(),
+                ))
+                .child(
+                    div()
+                        .flex()
+                        .w_full()
+                        .gap(px(STRIP_GAP))
+                        .child(
+                            button("strip-decline", "Decline", ButtonKind::Danger)
+                                .flex_1()
+                                .on_click(cx.listener(|this, _, _, _| this.client.decline_call())),
+                        )
+                        .child(
+                            button("strip-answer", "Answer", ButtonKind::Primary)
+                                .flex_1()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.client.answer_call();
+                                    cx.emit(ShowCall(room_id.clone()));
+                                })),
+                        ),
+                )
+                .into_any_element(),
+        )
+    }
 }

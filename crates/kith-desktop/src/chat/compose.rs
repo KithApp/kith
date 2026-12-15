@@ -39,6 +39,11 @@ impl ChatView {
         cx.notify();
     }
 
+    pub fn return_to_composer(&mut self, cx: &mut Context<Self>) {
+        self.refocus_composer = true;
+        cx.notify();
+    }
+
     pub fn is_target(&self, id: &MessageId) -> bool {
         match &self.compose {
             Compose::Reply { id: target, .. } | Compose::Edit { id: target } => target == id,
@@ -234,7 +239,7 @@ impl ChatView {
                 self.compose = Compose::New;
                 composer.update(cx, |composer, cx| composer.clear(window, cx));
                 self.send_typing(false);
-                self.open_poll_dialog(&question, window, cx);
+                self.open_poll(&question, window, cx);
                 return;
             }
             (_, Composed::Command(action)) => {

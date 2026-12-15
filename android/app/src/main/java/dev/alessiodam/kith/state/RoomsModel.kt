@@ -40,6 +40,7 @@ class RoomsModel(
     private val spaceNames = HashMap<String, String?>()
     private val namesAsked = HashSet<String>()
     private var muted = emptySet<String>()
+    private var offering = emptySet<String>()
     private val changed = Signal<Unit>(Signal.CONFLATED)
 
     private val worker = scope.launch {
@@ -55,6 +56,8 @@ class RoomsModel(
     fun channelsOf(spaceId: String) = channels[spaceId].orEmpty()
 
     fun room(id: String) = rooms.firstOrNull { it.id == id }
+
+    fun directWith(userId: String) = rooms.firstOrNull { it.directUser == userId }
 
     fun roomsChanged(changes: List<RoomChange>) {
         changes.forEach(rooms::apply)
@@ -82,6 +85,13 @@ class RoomsModel(
     fun rulesChanged(rules: NotificationRules) {
         muted = rules.rooms.filterValues { it == NotificationMode.MUTE }.keys +
             rules.mutedUntil.keys
+        changed.trySend(Unit)
+    }
+
+    fun isMuted(id: String) = id in muted
+
+    fun offersChanged(users: Set<String>) {
+        offering = users
         changed.trySend(Unit)
     }
 
@@ -125,7 +135,7 @@ class RoomsModel(
     private suspend fun rebuild() {
         val space = view.space
         val input = NavigationInput(
-            all,
+            all.map { if (it.directUser in offering) it.copy(markedUnread = true) else it },
             spaces,
             space?.let(channels::get).orEmpty(),
             space,
@@ -133,6 +143,7 @@ class RoomsModel(
             hideMuted = preferences.now.hideMutedRooms,
             muted = muted,
             spaceNames = spaceNames.toMap(),
+            offeredByDevice = people.userId in offering,
         )
         val built = withContext(Dispatchers.Default) { navigation(input) }
         if (view.space == space) {

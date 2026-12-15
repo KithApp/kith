@@ -112,7 +112,7 @@ fn failure(error: &Error, server: Option<&str>) -> SharedString {
 
 impl ChatView {
     pub fn open_explore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_dialogs(cx);
+        self.leave_pages();
         self.refocus_composer = false;
         let query = cx.new(|cx| TextInput::new("Search rooms and spaces", false, cx));
         let server = cx.new(|cx| TextInput::new("Homeserver, like matrix.org", false, cx));

@@ -23,12 +23,16 @@ import dev.alessiodam.kith.R
 import dev.alessiodam.kith.core.Event
 
 private const val MESSAGE = 1
+private const val OFFER = 4
 private const val AVATAR_SIDE = 128
 private const val UNKNOWN = "unknown"
+
+class OfferNotice(val id: String, val roomId: String, val sender: String, val text: String)
 
 @SuppressLint("MissingPermission")
 class MessageNotifications(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
+    private var posted = emptySet<String>()
 
     fun post(message: Event.Notification, senderName: String) {
         if (!mayPost()) return
@@ -45,7 +49,7 @@ class MessageNotifications(private val context: Context) {
             style.conversationTitle = message.roomName
             style.isGroupConversation = true
         }
-        manager.notify(tag, MESSAGE, build(place, style, quiet = false))
+        manager.notify(tag, MESSAGE, build(place, style, message.quiet))
     }
 
     fun answered(place: Place, body: String) {
@@ -65,6 +69,25 @@ class MessageNotifications(private val context: Context) {
             .setAutoCancel(true)
             .build()
         manager.notify(UNKNOWN, MESSAGE, notification)
+    }
+
+    fun showOffers(offers: List<OfferNotice>) {
+        val ids = offers.mapTo(HashSet()) { it.id }
+        (posted - ids).forEach { manager.cancel(it, OFFER) }
+        val fresh = offers.filter { it.id !in posted }
+        posted = ids
+        if (!mayPost()) return
+        fresh.forEach { offer ->
+            val notification = NotificationCompat.Builder(context, MESSAGES)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(offer.sender)
+                .setContentText(offer.text)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setContentIntent(opening(context, Place(offer.roomId, null)))
+                .setAutoCancel(true)
+                .build()
+            manager.notify(offer.id, OFFER, notification)
+        }
     }
 
     fun clearUnknown() = manager.cancel(UNKNOWN, MESSAGE)

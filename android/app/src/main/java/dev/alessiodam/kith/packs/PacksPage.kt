@@ -1,40 +1,48 @@
 package dev.alessiodam.kith.packs
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import dev.alessiodam.kith.chat.trimmed
 import dev.alessiodam.kith.core.EmojiCommand
 import dev.alessiodam.kith.core.ManagedPack
 import dev.alessiodam.kith.core.PackRef
-import dev.alessiodam.kith.settings.Form
-import dev.alessiodam.kith.settings.Group
-import dev.alessiodam.kith.settings.Input
+import dev.alessiodam.kith.core.PackRoom
 import dev.alessiodam.kith.settings.SettingsPage
 import dev.alessiodam.kith.state.AppState
-import dev.alessiodam.kith.state.Overlay
 import dev.alessiodam.kith.theme.Icons
+import dev.alessiodam.kith.theme.LocalType
+import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
-import dev.alessiodam.kith.ui.Button
+import dev.alessiodam.kith.ui.Field
+import dev.alessiodam.kith.ui.Glyph
 import dev.alessiodam.kith.ui.ListRow
-import dev.alessiodam.kith.ui.MenuRow
 import dev.alessiodam.kith.ui.Note
-import dev.alessiodam.kith.ui.Sheet
+import dev.alessiodam.kith.ui.RadioRow
+import dev.alessiodam.kith.ui.SheetForm
 import dev.alessiodam.kith.ui.SlidingPane
+import dev.alessiodam.kith.ui.Text
 
 fun packName(pack: ManagedPack) = pack.name ?: when (pack.pack) {
     PackRef.Personal -> "Your emoji"
     is PackRef.Room -> "Emoji pack"
 }
 
-fun place(pack: ManagedPack) = when {
-    pack.pack == PackRef.Personal -> "Your personal pack, in every room"
-    pack.enabledGlobally -> "In ${pack.roomName}, turned on for you everywhere"
-    else -> "In ${pack.roomName}"
+fun audience(pack: ManagedPack) = when {
+    pack.pack == PackRef.Personal -> "Only you, in every room"
+    else -> "For everyone in ${pack.roomName ?: "its room"}"
 }
 
 @Composable
@@ -54,7 +62,7 @@ fun PacksPage(state: AppState, roomId: String?, back: () -> Unit) {
         if (pack == null) {
             SettingsPage("Emoji pack", null, close) { Note("This pack is gone.") }
         } else {
-            PackPage(state, pack, close)
+            key(pack.pack) { PackPage(state, pack, close) }
         }
     }
 }
@@ -67,16 +75,8 @@ private fun PackList(
     onOpen: (PackRef) -> Unit,
 ) {
     var creating by remember { mutableStateOf(false) }
-    SettingsPage(
-        "Emoji",
-        if (roomId == null) {
-            "Your emoji and stickers, and the packs of your rooms and spaces."
-        } else {
-            "Emoji packs here. Everyone here can use them."
-        },
-        back,
-    ) {
-        val library = state.packs.library
+    val library = state.packs.library
+    SettingsPage("Emoji", null, back) {
         if (library == null) {
             Note("Loading emoji packs")
             return@SettingsPage
@@ -85,52 +85,64 @@ private fun PackList(
             Note("No emoji packs here yet.")
         }
         library.packs.forEach { pack ->
+            val count = pack.entries.size
+            val room = pack.roomName.takeIf { roomId == null }
             ListRow(
                 packName(pack),
-                detail = "${pack.entries.size} emoji\n${place(pack)}",
+                detail = if (room == null) "$count emoji" else "$count in $room",
                 onClick = { onOpen(pack.pack) },
                 leading = { PackPicture(pack) },
             )
         }
         if (library.rooms.isNotEmpty()) {
-            Group("New pack") {
-                Note("A pack lives in a room or space. Everyone there can use its emoji, and people can turn it on for every room.")
-                Button("New pack", { creating = true })
-            }
-        }
-    }
-    if (creating) {
-        val rooms = state.packs.library?.rooms.orEmpty()
-        val ask = { id: String ->
-            state.overlay = Overlay.Asked(
-                Form(
-                    "New emoji pack",
-                    "It goes into ${rooms.firstOrNull { it.roomId == id }?.name}.",
-                    "Create",
-                    listOf(Input("Pack name")),
-                ) { values, _ ->
-                    state.client.emoji(EmojiCommand.CreatePack(id, values[0], null))
+            ListRow(
+                "New pack",
+                onClick = { creating = true },
+                leading = {
+                    Box(Modifier.size(Sizes.AvatarTimeline), contentAlignment = Alignment.Center) {
+                        Glyph(Icons.Add)
+                    }
                 },
             )
         }
-        if (rooms.size == 1) {
-            LaunchedEffect(Unit) {
-                creating = false
-                ask(rooms[0].roomId)
+    }
+    if (creating && library != null) {
+        NewPackSheet(state, library.rooms) { creating = false }
+    }
+}
+
+@Composable
+private fun NewPackSheet(state: AppState, rooms: List<PackRoom>, onClosed: () -> Unit) {
+    val name = rememberTextFieldState()
+    var room by remember { mutableStateOf(rooms.singleOrNull()?.roomId) }
+    SheetForm(
+        "New pack",
+        "Create",
+        { sheet ->
+            room?.let { id ->
+                val command = EmojiCommand.CreatePack(id, name.trimmed(), null)
+                sheet.close { state.client.emoji(command) }
             }
-        } else {
-            Sheet({ creating = false }, title = "Where does the pack go?") { sheet ->
-                rooms.forEach { room ->
-                    MenuRow(Icons.Channel, room.name, { sheet.close { ask(room.roomId) } })
-                }
-            }
+        },
+        onClosed,
+        enabled = room != null && name.trimmed().isNotEmpty(),
+    ) {
+        Field(name, "Pack name")
+        Text(
+            "Who can use it? Everyone in the room or space you pick.",
+            style = LocalType.current.label,
+            color = Palette.Muted,
+        )
+        Column {
+            rooms.forEach { RadioRow(it.name, room == it.roomId, { room = it.roomId }) }
         }
     }
 }
 
 @Composable
-fun PackPicture(pack: ManagedPack) = Avatar(
+fun PackPicture(pack: ManagedPack, size: Dp = Sizes.AvatarTimeline, modifier: Modifier = Modifier) = Avatar(
     packName(pack),
     pack.avatar ?: pack.entries.firstOrNull()?.emoji?.media,
-    Sizes.AvatarTimeline,
+    size,
+    modifier,
 )

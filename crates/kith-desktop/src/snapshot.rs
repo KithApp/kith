@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use kith_core::{
-    AccountInfo, CallState, Connection, Event, GifEvent, GifLibrary, IncomingCall, ListChange,
-    MediaRef, NotificationRules, Presence, ProfileEvent, ProfileSupport, RecoveryStatus,
-    RoomSummary, SecurityEvent, SpaceSummary, Verification, VerificationStage,
+    AccountInfo, CallElsewhere, CallState, Connection, Event, GifEvent, GifLibrary, IncomingCall,
+    ListChange, MediaRef, NotificationRules, Presence, ProfileEvent, ProfileSupport,
+    RecoveryStatus, RoomSummary, SecurityEvent, SpaceSummary, Verification, VerificationStage,
 };
 use rustc_hash::FxHashMap;
 
@@ -37,6 +37,7 @@ struct Session {
     recovery: Option<RecoveryStatus>,
     gifs: Option<Arc<GifLibrary>>,
     call: Option<CallState>,
+    elsewhere: Option<CallElsewhere>,
     incoming: Option<IncomingCall>,
     thread_mentions: Arc<FxHashMap<Arc<str>, u32>>,
     verification: Option<Verification>,
@@ -83,6 +84,7 @@ impl Snapshot {
             Event::Recovery(status) => self.session.recovery = Some(*status),
             Event::Gifs(GifEvent::Library(library)) => self.session.gifs = Some(library.clone()),
             Event::Call(call) => self.session.call = call.clone(),
+            Event::CallElsewhere(elsewhere) => self.session.elsewhere = elsewhere.clone(),
             Event::IncomingCall(call) => self.session.incoming = call.clone(),
             Event::Security(SecurityEvent::Verification(verification)) => {
                 self.session.verification = match verification.stage {
@@ -149,6 +151,7 @@ impl Snapshot {
                 .map(|library| Event::Gifs(GifEvent::Library(library))),
         );
         events.extend(session.call.clone().map(|call| Event::Call(Some(call))));
+        events.push(Event::CallElsewhere(session.elsewhere.clone()));
         events.extend(
             session
                 .incoming
@@ -166,6 +169,14 @@ impl Snapshot {
 
     pub fn in_call(&self) -> bool {
         self.session.call.is_some()
+    }
+
+    pub fn direct_room(&self, user_id: &str) -> Option<Arc<str>> {
+        let rooms = &self.session.rooms;
+        let room = rooms
+            .iter()
+            .find(|room| room.direct_user.as_deref() == Some(user_id))?;
+        Some(room.id.clone())
     }
 
     pub fn has_room(&self, room_id: &str) -> bool {

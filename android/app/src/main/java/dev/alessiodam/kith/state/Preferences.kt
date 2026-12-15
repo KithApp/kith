@@ -10,6 +10,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.content.edit
 
 private const val ASKED_TO_NOTIFY = "asked_to_notify"
+private const val CRASH_REPORTS = "problem_reports"
+private const val EXITS_SEEN_AT = "exits_seen_at"
 private const val DISMISSED_VERSION = "dismissed_version"
 
 val LocalPreferences = staticCompositionLocalOf<Preferences?> { null }
@@ -17,8 +19,11 @@ val LocalPreferences = staticCompositionLocalOf<Preferences?> { null }
 data class Choices(
     val notifications: Boolean = true,
     val push: Boolean = true,
+    val quietBesideComputer: Boolean = true,
     val readReceipts: Boolean = true,
     val typingNotices: Boolean = true,
+    val hidesAddress: Boolean = false,
+    val hidesAddressInCalls: Boolean = false,
     val clock24h: Boolean = true,
     val compact: Boolean = false,
     val showAvatars: Boolean = true,
@@ -41,6 +46,21 @@ class Preferences(context: Context) {
     var askedToNotify by mutableStateOf(file.getBoolean(ASKED_TO_NOTIFY, false))
         private set
 
+    var crashReports by mutableStateOf(
+        if (file.contains(CRASH_REPORTS)) file.getBoolean(CRASH_REPORTS, false) else null,
+    )
+        private set
+
+    val exitsSeenAt get() = file.getLong(EXITS_SEEN_AT, Long.MAX_VALUE)
+
+    fun shareCrashReports(share: Boolean) {
+        crashReports = share
+        file.edit { putBoolean(CRASH_REPORTS, share) }
+        exitsSeen(System.currentTimeMillis())
+    }
+
+    fun exitsSeen(at: Long) = file.edit { putLong(EXITS_SEEN_AT, at) }
+
     fun notifyAsked() {
         askedToNotify = true
         file.edit { putBoolean(ASKED_TO_NOTIFY, true) }
@@ -59,8 +79,11 @@ class Preferences(context: Context) {
         file.edit {
             putBoolean("notifications", now.notifications)
             putBoolean("push", now.push)
+            putBoolean("quiet_beside_computer", now.quietBesideComputer)
             putBoolean("read_receipts", now.readReceipts)
             putBoolean("typing_notices", now.typingNotices)
+            putBoolean("hides_address", now.hidesAddress)
+            putBoolean("hides_address_in_calls", now.hidesAddressInCalls)
             putBoolean("clock_24h", now.clock24h)
             putBoolean("compact", now.compact)
             putBoolean("show_avatars", now.showAvatars)
@@ -79,8 +102,12 @@ class Preferences(context: Context) {
     private fun load(given: Choices) = Choices(
         notifications = file.getBoolean("notifications", given.notifications),
         push = file.getBoolean("push", given.push),
+        quietBesideComputer =
+            file.getBoolean("quiet_beside_computer", given.quietBesideComputer),
         readReceipts = file.getBoolean("read_receipts", given.readReceipts),
         typingNotices = file.getBoolean("typing_notices", given.typingNotices),
+        hidesAddress = file.getBoolean("hides_address", given.hidesAddress),
+        hidesAddressInCalls = file.getBoolean("hides_address_in_calls", given.hidesAddressInCalls),
         clock24h = file.getBoolean("clock_24h", given.clock24h),
         compact = file.getBoolean("compact", given.compact),
         showAvatars = file.getBoolean("show_avatars", given.showAvatars),

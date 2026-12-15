@@ -19,6 +19,12 @@ Kith brings spaces, rooms, direct messages, calls and screen sharing into one sm
 
 **[Download Kith at kith.alessiodam.dev](https://kith.alessiodam.dev)** for Windows, macOS, Linux and Android. There is no download for iOS yet, but you can [build it yourself](https://kith.alessiodam.dev/build/#ios).
 
+On Linux, this installs the newest version:
+
+```sh
+curl -fsSL https://kith.alessiodam.dev/install.sh | sh
+```
+
 The site also has the [guide](https://kith.alessiodam.dev/start/) and shows how to [build Kith from source](https://kith.alessiodam.dev/build/).
 
 ## Contributing

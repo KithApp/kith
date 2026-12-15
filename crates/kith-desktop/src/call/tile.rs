@@ -41,6 +41,7 @@ pub struct Tile {
     pub voice: Option<Voice>,
     pub feed: Option<VideoFeed>,
     pub screen: bool,
+    pub sound: Option<Arc<str>>,
 }
 
 pub fn tiles(participants: &[CallParticipant], videos: &[VideoFeed]) -> Vec<Tile> {
@@ -56,6 +57,7 @@ pub fn tiles(participants: &[CallParticipant], videos: &[VideoFeed]) -> Vec<Tile
             .find(|feed| !feed.screen && feed.device == participant.device)
             .cloned(),
         screen: false,
+        sound: participant.sound.clone(),
     });
     let screens = videos.iter().filter(|feed| feed.screen).map(|feed| {
         let sharer = participants
@@ -70,6 +72,7 @@ pub fn tiles(participants: &[CallParticipant], videos: &[VideoFeed]) -> Vec<Tile
             voice: None,
             feed: Some(feed.clone()),
             screen: true,
+            sound: None,
         }
     });
     let offered = participants
@@ -91,6 +94,7 @@ pub fn tiles(participants: &[CallParticipant], videos: &[VideoFeed]) -> Vec<Tile
             voice: None,
             feed: None,
             screen: true,
+            sound: None,
         });
     people.chain(screens).chain(offered).collect()
 }
@@ -165,6 +169,7 @@ pub fn content(
                 .into_any_element(),
         );
     }
+    children.extend(tile.sound.as_deref().map(sound_label));
     children.push(label(tile, cx).into_any_element());
     children
 }
@@ -263,6 +268,25 @@ pub fn stream_volume(tile: &Tile, track: &SliderTrack, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
+fn sound_label(sound: &str) -> AnyElement {
+    div()
+        .absolute()
+        .top(px(GAP))
+        .right(px(GAP))
+        .max_w(relative(0.5))
+        .flex()
+        .items_center()
+        .gap(px(LABEL_PADDING))
+        .px(px(LABEL_PADDING))
+        .rounded(px(theme::RADIUS))
+        .bg(rgb(theme::BACKGROUND))
+        .text_size(px(theme::SMALL_TEXT_SIZE))
+        .text_color(rgb(theme::TEXT))
+        .child(div().flex_none().child(icons::MUSIC))
+        .child(div().min_w_0().truncate().child(sound.to_owned()))
+        .into_any_element()
+}
+
 fn label(tile: &Tile, cx: &App) -> impl IntoElement {
     div()
         .absolute()
@@ -333,6 +357,7 @@ mod tests {
             encryption: MediaEncryption::Off,
             key_index: None,
             own,
+            sound: None,
         }
     }
 

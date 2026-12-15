@@ -28,6 +28,8 @@ final class Launch {
     func start() {
         guard state == nil, problem == nil, !starting else { return }
         starting = true
+        watchForCrashes()
+        watchExceptions()
         let listener = Listener { [weak self] in self?.deliver($0) }
         Task {
             let opened = await Task.detached { () -> Result<Client, Error> in
@@ -43,6 +45,7 @@ final class Launch {
 
     private func started(_ client: Client) {
         let opened = AppState(client)
+        opened.startReports()
         let events = DeviceEvents(opened)
         device = events
         opened.device = events
@@ -88,6 +91,8 @@ final class Launch {
         } else if MessageNotifications.markedRead(response) {
             state.client.changeMembership(change: .markRead(value: [place.roomId]))
             MessageNotifications.clear(place.roomId)
+        } else if place.roomId == state.people.userId {
+            state.page = .myDevices
         } else {
             state.page = nil
             state.openWhenJoined(place.roomId)

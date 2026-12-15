@@ -27,6 +27,7 @@ pub enum SideView {
     Threads,
     Thread,
     Search,
+    Sounds,
 }
 
 #[derive(Default)]
@@ -36,6 +37,7 @@ pub struct Side {
     compact: bool,
     rooms_over: bool,
     members_over: bool,
+    sounds: bool,
     direct: FxHashSet<Arc<str>>,
 }
 
@@ -51,7 +53,9 @@ impl SideView {
 impl ChatView {
     pub fn side_view(&self) -> Option<SideView> {
         let room = self.open_room.as_ref()?;
-        if self.thread.is_some() {
+        if self.side.sounds {
+            Some(SideView::Sounds)
+        } else if self.thread.is_some() {
             Some(SideView::Thread)
         } else if self.search.is_open() {
             Some(SideView::Search)
@@ -87,6 +91,10 @@ impl ChatView {
 
     pub fn window_height(&self) -> Pixels {
         self.side.height
+    }
+
+    pub fn shows_rooms(&self) -> bool {
+        !self.side.compact || self.side.rooms_over
     }
 
     pub fn is_compact(&self) -> bool {
@@ -152,6 +160,38 @@ impl ChatView {
         }
     }
 
+    pub fn toggle_sounds(&mut self, cx: &mut Context<Self>) {
+        if self.side.sounds {
+            self.close_side(cx);
+            return;
+        }
+        self.leave_side(cx);
+        self.side.sounds = true;
+        self.call.update(cx, |call, cx| {
+            call.set_sounds_open(true, cx);
+            call.soundboard.read(cx).load();
+        });
+        self.side_changed(cx);
+    }
+
+    fn close_sounds(&mut self, cx: &mut Context<Self>) -> bool {
+        let open = std::mem::take(&mut self.side.sounds);
+        if open {
+            self.call.update(cx, |call, cx| {
+                call.set_sounds_open(false, cx);
+                call.soundboard
+                    .update(cx, |board, cx| board.close_editor(cx));
+            });
+        }
+        open
+    }
+
+    pub fn call_ended(&mut self, cx: &mut Context<Self>) {
+        if self.close_sounds(cx) {
+            self.side_changed(cx);
+        }
+    }
+
     fn toggle_side(&mut self, view: SideView, open: fn(&mut Self), cx: &mut Context<Self>) {
         if self.side_view() == Some(view) {
             self.close_side(cx);
@@ -165,7 +205,11 @@ impl ChatView {
     pub fn leave_side(&mut self, cx: &mut Context<Self>) -> bool {
         let thread = self.thread.is_some();
         self.close_thread(cx);
-        thread | self.close_search() | self.close_pins() | self.close_thread_list()
+        self.close_sounds(cx)
+            | thread
+            | self.close_search()
+            | self.close_pins()
+            | self.close_thread_list()
     }
 
     pub fn close_side(&mut self, cx: &mut Context<Self>) {
@@ -244,21 +288,31 @@ impl ChatView {
         let Some(view) = self.side_view() else {
             return div().into_any_element();
         };
+        let editing = self.call.read(cx).soundboard.read(cx).editor_title();
+        let editing = editing.filter(|_| view == SideView::Sounds);
         let (title, count): (&'static str, usize) = match view {
             SideView::Members => ("Members", self.member_count()),
             SideView::Pins => ("Pinned messages", self.pins.count()),
             SideView::Threads => ("Threads", 0),
             SideView::Thread => ("Thread", 0),
             SideView::Search => ("Search results", 0),
+            SideView::Sounds => (editing.unwrap_or("Soundboard"), 0),
         };
         let count: Option<SharedString> = (count > 0).then(|| group_digits(count).into());
-        let back = view == SideView::Thread && self.thread_list.is_open();
+        let threads = view == SideView::Thread && self.thread_list.is_open();
+        let back = threads || editing.is_some();
+        let back_label = if threads {
+            "Back to the threads"
+        } else {
+            "Back to the soundboard"
+        };
         let body = match view {
             SideView::Members => self.render_members(cx),
             SideView::Pins => self.render_pins(cx),
             SideView::Threads => self.render_thread_list(cx),
             SideView::Thread => self.render_thread(cx),
             SideView::Search => self.render_search(cx),
+            SideView::Sounds => self.call.read(cx).soundboard.clone().into_any_element(),
         };
         div()
             .id("side-panel")
@@ -282,11 +336,17 @@ impl ChatView {
                     .border_color(rgb(theme::LINE))
                     .when(back, |this| {
                         this.child(
-                            icon_button("side-back", icons::CHEVRON_LEFT, "Back to the threads")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.close_thread(cx);
+                            icon_button("side-back", icons::CHEVRON_LEFT, back_label).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    if this.side.sounds {
+                                        let board = this.call.read(cx).soundboard.clone();
+                                        board.update(cx, |board, cx| board.close_editor(cx));
+                                    } else {
+                                        this.close_thread(cx);
+                                    }
                                     this.side_changed(cx);
-                                })),
+                                }),
+                            ),
                         )
                     })
                     .child(

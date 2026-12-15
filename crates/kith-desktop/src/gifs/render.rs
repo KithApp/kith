@@ -1,12 +1,15 @@
-use gpui::{App, Context, KeyBinding, Window, actions, div, prelude::*, px, rgb};
+use gpui::{App, Context, KeyBinding, Window, actions, canvas, div, point, prelude::*, px, rgb};
 
-use crate::{
-    theme,
-    ui::{choice, is_compact},
+use crate::{theme, ui::choice};
+
+use super::{
+    CHAT_CONTEXT, CONTEXT, GifBrowser, SEARCH_CONTEXT, VIEWS, View, header::attribution,
+    layout::Direction,
 };
 
-use super::{CHAT_CONTEXT, CONTEXT, GifBrowser, SEARCH_CONTEXT, VIEWS, layout::Direction};
-
+const HEIGHT: f32 = 440.0;
+const MAX_SHARE: f32 = 0.55;
+const WIDE: f32 = 640.0;
 const VIEW_GAP: f32 = 8.0;
 const VIEW_PADDING: f32 = 12.0;
 
@@ -57,6 +60,7 @@ impl GifBrowser {
         div()
             .flex()
             .flex_none()
+            .flex_wrap()
             .gap(px(VIEW_GAP))
             .p(px(VIEW_PADDING))
             .children(VIEWS.map(|view| {
@@ -64,6 +68,14 @@ impl GifBrowser {
                     cx.listener(move |this, _, window, cx| this.set_view(view, window, cx)),
                 )
             }))
+            .child(
+                choice("gif-tags-shown", "Tags", self.tags_shown).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.tags_shown = !this.tags_shown;
+                        cx.notify();
+                    },
+                )),
+            )
     }
 }
 
@@ -72,13 +84,39 @@ impl Render for GifBrowser {
         if !self.open {
             return div().into_any_element();
         }
-        let compact = is_compact(window);
-        let sidebar = self.render_sidebar(cx);
+        let compact = self.width < WIDE;
+        let height = HEIGHT.min(f32::from(window.viewport_size().height) * MAX_SHARE);
+        let entity = cx.entity().downgrade();
+        let known = self.width;
+        let probe = canvas(
+            move |bounds, _, cx| {
+                let width = f32::from(bounds.size.width);
+                if width != known {
+                    cx.defer(move |cx| {
+                        let _ = entity.update(cx, |this, cx| {
+                            this.width = width;
+                            cx.notify();
+                        });
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
+        let sidebar = (!compact || self.tags_shown).then(|| self.render_sidebar(compact, cx));
         let header = self.render_header(cx);
         let chips = self.render_chips(cx);
-        let grid = self.render_grid(cx);
         let tagging = self.render_tagging(cx);
-        let panel = self.render_panel(cx);
+        let (beside, instead) = if compact {
+            (None, sidebar)
+        } else {
+            (sidebar, None)
+        };
+        let content = match instead {
+            Some(sidebar) => div().flex_1().min_h_0().child(sidebar).into_any_element(),
+            None => self.render_grid(cx),
+        };
         div()
             .id("gif-browser")
             .key_context(CONTEXT)
@@ -117,15 +155,21 @@ impl Render for GifBrowser {
                     .and_then(|index| this.items.get(index))
                     .cloned()
                 {
-                    this.open_tagging(vec![gif], window, cx);
+                    let size = window.viewport_size();
+                    let middle = point(size.width / 2.0, size.height / 2.0);
+                    this.open_tagging(vec![gif], middle, window, cx);
                 }
             }))
             .occlude()
-            .absolute()
-            .inset_0()
+            .relative()
             .flex()
-            .bg(rgb(theme::BACKGROUND))
-            .when(!compact, |this| this.child(sidebar))
+            .flex_none()
+            .h(px(height))
+            .mb(px(VIEW_PADDING))
+            .border_y_1()
+            .border_color(rgb(theme::LINE))
+            .child(probe)
+            .children(beside)
             .child(
                 div()
                     .relative()
@@ -138,10 +182,9 @@ impl Render for GifBrowser {
                     .when(compact, |this| this.child(self.render_views(cx)))
                     .children(chips)
                     .children(self.render_status())
-                    .child(grid)
-                    .when(!compact, |this| this.child(self.render_footer()))
-                    .children(tagging)
-                    .children(panel),
+                    .child(content)
+                    .when(self.view == View::Klipy, |this| this.child(attribution()))
+                    .children(tagging),
             )
             .into_any_element()
     }

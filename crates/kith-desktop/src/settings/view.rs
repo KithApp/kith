@@ -5,8 +5,9 @@ use gpui::{
     Subscription, Window, div, prelude::*, px, rgb,
 };
 use kith_core::{
-    AccountCommand, AccountDetails, AdminUser, Client, ExploreCommand, IdentityCommand,
-    IdentityServer, Person, RecoveryStatus, SecurityCommand, StorageProtection,
+    AccountCommand, AccountDetails, AdminUser, Client, ExploreCommand, GifCommand, IdentityCommand,
+    IdentityServer, MIN_TILE_SIZE, Person, RecoveryStatus, SecurityCommand, StorageProtection,
+    TransferCommand,
 };
 
 use crate::{
@@ -17,13 +18,14 @@ use crate::{
     profile::ProfileStore,
     theme,
     ui::{
-        PAGE_WIDTH, is_compact, nav_group, nav_head, nav_row, page_back, page_close, page_content,
-        page_nav,
+        PAGE_WIDTH, SliderTrack, is_compact, nav_group, nav_head, nav_row, page_back, page_close,
+        page_content, page_nav,
     },
 };
 
 use super::{
-    CloseSettings, Settings, block_lists::BlockListFields, prompt::Prompt, sessions::Session,
+    CloseSettings, Settings, block_lists::BlockListFields, prompt::Prompt, recovery_key::ShownKey,
+    sessions::Session,
 };
 
 pub const CONTEXT: &str = "Settings";
@@ -88,7 +90,6 @@ const NAV_GROUPS: [(&str, &[NavItem]); 2] = [
 pub enum SettingsEvent {
     Close,
     AddAccount,
-    OpenEncryption,
 }
 
 pub struct SettingsView {
@@ -96,13 +97,18 @@ pub struct SettingsView {
     pub(super) sessions: Option<Vec<Session>>,
     pub(super) recovery: RecoveryStatus,
     pub(super) keys: Option<(bool, bool)>,
+    pub(super) shown_key: ShownKey,
     pub qr_login_offered: bool,
     pub(super) section: Section,
     nav_open: bool,
     pub(super) klipy: Entity<TextInput>,
     pub(super) font: Entity<TextInput>,
     pub(super) keyword: Entity<TextInput>,
-    pub(super) status: Option<SharedString>,
+    pub status: Option<SharedString>,
+    pub relay: Option<bool>,
+    pub(super) tile_size: u16,
+    pub(super) tile_slider: SliderTrack,
+    pub(super) gif_import_open: bool,
     pub(super) account: Option<AccountDetails>,
     pub(super) facts: Vec<(&'static str, SharedString)>,
     pub protection: Option<StorageProtection>,
@@ -170,6 +176,7 @@ impl SettingsView {
             sessions: None,
             recovery: RecoveryStatus::Unknown,
             keys: None,
+            shown_key: ShownKey::default(),
             qr_login_offered: false,
             section: if crate::emoji::take_open_manager(cx) {
                 Section::Emoji
@@ -181,6 +188,10 @@ impl SettingsView {
             font,
             keyword,
             status: None,
+            relay: None,
+            tile_size: MIN_TILE_SIZE,
+            tile_slider: SliderTrack::default(),
+            gif_import_open: false,
             account: None,
             facts: super::about::facts(window, cx),
             protection: None,
@@ -210,6 +221,9 @@ impl SettingsView {
         }
         self.client
             .set_privacy(settings.read_receipts, settings.typing_notices);
+        self.client.set_shows_notifications(settings.notifications);
+        self.client
+            .set_hides_address(settings.hide_address_in_calls, settings.hide_address);
         self.status = settings
             .save()
             .err()
@@ -234,11 +248,17 @@ impl SettingsView {
         }
         if section == Section::Privacy {
             self.client.explore(ExploreCommand::LoadIgnored);
+            self.client.transfer(TransferCommand::CheckRelay);
+        }
+        if section == Section::Gifs {
+            self.client.gifs(GifCommand::LoadLibrary);
         }
         if section == Section::Voice {
             self.client.load_call_devices();
         }
         self.section = section;
+        self.shown_key = ShownKey::default();
+        self.prompt = None;
         self.nav_open = false;
         self.status = None;
         cx.notify();
@@ -306,7 +326,13 @@ impl Render for SettingsView {
             .key_context(CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|this, _: &CloseSettings, window, cx| {
-                if !this.close_prompt(window, cx) {
+                let emoji = this.emoji_manager.clone();
+                if this.section == Section::Emoji
+                    && emoji.update(cx, |manager, cx| manager.close_layer(cx))
+                {
+                    let focus = this.focus_handle(cx);
+                    window.focus(&focus, cx);
+                } else if !this.close_prompt(window, cx) {
                     cx.emit(SettingsEvent::Close)
                 }
             }))

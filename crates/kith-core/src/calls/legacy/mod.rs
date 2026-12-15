@@ -20,12 +20,14 @@ use tokio::sync::{
 };
 
 use super::{
-    Call, CallCommand,
+    Arrival, Call, CallCommand,
     audio::Ringtone,
     members::{live_member, memberships},
 };
 use crate::{Error, Event, MediaRef, clock::now_ms, profile::OwnStatus};
 use notify::{Declined, Notification, Rang};
+pub(crate) use peer::{ice_servers, offers_hiding, offers_relay, set_hides_address};
+pub(crate) use run::random_id;
 use run::{Start, run};
 use signal::{Body, EVENT_PREFIX, Party, Signal};
 
@@ -315,7 +317,15 @@ impl Legacy {
         };
         let invite = match caller {
             Caller::Legacy(invite) => invite,
-            Caller::Rtc(_) => return Some(Call::start(room, previous, self.clone(), &self.events)),
+            Caller::Rtc(_) => {
+                return Some(Call::start(
+                    room,
+                    Arrival::Alone,
+                    previous,
+                    self.clone(),
+                    &self.events,
+                ));
+            }
         };
         let legacy = self.clone();
         let room_id = room.room_id().as_str().into();

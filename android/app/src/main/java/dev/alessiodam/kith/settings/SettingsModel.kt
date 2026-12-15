@@ -40,6 +40,12 @@ class SettingsModel(
         private set
     var recovery by mutableStateOf(RecoveryStatus.UNKNOWN)
     var recoveryKey by mutableStateOf<String?>(null)
+        private set
+    var keyPlace by mutableStateOf(KeyPlace.Show)
+        private set
+    var making by mutableStateOf<KeyPlace?>(null)
+    var encryptionOpen by mutableStateOf(false)
+    var hasRelay by mutableStateOf<Boolean?>(null)
     var unlocking by mutableStateOf(false)
     var unlockProblem by mutableStateOf<String?>(null)
     var details by mutableStateOf<AccountDetails?>(null)
@@ -86,9 +92,28 @@ class SettingsModel(
     fun recovered(problem: Problem?) {
         unlocking = false
         unlockProblem = problem?.let { "That key didn't work. Check it and try again. (${it.message})" }
-        if (problem == null) {
-            toasts.info("Your encrypted messages unlock in a moment.")
+    }
+
+    fun expectKey(place: KeyPlace) {
+        recoveryKey = null
+        keyPlace = place
+    }
+
+    fun make(place: KeyPlace, request: () -> Unit) {
+        if (making == null) {
+            expectKey(place)
+            making = place
+            request()
         }
+    }
+
+    fun keyArrived(key: String) {
+        recoveryKey = key
+        making = null
+    }
+
+    fun hideKey() {
+        recoveryKey = null
     }
 
     fun security(event: SecurityEvent) {
@@ -99,7 +124,7 @@ class SettingsModel(
                 keyBackup = event.backup
             }
             is SecurityEvent.SavedKey -> {
-                recoveryKey = event.value
+                event.value?.let(::keyArrived)
                 if (event.value == null) {
                     toasts.error("No recovery key is saved on this phone.")
                 }

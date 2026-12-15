@@ -37,7 +37,8 @@ class Conversation(
         private set
     var target by mutableStateOf<String?>(null)
         private set
-    private var reachedEnd = false
+    var reachedEnd by mutableStateOf(false)
+        private set
     private var loadingNewer = false
     private val builder = builder { key, secret ->
         revealed[key] = revealed[key].orEmpty() + secret

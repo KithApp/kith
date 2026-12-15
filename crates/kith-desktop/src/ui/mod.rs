@@ -21,4 +21,4 @@ pub use picture::{picture, skip_missed_frames};
 pub use popover::{divider, menu_row, menu_rows, popover, radio_row};
 pub use qr::code as qr_code;
 pub use slider::{SliderTrack, slider};
-pub use volume_slider::volume_slider;
+pub use volume_slider::{drag_slider, volume_slider};

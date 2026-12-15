@@ -6,6 +6,8 @@ private let wanted = AVCaptureSession.Preset.hd1280x720
 final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let queue = DispatchQueue(label: "camera")
     private var session: AVCaptureSession?
+    private var rotation: AVCaptureDevice.RotationCoordinator?
+    private var turned: NSKeyValueObservation?
     private let failed: () -> Void
 
     init(failed: @escaping () -> Void) { self.failed = failed }
@@ -16,13 +18,20 @@ final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
 
     func stop() {
         queue.async { [weak self] in
-            self?.session?.stopRunning()
-            self?.session = nil
+            self?.close()
         }
     }
 
-    private func open(_ front: Bool) {
+    private func close() {
+        turned?.invalidate()
+        turned = nil
+        rotation = nil
         session?.stopRunning()
+        session = nil
+    }
+
+    private func open(_ front: Bool) {
+        close()
         let session = AVCaptureSession()
         session.beginConfiguration()
         if session.canSetSessionPreset(wanted) { session.sessionPreset = wanted }
@@ -41,12 +50,24 @@ final class CallCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             return
         }
         session.addOutput(output)
-        if let connection = output.connection(with: .video), connection.isVideoRotationAngleSupported(90) {
-            connection.videoRotationAngle = 90
-        }
         session.commitConfiguration()
+        if let connection = output.connection(with: .video) { keepUpright(connection, device) }
         session.startRunning()
         self.session = session
+    }
+
+    private func keepUpright(_ connection: AVCaptureConnection, _ device: AVCaptureDevice) {
+        let rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+        self.rotation = rotation
+        turn(connection, rotation.videoRotationAngleForHorizonLevelCapture)
+        turned = rotation.observe(\.videoRotationAngleForHorizonLevelCapture, options: .new) { [weak self] _, change in
+            guard let angle = change.newValue else { return }
+            self?.queue.async { self?.turn(connection, angle) }
+        }
+    }
+
+    private func turn(_ connection: AVCaptureConnection, _ angle: CGFloat) {
+        if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {

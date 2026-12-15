@@ -118,16 +118,29 @@ struct ChatMenu: View {
     let state: AppState
     let chat: ChatModel
     let onClosed: () -> Void
+    @State private var notifying = false
 
     var body: some View {
         let room = chat.room
-        Sheet(title: room.name, onClosed: onClosed) { sheet in
+        Sheet(
+            title: notifying ? "Notifications" : room.name,
+            onBack: notifying ? { notifying = false } : nil,
+            onClosed: onClosed
+        ) { sheet in
+            if notifying {
+                NotifyRows(state: state, id: room.id, space: false, sheet: sheet)
+            } else {
+                choices(room, sheet)
+            }
+        }
+    }
+
+    private func choices(_ room: RoomSummary, _ sheet: SheetScope) -> some View {
+        Group {
             MenuRow(Icons.search, "Search") { sheet.close { state.openSearch(chat) } }
             MenuRow(Icons.thread, "Threads") { sheet.close { chat.show(.threads) } }
             MenuRow(Icons.pin, "Pinned messages") { sheet.close { chat.show(.pins) } }
-            MenuRow(Icons.bellOutline, "Notifications", opens: true) {
-                sheet.close { state.show(.notify(id: room.id, name: room.name, space: false)) }
-            }
+            MenuRow(Icons.bellOutline, "Notifications", opens: true) { notifying = true }
             if !room.isDirect {
                 MenuRow(Icons.accountPlus, "Invite people") { sheet.close { state.page = .invite(id: room.id) } }
             }
@@ -169,17 +182,28 @@ struct ReasonPrompt: View {
             }
             onClosed()
         }
+        let field = Field(
+            text: $input, needed ? "What is wrong?" : "Reason, if you want to give one", focused: true, onDone: accept
+        )
+        if needed {
+            Sheet(title: words.title, onClosed: onClosed) { _ in
+                SheetForm(words.accept, hint: words.hint, danger: true, enabled: !reason.isEmpty, onAccept: accept) { field }
+            }
+        } else {
+            ask(accept) { field }
+        }
+    }
+
+    private func ask(_ accept: @escaping () -> Void, @ViewBuilder field: @escaping () -> some View) -> some View {
         Prompt(
             words.title,
             accept: words.accept,
             hint: words.hint,
             danger: true,
-            enabled: !needed || !reason.isEmpty,
             onAccept: accept,
-            onClose: onClosed
-        ) {
-            Field(text: $input, needed ? "What is wrong?" : "Reason, if you want to give one", focused: true, onDone: accept)
-        }
+            onClose: onClosed,
+            content: field
+        )
     }
 }
 

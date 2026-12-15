@@ -78,7 +78,8 @@ class MediaFiles(
         when (use) {
             Use.Play -> player.play(key, file)
             Use.Save -> act("Couldn't save the file. Check the free space of your phone.") {
-                saveForUser(context, file, name).also { if (it) toasts.info("Saved to your phone.") }
+                (saveForUser(context, file, name) != null)
+                    .also { if (it) toasts.info("Saved to your phone.") }
             }
             Use.Share -> act("Couldn't share the file.") { share(context, file, name) }
             Use.Open -> act("There is no app on this phone that opens this file.") {

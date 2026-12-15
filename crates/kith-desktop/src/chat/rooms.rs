@@ -87,6 +87,9 @@ impl ChatView {
     }
 
     pub fn open(&mut self, room_id: &Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.leave_pages() {
+            cx.notify();
+        }
         if self.is_open(room_id) {
             return;
         }
@@ -106,14 +109,18 @@ impl ChatView {
                 .change_membership(MembershipChange::Join(room_id.clone()));
             return;
         }
+        if self.gifs.read(cx).is_open() {
+            self.gifs.update(cx, |gifs, cx| gifs.close(window, cx));
+        }
         self.store_draft(cx);
         self.send_after_probe = false;
         self.saved_draft = kith_core::Draft::default();
         self.page = None;
         self.close_thread(cx);
         self.close_thread_list();
-        self.park_files();
+        self.park_attachments();
         self.pending = self.parked_files.remove(&room.id).unwrap_or_default();
+        self.dock = self.parked_docks.remove(&room.id);
         self.rows.clear();
         self.revealed.clear();
         self.unhidden.clear();

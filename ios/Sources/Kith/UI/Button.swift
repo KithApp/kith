@@ -78,6 +78,7 @@ struct KithButton<Leading: View>: View {
     let icon: Icon?
     let enabled: Bool
     let wide: Bool
+    let onLongClick: (() -> Void)?
     let leading: Leading
     let onClick: () -> Void
 
@@ -87,6 +88,7 @@ struct KithButton<Leading: View>: View {
         icon: Icon? = nil,
         enabled: Bool = true,
         wide: Bool = false,
+        onLongClick: (() -> Void)? = nil,
         @ViewBuilder leading: () -> Leading = { EmptyView() },
         onClick: @escaping () -> Void
     ) {
@@ -95,22 +97,25 @@ struct KithButton<Leading: View>: View {
         self.icon = icon
         self.enabled = enabled
         self.wide = wide
+        self.onLongClick = onLongClick
         self.leading = leading()
         self.onClick = onClick
     }
 
     var body: some View {
+        let waiting = kind == .primary && !enabled
+        let color = waiting ? Palette.muted : kind.text
         HStack(spacing: Sizes.gap) {
             leading
-            if let icon { Glyph(icon, color: kind.text) }
-            Line(label, style: .body.with(face: .medium), color: kind.text)
+            if let icon { Glyph(icon, color: color) }
+            Line(label, style: .body.with(face: .medium), color: color)
         }
         .padding(.horizontal, Sizes.padding)
         .padding(.vertical, Sizes.gap)
         .frame(minWidth: minimumWidth, maxWidth: wide ? .infinity : nil, minHeight: Sizes.row)
-        .background(kind.background, in: Shapes.small)
-        .pressable(enabled: enabled, action: onClick)
-        .opacity(enabled ? 1 : disabledOpacity)
+        .background(waiting ? Palette.field : kind.background, in: Shapes.small)
+        .pressable(enabled: enabled, onLongPress: onLongClick, action: onClick)
+        .opacity(enabled || waiting ? 1 : disabledOpacity)
     }
 }
 

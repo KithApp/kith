@@ -5,7 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import dev.alessiodam.kith.core.CallState
@@ -64,13 +63,12 @@ fun Controls(state: AppState, call: CallState, device: CallDevice) {
         if (allowed) device.microphoneAllowed()
     }
     val off = { on: Boolean -> if (on) Palette.Text else Palette.Error }
-    Row(
+    FlowRow(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(vertical = Sizes.Gap),
         horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
             if (call.muted) Icons.MicrophoneOff else Icons.Microphone,
@@ -103,6 +101,15 @@ fun Controls(state: AppState, call: CallState, device: CallDevice) {
             selected = call.camera,
         )
         ShareButton(call.screenShare != null, device) { state.client.setScreenShare(null) }
+        if (call.sounds) {
+            IconButton(
+                Icons.Music,
+                if (model.sounds.open) "Close the soundboard" else "Open the soundboard",
+                { model.sounds.toggle(call.roomId) },
+                color = Palette.Text,
+                selected = model.sounds.open,
+            )
+        }
         IconButton(
             routeIcon(routing.chosen),
             "Sound output",

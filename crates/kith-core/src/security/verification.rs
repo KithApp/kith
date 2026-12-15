@@ -289,11 +289,9 @@ async fn qr_image(request: &VerificationRequest) -> Option<QrImage> {
     })
 }
 
+#[track_caller]
 fn missing(action: &'static str, message: &str) -> Error {
-    Error::Matrix {
-        action,
-        message: message.into(),
-    }
+    Error::text(action, message)
 }
 
 fn cancelled(info: &CancelInfo) -> VerificationStage {

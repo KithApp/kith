@@ -184,9 +184,10 @@ struct GifLibraryGroup: View {
         SettingsGroup("Your library") {
             ActionRow(
                 "Import from Discord",
-                detail: "Reads the favorite GIFs from a settings export.",
+                detail: state.gifs.importing ?? "Reads the favorite GIFs from a settings export.",
                 action: "Import"
             ) { importing = true }
+            .disabled(state.gifs.importing != nil)
             ActionRow("Recent GIFs", detail: "Forget the GIFs you sent.", action: "Clear") {
                 state.client.gifs(command: .clearRecent)
             }
@@ -209,8 +210,7 @@ struct GifLibraryGroup: View {
         }
         .uploadImporter($importing) { paths in
             guard let path = paths.first else { return }
-            state.client.gifs(command: .import(value: path))
-            state.toasts.info("Importing GIFs.")
+            state.gifs.importLibrary(path)
         }
     }
 }

@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.theme.Icon
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
@@ -30,7 +33,7 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 
-private const val DISABLED_ALPHA = 0.4f
+private val DotSize = 10.dp
 
 @Composable
 fun ListRow(
@@ -148,10 +151,18 @@ fun RadioRow(
     onSelect: () -> Unit,
     detail: String? = null,
     enabled: Boolean = true,
+    color: Color? = null,
 ) {
     val press = Modifier.selectable(selected, enabled, Role.RadioButton, onClick = onSelect)
     RowFrame(press, selected = false, enabled) {
         RadioMark(selected)
+        color?.let {
+            Box(
+                Modifier
+                    .size(DotSize)
+                    .background(it, CircleShape),
+            )
+        }
         Column(Modifier.weight(1f)) {
             Text(title)
             detail?.let { Text(it, style = LocalType.current.label, color = Palette.Muted) }

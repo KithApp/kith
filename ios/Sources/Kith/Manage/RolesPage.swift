@@ -18,10 +18,11 @@ struct RolesPage: View {
     @State private var last = Shown.new
 
     var body: some View {
+        let page = shown ?? last
         SlidingPane(open: shown != nil, onClose: { shown = nil }) {
             RoleList(state: state, model: model, back: back) { shown = $0 }
         } above: {
-            switch last {
+            switch page {
             case .role(let level):
                 RolePage(state: state, model: model, level: level) { shown = nil }.id(level)
             case .new: NewRole(model: model) { shown = nil }

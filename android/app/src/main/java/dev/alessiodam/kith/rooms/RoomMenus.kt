@@ -3,6 +3,7 @@ package dev.alessiodam.kith.rooms
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import dev.alessiodam.kith.calls.joinCall
 import dev.alessiodam.kith.calls.rememberMicrophone
 import dev.alessiodam.kith.core.ChannelKind
 import dev.alessiodam.kith.core.MembershipChange
@@ -43,7 +44,10 @@ fun RoomMenu(state: AppState, row: RoomRow, onClosed: () -> Unit) {
     Sheet(onClosed, title = row.name) { sheet ->
         if (row.unread || row.mentions > 0) {
             MenuRow(Icons.CheckAll, "Mark as read", {
-                sheet.close { client.changeMembership(MembershipChange.MarkRead(listOf(id))) }
+                sheet.close {
+                    client.changeMembership(MembershipChange.MarkRead(listOf(id)))
+                    row.directUser?.let(state.transfers::seenFrom)
+                }
             })
         } else if (row.joined) {
             MenuRow(Icons.Message, "Mark as unread", {
@@ -52,7 +56,7 @@ fun RoomMenu(state: AppState, row: RoomRow, onClosed: () -> Unit) {
         }
         if (row.joined) {
             MenuRow(Icons.Phone, "Join voice", {
-                withMicrophone { client.joinCall(id) }
+                withMicrophone { state.joinCall(id) }
                 sheet.close {}
             })
         }
@@ -68,7 +72,7 @@ fun RoomMenu(state: AppState, row: RoomRow, onClosed: () -> Unit) {
                 client.room(RoomCommand.SetPlace(id, it))
             }
             MenuRow(Icons.BellOutline, "Notifications", {
-                sheet.close { state.overlay = Overlay.Notify(id, row.name, false) }
+                sheet.step { state.overlay = Overlay.Notify(id, row.name, false) }
             }, opens = true)
         }
         if (space != null || row.joined && !row.direct) {
@@ -89,7 +93,7 @@ fun RoomMenu(state: AppState, row: RoomRow, onClosed: () -> Unit) {
         if (row.joined) {
             Divider()
             MenuRow(Icons.Flag, "Report room", {
-                sheet.close {
+                sheet.step {
                     val ask = Ask.Report(ReportTarget.Room(id), row.name)
                     state.overlay = Overlay.Reason(ask)
                 }
@@ -114,7 +118,7 @@ private fun MoveRows(state: AppState, sheet: SheetScope, space: String, id: Stri
     MenuRow(Icons.ChevronUp, "Move up", { move(Place.Up) })
     MenuRow(Icons.ChevronDown, "Move down", { move(Place.Down) })
     MenuRow(Icons.FolderMove, "Move to category", {
-        sheet.close { state.overlay = Overlay.MoveTo(space, id) }
+        sheet.step { state.overlay = Overlay.MoveTo(space, id) }
     }, opens = true)
 }
 
@@ -147,10 +151,10 @@ fun SpaceMenu(state: AppState, id: String, onClosed: () -> Unit) {
             sheet.close { state.client.changeMembership(MembershipChange.MarkSpaceRead(id)) }
         })
         MenuRow(Icons.BellOutline, "Notifications", {
-            sheet.close { state.overlay = Overlay.Notify(id, name, true) }
+            sheet.step { state.overlay = Overlay.Notify(id, name, true) }
         }, opens = true)
         MenuRow(Icons.AccountEdit, "Your profile here", {
-            sheet.close { state.overlay = Overlay.SpaceProfile(id, name) }
+            sheet.step { state.overlay = Overlay.SpaceProfile(id, name) }
         })
         MenuRow(Icons.Settings, "Space settings", {
             sheet.close { state.page = Page.RoomSettings(id) }
@@ -158,11 +162,11 @@ fun SpaceMenu(state: AppState, id: String, onClosed: () -> Unit) {
         Divider()
         MenuRow(Icons.Add, "Create room", {
             val target = CreateTarget(id, null, ChannelKind.ROOM)
-            sheet.close { state.overlay = Overlay.Create(target) }
+            sheet.step { state.overlay = Overlay.Create(target) }
         })
         MenuRow(Icons.FolderPlus, "Create category", {
             val target = CreateTarget(id, null, ChannelKind.CATEGORY)
-            sheet.close { state.overlay = Overlay.Create(target) }
+            sheet.step { state.overlay = Overlay.Create(target) }
         })
         MenuRow(
             if (hidden) Icons.Eye else Icons.EyeOff,
@@ -187,11 +191,11 @@ fun CategoryMenu(state: AppState, row: SidebarRow.Category, onClosed: () -> Unit
     Sheet(onClosed, title = row.name) { sheet ->
         MenuRow(Icons.Add, "Create room", {
             val target = CreateTarget(space, row.id, ChannelKind.ROOM)
-            sheet.close { state.overlay = Overlay.Create(target) }
+            sheet.step { state.overlay = Overlay.Create(target) }
         })
         MenuRow(Icons.FolderPlus, "Create category inside", {
             val target = CreateTarget(space, row.id, ChannelKind.CATEGORY)
-            sheet.close { state.overlay = Overlay.Create(target) }
+            sheet.step { state.overlay = Overlay.Create(target) }
         })
         MenuRow(Icons.Settings, "Category settings", {
             sheet.close { state.page = Page.RoomSettings(row.id) }
@@ -272,7 +276,7 @@ fun AddMenu(state: AppState, onClosed: () -> Unit) {
         MenuRow(
             Icons.Add,
             "Create a space",
-            { sheet.close { state.overlay = Overlay.Create(null) } },
+            { sheet.step { state.overlay = Overlay.Create(null) } },
             detail = "Your own group of rooms, with roles and invites.",
         )
         MenuRow(

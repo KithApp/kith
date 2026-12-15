@@ -16,7 +16,7 @@ use tokio::sync::{
     mpsc::{UnboundedReceiver, UnboundedSender},
 };
 
-use crate::{Error, Event, account_data, clock};
+use crate::{Error, Event, account_data, clock, working};
 
 use super::{
     ACTION, NotificationCommand, NotificationMode, NotificationRules, apply, default_rules,
@@ -126,6 +126,7 @@ fn parse(content: Value) -> Ledger {
 
 impl Actor {
     async fn command(&mut self, command: NotificationCommand) {
+        let _working = working::start(&command, &self.events);
         let result = match command {
             NotificationCommand::Mute { id, until_ms } => self.mute(id, until_ms).await,
             NotificationCommand::Unmute(id) => {

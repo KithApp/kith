@@ -110,7 +110,7 @@ final class ComposerModel {
         sent += 1
     }
 
-    func gifSent() { sent += 1 }
+    func sentElsewhere() { sent += 1 }
 
     func poll(_ command: PollCommand) {
         if rootId == nil { client.poll(command: command) } else { client.thread(command: .poll(value: command)) }
@@ -141,18 +141,21 @@ final class ComposerModel {
     }
 
     func draftLoaded(_ draft: Draft) {
-        guard text.isEmpty, target == .new else { return }
+        let untouched = currentDraft == saved && (!text.isEmpty || target == .new)
+        guard untouched, draft != saved else { return }
         replaceAll(draft.text)
         target = draft.target
         saved = draft
     }
 
     func storeDraft() {
-        let draft = Draft(text: text, target: text.isEmpty ? .new : target)
+        let draft = currentDraft
         guard draft != saved else { return }
         saved = draft
         client.saveDraft(roomId: roomId, threadId: rootId, draft: draft)
     }
+
+    private var currentDraft: Draft { Draft(text: text, target: text.isEmpty ? .new : target) }
 
     private func complete() async {
         error = nil

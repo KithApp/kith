@@ -18,6 +18,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::{
     Contact, ContactKind, Error, Event, Policy, account_data,
     auth::{Authorizer, WRONG_CODE, policies},
+    working,
 };
 
 const CONSENT_EVENT: &str = "dev.kith.identity_server";
@@ -82,7 +83,9 @@ impl Identity {
 
     pub fn handle(&self, command: IdentityCommand, events: &UnboundedSender<Event>) {
         let (identity, events) = (self.clone(), events.clone());
+        let working = working::start(&command, &events);
         tokio::spawn(async move {
+            let _working = working;
             let event = match identity.run(command).await {
                 Ok(event) => event,
                 Err(error) => IdentityEvent::Failed(error),

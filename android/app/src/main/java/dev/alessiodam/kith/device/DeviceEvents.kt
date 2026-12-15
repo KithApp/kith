@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 private const val UNKNOWN_ROOM = "Call"
 
 class DeviceEvents(context: Context, client: ClientInterface, scope: CoroutineScope) {
-    private val ringing = Ringing(context)
+    val ringing = Ringing(context)
     private val incoming = MutableStateFlow<IncomingCall?>(null)
     val incomingCall = incoming.asStateFlow()
     val messages = MessageNotifications(context)

@@ -15,7 +15,11 @@ use tokio::{
     },
 };
 
-use crate::{Error, Event, GifCommand, MediaRef, engine, new_version, storage::Storage};
+use crate::{
+    Error, Event, GifCommand, MediaRef, NewVersion, UpdateChannel, engine, new_version,
+    reports::{Handled, ReportSender, watch_for_freezes},
+    storage::Storage,
+};
 
 pub(crate) use command::Command;
 
@@ -29,6 +33,10 @@ pub struct Client {
 
 impl Client {
     pub fn start() -> Result<(Self, UnboundedReceiver<Event>), Error> {
+        Self::open().inspect_err(|error| crate::report_error("start", error))
+    }
+
+    fn open() -> Result<(Self, UnboundedReceiver<Event>), Error> {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let storage = Storage::new()?;
         let runtime = Builder::new_multi_thread()
@@ -43,12 +51,37 @@ impl Client {
         Ok((Self { runtime, commands }, event_receiver))
     }
 
-    pub fn newer_version(&self) -> impl Future<Output = Option<Arc<str>>> + Send + use<> {
+    pub fn newer_version(
+        &self,
+        channel: UpdateChannel,
+    ) -> impl Future<Output = Result<Option<NewVersion>, Error>> + Send + use<> {
         let (found, answer) = oneshot::channel();
         self.runtime.spawn(async move {
-            let _ = found.send(new_version::find().await);
+            let result = new_version::find(channel).await;
+            let _ = found.send(result.map_err(|error| Error::matrix("look for updates")(&error)));
         });
-        async move { answer.await.ok().flatten() }
+        async move { answer.await.unwrap_or(Ok(None)) }
+    }
+
+    pub fn watch_for_freezes(
+        &self,
+        events: UnboundedReceiver<Event>,
+    ) -> (UnboundedReceiver<Event>, Handled) {
+        let (forwarded, handled, watching) = watch_for_freezes(events);
+        self.runtime.spawn(watching);
+        (forwarded, handled)
+    }
+
+    pub fn cancel_work(&self) {
+        crate::working::cancel_shown();
+    }
+
+    pub fn send_crash_reports(&self) {
+        self.report_sender().send();
+    }
+
+    pub fn report_sender(&self) -> ReportSender {
+        ReportSender(self.runtime.handle().clone())
     }
 
     pub fn set_klipy_key(&self, key: Option<String>) {
@@ -60,6 +93,11 @@ impl Client {
             read_receipts,
             typing,
         });
+    }
+
+    #[cfg(not(feature = "mobile"))]
+    pub fn set_shows_notifications(&self, shows: bool) {
+        crate::quiet::set_computer_notifies(shows);
     }
 
     pub fn set_ignored(&self, user_id: Arc<str>, ignored: bool) {
@@ -76,6 +114,15 @@ impl Client {
 
     pub fn media(&self, command: crate::MediaCommand) {
         self.command(Command::Media(command));
+    }
+
+    pub fn transfer(&self, command: crate::TransferCommand) {
+        self.command(Command::Transfer(command));
+    }
+
+    pub fn set_hides_address(&self, in_calls: bool, in_files: bool) {
+        crate::calls::set_hides_address(in_calls);
+        crate::transfers::set_hides_address(in_files);
     }
 
     pub fn load_inbox(&self, request: crate::InboxRequest) {

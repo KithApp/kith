@@ -1,26 +1,24 @@
 use std::sync::Arc;
 
-use gpui::{
-    AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, SharedString, div, prelude::*, px, rgb,
-};
-use kith_core::{GifCommand, MAX_TILE_SIZE, MIN_TILE_SIZE};
+use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*, px, rgb};
+use kith_core::GifCommand;
 
 use crate::{
-    icons, theme,
-    ui::{ButtonKind, button, icon_button, section_label, slider, tooltip},
+    icons,
+    settings::{GifSettings, Settings},
+    theme,
+    ui::{icon_button, section_label, tooltip},
 };
 
-use super::{GifBrowser, VIEWS, View, panel::Panel};
+use super::{GifBrowser, VIEWS, View};
 
 const WIDTH: f32 = 236.0;
 const PADDING: f32 = 12.0;
-const SECTION_GAP: f32 = 16.0;
+const SECTION_GAP: f32 = 10.0;
 const ROW_PADDING_X: f32 = 8.0;
 const ROW_GAP: f32 = 4.0;
 const ROW_HEIGHT: f32 = 30.0;
 const ICON_GAP: f32 = 8.0;
-const SIZE_STEP: u16 = 10;
 
 fn row(id: impl Into<gpui::ElementId>, active: bool) -> gpui::Stateful<gpui::Div> {
     div()
@@ -56,40 +54,28 @@ fn title(text: &'static str) -> impl IntoElement {
 }
 
 impl GifBrowser {
-    pub(super) fn render_sidebar(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_sidebar(&mut self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()
             .flex_col()
             .flex_none()
-            .w(px(WIDTH))
             .h_full()
             .p(px(PADDING))
             .gap(px(SECTION_GAP))
-            .bg(rgb(theme::SURFACE))
-            .border_r_1()
-            .border_color(rgb(theme::LINE))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .children(VIEWS.map(|view| self.view_row(view, cx))),
-            )
+            .when(!compact, |this| {
+                this.w(px(WIDTH))
+                    .bg(rgb(theme::SURFACE))
+                    .border_r_1()
+                    .border_color(rgb(theme::LINE))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .children(VIEWS.map(|view| self.view_row(view, cx))),
+                    )
+            })
             .child(self.render_tags(cx))
-            .child(self.render_slider(cx))
-            .child(
-                button("gif-import", "Import from Discord", ButtonKind::Plain).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.open_panel(Panel::ImportGuide, cx)
-                    }),
-                ),
-            )
-            .child(
-                button("gif-delete-all", "Delete all GIFs", ButtonKind::Danger).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.open_panel(Panel::DeleteAll, cx)
-                    }),
-                ),
-            )
+            .children(self.render_import_hint(cx))
             .into_any_element()
     }
 
@@ -138,7 +124,7 @@ impl GifBrowser {
                     .px(px(ROW_PADDING_X))
                     .text_size(px(theme::SMALL_TEXT_SIZE))
                     .text_color(rgb(theme::MUTED))
-                    .child("Press Ctrl+T on a GIF to tag it.")
+                    .child("Right-click a GIF to tag it.")
                     .into_any_element(),
             );
         }
@@ -257,64 +243,45 @@ impl GifBrowser {
             .into_any_element()
     }
 
-    fn render_slider(&self, cx: &mut Context<Self>) -> AnyElement {
-        let range = f32::from(MAX_TILE_SIZE - MIN_TILE_SIZE);
-        let fraction = f32::from(self.tile_size.saturating_sub(MIN_TILE_SIZE)) / range;
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(ROW_GAP))
-            .child(
-                div()
-                    .flex()
-                    .child(title("Size"))
-                    .child(count(format!("{} px", self.tile_size))),
-            )
-            .child(
-                div().px(px(ROW_PADDING_X)).child(
-                    slider("gif-size", fraction, &self.slider)
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                                this.sliding = true;
-                                this.slide(event.position.x, cx);
-                            }),
-                        )
-                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
-                            if this.sliding && event.pressed_button == Some(MouseButton::Left) {
-                                this.slide(event.position.x, cx);
+    fn render_import_hint(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if cx.global::<Settings>().hide_gif_import || !self.library.favorites().is_empty() {
+            return None;
+        }
+        Some(
+            row("gif-import", false)
+                .on_click(|_: &ClickEvent, window, cx| {
+                    window.dispatch_action(Box::new(GifSettings), cx)
+                })
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child("Import from Discord"),
+                )
+                .child(
+                    div()
+                        .id("gif-import-hide")
+                        .text_color(rgb(theme::DIM))
+                        .hover(|style| style.text_color(rgb(theme::TEXT)))
+                        .tooltip(tooltip("Hide. You find it in Settings, GIFs."))
+                        .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            let mut settings = cx.global::<Settings>().clone();
+                            settings.hide_gif_import = true;
+                            if let Err(error) = settings.save() {
+                                crate::toast::report(
+                                    format!("Couldn't save settings: {error}"),
+                                    cx,
+                                );
                             }
+                            cx.set_global(settings);
+                            cx.notify();
                         }))
-                        .on_mouse_up(
-                            MouseButton::Left,
-                            cx.listener(|this, _: &MouseUpEvent, _, _| this.commit_tile_size()),
-                        )
-                        .on_mouse_up_out(
-                            MouseButton::Left,
-                            cx.listener(|this, _: &MouseUpEvent, _, _| this.commit_tile_size()),
-                        ),
-                ),
-            )
-            .into_any_element()
-    }
-
-    fn slide(&mut self, x: Pixels, cx: &mut Context<Self>) {
-        let fraction = self.slider.fraction(x);
-        let steps = (fraction * f32::from(MAX_TILE_SIZE - MIN_TILE_SIZE) / f32::from(SIZE_STEP))
-            .round() as u16;
-        let size = MIN_TILE_SIZE + steps * SIZE_STEP;
-        if size != self.tile_size {
-            self.tile_size = size;
-            self.layout_dirty = true;
-            cx.notify();
-        }
-    }
-
-    fn commit_tile_size(&mut self) {
-        if self.sliding {
-            self.sliding = false;
-            self.client.gifs(GifCommand::SetTileSize(self.tile_size));
-        }
+                        .child(icons::CLOSE),
+                )
+                .into_any_element(),
+        )
     }
 
     fn filter_favorites(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {

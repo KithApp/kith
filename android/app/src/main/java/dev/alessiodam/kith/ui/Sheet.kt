@@ -1,5 +1,6 @@
 package dev.alessiodam.kith.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,9 +8,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -29,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +42,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -45,6 +50,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Shapes
@@ -58,27 +64,50 @@ private val HandleWidth = 32.dp
 private val HandleHeight = 4.dp
 private val SheetWidth = 560.dp
 
-class SheetScope(val close: (then: () -> Unit) -> Unit)
+class SheetScope(
+    val close: (then: () -> Unit) -> Unit,
+    val step: (then: () -> Unit) -> Unit,
+)
+
+class SheetSteps {
+    private var stepping = false
+
+    fun start() {
+        stepping = true
+    }
+
+    fun take() = stepping.also { stepping = false }
+}
+
+val LocalSheetSteps = staticCompositionLocalOf { SheetSteps() }
 
 @Composable
 fun Sheet(
     onClosed: () -> Unit,
     title: String? = null,
     scrolls: Boolean = true,
+    back: (() -> Unit)? = null,
     content: @Composable ColumnScope.(SheetScope) -> Unit,
 ) {
     val closed by rememberUpdatedState(onClosed)
-    val slide = remember { Slide(1f) }
+    val steps = LocalSheetSteps.current
+    val slide = remember { Slide(if (steps.take()) 0f else 1f) }
     var height by remember { mutableIntStateOf(1) }
     val scope = rememberCoroutineScope()
     val sheet = remember {
-        SheetScope { then ->
-            scope.launch {
-                slide.to(1f)
-                closed()
+        SheetScope(
+            close = { then ->
+                scope.launch {
+                    slide.to(1f)
+                    closed()
+                    then()
+                }
+            },
+            step = { then ->
+                steps.start()
                 then()
-            }
-        }
+            },
+        )
     }
     val drag: (Float) -> Unit = { pixels -> slide.drag(pixels / height) }
     val settle: (Float) -> Unit = { velocity ->
@@ -105,69 +134,131 @@ fun Sheet(
                 scope.launch { slide.to(0f) }
             }
         }
-        Box(
-            Modifier
-                .fillMaxSize()
-                .drawBehind { drawRect(Palette.Scrim, alpha = 1f - slide.away) }
-                .clickable(interactionSource = null, indication = null) { sheet.close {} }
-                .semantics { onClick("Close") { sheet.close {}; true } }
-                .statusBarsPadding()
-                .padding(top = Sizes.Row),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            val bodyScroll = rememberScrollState()
-            Column(
+        Box(Modifier.fillMaxSize()) {
+            Box(
                 Modifier
-                    .widthIn(max = SheetWidth)
-                    .fillMaxWidth()
-                    .offset { IntOffset(0, (slide.away * height).roundToInt()) }
-                    .onSizeChanged { height = it.height.coerceAtLeast(1) }
-                    .clip(Shapes.Sheet)
-                    .background(Palette.Surface)
-                    .border(Sizes.Line, Palette.PopoverLine, Shapes.Sheet)
-                    .clickable(interactionSource = null, indication = null) {}
-                    .draggable(
-                        rememberDraggableState(drag),
-                        Orientation.Vertical,
-                        onDragStopped = { settle(it) },
-                    )
-                    .nestedScroll(remember { PullDown({ slide.away }, drag, settle) })
-                    .navigationBarsPadding()
-                    .imePadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .fillMaxSize()
+                    .drawBehind { drawRect(Palette.Scrim, alpha = 1f - slide.away) }
+                    .clickable(interactionSource = null, indication = null) { sheet.close {} }
+                    .semantics { onClick("Close") { sheet.close {}; true } }
+                    .statusBarsPadding()
+                    .padding(top = Sizes.Row),
+                contentAlignment = Alignment.BottomCenter,
             ) {
-                Box(
-                    Modifier
-                        .padding(vertical = Sizes.Gap)
-                        .size(HandleWidth, HandleHeight)
-                        .background(Palette.Dim, Shapes.Small),
-                )
-                title?.let { SheetTitle(it) }
+                val bodyScroll = rememberScrollState()
                 Column(
                     Modifier
+                        .widthIn(max = SheetWidth)
                         .fillMaxWidth()
-                        .then(if (scrolls) Modifier.verticalScroll(bodyScroll) else Modifier)
-                        .padding(horizontal = Sizes.Gap)
-                        .padding(bottom = Sizes.Gap),
+                        .offset { IntOffset(0, (slide.away * height).roundToInt() + Sizes.Line.roundToPx()) }
+                        .onSizeChanged { height = it.height.coerceAtLeast(1) }
+                        .clip(Shapes.Sheet)
+                        .background(Palette.Surface)
+                        .border(Sizes.Line, Palette.PopoverLine, Shapes.Sheet)
+                        .clickable(interactionSource = null, indication = null) {}
+                        .draggable(
+                            rememberDraggableState(drag),
+                            Orientation.Vertical,
+                            onDragStopped = { settle(it) },
+                        )
+                        .nestedScroll(remember { PullDown({ slide.away }, drag, settle) })
+                        .navigationBarsPadding()
+                        .imePadding(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    content(sheet)
+                    Box(
+                        Modifier
+                            .padding(vertical = Sizes.Gap)
+                            .size(HandleWidth, HandleHeight)
+                            .background(Palette.Dim, Shapes.Small),
+                    )
+                    title?.let { text ->
+                        SheetTitle(text, back?.let { { sheet.step(it) } })
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (scrolls) Modifier.verticalScroll(bodyScroll) else Modifier)
+                            .padding(horizontal = Sizes.Gap)
+                            .padding(bottom = Sizes.Gap),
+                    ) {
+                        content(sheet)
+                    }
                 }
             }
+            WorkingLine()
         }
     }
 }
 
 @Composable
-private fun SheetTitle(title: String) {
-    Text(
-        title,
+fun SheetTitle(title: String, back: (() -> Unit)? = null) {
+    back?.let { BackHandler(onBack = it) }
+    Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = Sizes.Padding + Sizes.Gap / 2)
+            .padding(horizontal = Sizes.Gap)
             .padding(bottom = Sizes.Gap),
-        style = LocalType.current.title,
-        lines = 2,
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        back?.let { IconButton(Icons.ChevronLeft, "Back", it) }
+        Text(
+            title,
+            Modifier
+                .weight(1f)
+                .padding(horizontal = if (back == null) Sizes.FieldPadding else Sizes.Gap / 2)
+                .semantics { heading() },
+            style = LocalType.current.title,
+            lines = 2,
+        )
+    }
+}
+
+@Composable
+fun SheetForm(
+    title: String,
+    accept: String?,
+    onAccept: (SheetScope) -> Unit,
+    onClosed: () -> Unit,
+    hint: String? = null,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    error: String? = null,
+    back: (() -> Unit)? = null,
+    content: @Composable ColumnScope.(SheetScope) -> Unit,
+) = Sheet(onClosed, title = title, back = back) { sheet ->
+    FormBody(accept, { onAccept(sheet) }, hint, enabled, danger, error) { content(sheet) }
+}
+
+@Composable
+fun FormBody(
+    accept: String?,
+    onAccept: () -> Unit,
+    hint: String? = null,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    error: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        Modifier.padding(horizontal = Sizes.FieldPadding),
+        verticalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
+    ) {
+        hint?.let { Text(it, style = LocalType.current.label, color = Palette.Muted) }
+        content()
+        error?.let { Text(it, style = LocalType.current.label, color = Palette.Error) }
+        accept?.let {
+            Button(
+                it,
+                onAccept,
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = Sizes.Gap),
+                kind = if (danger) ButtonKind.Danger else ButtonKind.Primary,
+                enabled = enabled,
+            )
+        }
+    }
 }
 
 private class PullDown(

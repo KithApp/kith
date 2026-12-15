@@ -7,24 +7,33 @@ private let chunkFrames = 480
 private let speakerChannels = 2
 private let wantedBuffer = 4 * chunkFrames
 private let maxLatencyMs = 500.0
+private let log = Logger(subsystem: "dev.alessiodam.kith", category: "call sound")
 
 final class CallSound: @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let ring = SampleRing()
     private var feeder: Thread?
-    private var running = OSAllocatedUnfairLock(initialState: false)
+    private var running = false
+    private var microphone = false
+    private var changed: NSObjectProtocol?
     private var pending: [Int16] = []
     private var converter: AVAudioConverter?
 
     func start(microphone: Bool) {
-        guard !running.withLock({ $0 }) else { return }
-        running.withLock { $0 = true }
+        guard !running else { return }
+        self.microphone = microphone
         let output = AVAudioFormat(
             commonFormat: .pcmFormatInt16, sampleRate: sampleRate,
             channels: AVAudioChannelCount(speakerChannels), interleaved: true
         )
         guard let output else { return }
-        if microphone { try? engine.inputNode.setVoiceProcessingEnabled(true) }
+        if microphone {
+            do {
+                try engine.inputNode.setVoiceProcessingEnabled(true)
+            } catch {
+                log.error("no voice processing: \(error, privacy: .public)")
+            }
+        }
         let ring = ring
         let source = AVAudioSourceNode(format: output) { _, _, frames, list in
             let buffers = UnsafeMutableAudioBufferListPointer(list)
@@ -34,13 +43,11 @@ final class CallSound: @unchecked Sendable {
         }
         engine.attach(source)
         engine.connect(source, to: engine.mainMixerNode, format: output)
-        if microphone { listen() }
-        do {
-            try engine.start()
-        } catch {
-            running.withLock { $0 = false }
-            return
-        }
+        running = true
+        startEngine()
+        changed = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in self?.startEngine() }
         let thread = Thread { [weak self] in self?.feed() }
         thread.name = "speaker"
         thread.qualityOfService = .userInteractive
@@ -48,9 +55,26 @@ final class CallSound: @unchecked Sendable {
         thread.start()
     }
 
+    private func startEngine() {
+        guard running, !engine.isRunning else { return }
+        if microphone {
+            engine.inputNode.removeTap(onBus: 0)
+            listen()
+        }
+        do {
+            try engine.start()
+        } catch {
+            log.error("the engine did not start: \(error, privacy: .public)")
+        }
+    }
+
     func stop() {
-        running.withLock { $0 = false }
-        engine.inputNode.removeTap(onBus: 0)
+        guard running else { return }
+        running = false
+        feeder?.cancel()
+        changed.map(NotificationCenter.default.removeObserver)
+        changed = nil
+        if microphone { engine.inputNode.removeTap(onBus: 0) }
         engine.stop()
         engine.reset()
         for node in engine.attachedNodes where node is AVAudioSourceNode { engine.detach(node) }
@@ -60,7 +84,7 @@ final class CallSound: @unchecked Sendable {
     }
 
     private func feed() {
-        while running.withLock({ $0 }) {
+        while !Thread.current.isCancelled {
             let buffered = ring.count
             if buffered < wantedBuffer * speakerChannels {
                 let latency = Double(buffered / speakerChannels) / sampleRate * 1000 + engine.outputNode.presentationLatency * 1000
@@ -73,20 +97,21 @@ final class CallSound: @unchecked Sendable {
     }
 
     private func listen() {
-        let input = engine.inputNode
-        let hardware = input.outputFormat(forBus: 0)
-        guard hardware.sampleRate > 0,
-              let wanted = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: sampleRate, channels: 1, interleaved: true)
-        else { return }
-        converter = AVAudioConverter(from: hardware, to: wanted)
-        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(chunkFrames * 4), format: hardware) { [weak self] buffer, _ in
-            self?.recorded(buffer, wanted)
+        converter = nil
+        let format = engine.inputNode.outputFormat(forBus: 0)
+        log.info("microphone: \(format.sampleRate, privacy: .public) Hz, \(format.channelCount, privacy: .public) channels")
+        engine.inputNode.installTap(onBus: 0, bufferSize: AVAudioFrameCount(chunkFrames * 4), format: nil) { [weak self] buffer, _ in
+            self?.recorded(buffer)
         }
     }
 
-    private func recorded(_ buffer: AVAudioPCMBuffer, _ wanted: AVAudioFormat) {
+    private func recorded(_ buffer: AVAudioPCMBuffer) {
+        guard let voice = firstChannel(buffer),
+              let wanted = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: sampleRate, channels: 1, interleaved: true)
+        else { return }
+        if converter?.inputFormat != voice.format { converter = AVAudioConverter(from: voice.format, to: wanted) }
         guard let converter else { return }
-        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * sampleRate / buffer.format.sampleRate) + 32
+        let capacity = AVAudioFrameCount(Double(voice.frameLength) * sampleRate / voice.format.sampleRate) + 32
         guard let converted = AVAudioPCMBuffer(pcmFormat: wanted, frameCapacity: capacity) else { return }
         var given = false
         converter.convert(to: converted, error: nil) { _, status in
@@ -96,7 +121,7 @@ final class CallSound: @unchecked Sendable {
             }
             given = true
             status.pointee = .haveData
-            return buffer
+            return voice
         }
         guard let samples = converted.int16ChannelData?[0] else { return }
         pending.append(contentsOf: UnsafeBufferPointer(start: samples, count: Int(converted.frameLength)))
@@ -107,6 +132,17 @@ final class CallSound: @unchecked Sendable {
             KithCore.recorded(samples: chunk, latencyMs: latency)
         }
     }
+}
+
+private func firstChannel(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+    guard let samples = buffer.floatChannelData,
+          let mono = AVAudioFormat(standardFormatWithSampleRate: buffer.format.sampleRate, channels: 1),
+          let voice = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength),
+          let target = voice.floatChannelData?[0]
+    else { return nil }
+    voice.frameLength = buffer.frameLength
+    for frame in 0..<Int(buffer.frameLength) { target[frame] = samples[0][frame * buffer.stride] }
+    return voice
 }
 
 private final class SampleRing: @unchecked Sendable {

@@ -18,6 +18,13 @@ choice! {
 }
 
 record! {
+    out CallElsewhere {
+        room_id: String,
+        device: String,
+    }
+}
+
+record! {
     both CallMember {
         user_id: String,
         name: String,
@@ -39,6 +46,7 @@ record! {
         encryption: MediaEncryption,
         key_index: Option<u8>,
         own: bool,
+        sound: Option<String>,
     }
 }
 
@@ -49,6 +57,8 @@ record! {
         connected_at: Option<u64>,
         muted: bool,
         deafened: bool,
+        moving: bool,
+        sounds: bool,
         camera: bool,
         screen_share: Option<ScreenShare>,
         key_index: Option<u8>,
@@ -70,6 +80,7 @@ record! {
         muted: bool,
         voice: u32,
         stream: u32,
+        soundboard: u32,
     }
 }
 

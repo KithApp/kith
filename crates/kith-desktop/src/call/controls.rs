@@ -14,15 +14,19 @@ pub struct Controls {
     pub deafened: bool,
     pub camera: bool,
     pub sharing: bool,
+    pub sounds: bool,
+    pub sounds_open: bool,
 }
 
 impl Controls {
-    pub fn of(state: &CallState) -> Self {
+    pub fn of(state: &CallState, sounds_open: bool) -> Self {
         Self {
             muted: state.muted,
             deafened: state.deafened,
             camera: state.camera,
             sharing: state.screen_share.is_some(),
+            sounds: state.sounds,
+            sounds_open,
         }
     }
 }
@@ -122,6 +126,23 @@ pub fn controls(call: &WeakEntity<CallView>, state: Controls, size: f32, icon_si
                 on(CallView::open_share)
             }),
         )
+        .when(state.sounds, |this| {
+            this.child(
+                button(
+                    "soundboard",
+                    icons::MUSIC,
+                    theme::TEXT,
+                    "Soundboard",
+                    size,
+                    icon_size,
+                )
+                .when(state.sounds_open, |this| {
+                    this.bg(rgb(theme::SELECTED))
+                        .text_color(rgb(theme::TEXT_BRIGHT))
+                })
+                .on_click(on(CallView::toggle_sounds)),
+            )
+        })
         .child(
             button(
                 "leave",

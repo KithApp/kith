@@ -7,6 +7,7 @@ private let nearEnd = 3
 private let highlightTime = Duration.milliseconds(2500)
 private let estimatedRow: CGFloat = 64
 private let olderKey = "older"
+private let startKey = "start"
 
 @MainActor @Observable
 final class TimelineScroll {
@@ -24,7 +25,7 @@ final class TimelineScroll {
 struct TimelineTable: UIViewRepresentable {
     let state: AppState
     let actions: ChatActions
-    let rows: [ChatRow]
+    let placed: PlacedRows
     let revealed: [String: Set<Int>]
     let expandedRuns: Set<String>
     let histories: [String: EditHistory]
@@ -89,14 +90,15 @@ struct TimelineTable: UIViewRepresentable {
         func update(_ next: TimelineTable) {
             let before = shown
             shown = next
-            let fresh = next.rows.reversed().map { $0 }
+            let fresh = Array(next.placed.rows.reversed())
             var changed: [String] = []
             var nextByKey: [String: ChatRow] = [:]
             for row in fresh {
                 nextByKey[row.key] = row
                 if let old = byKey[row.key], old != row { changed.append(row.key) }
             }
-            let nextKeys = fresh.map(\.key) + (next.reachedStart ? [] : [olderKey])
+            let last = next.reachedStart ? (next.placed.first.isEmpty ? [] : [startKey]) : [olderKey]
+            let nextKeys = fresh.map(\.key) + last
             if let before { changed += touched(before, next, fresh) }
             newestFirst = fresh
             byKey = nextByKey
@@ -126,13 +128,18 @@ struct TimelineTable: UIViewRepresentable {
             Group {
                 if key == olderKey {
                     Dots().frame(maxWidth: .infinity, minHeight: Sizes.row)
+                } else if key == startKey {
+                    transfers(shown.placed.first, shown.state)
                 } else if let row = byKey[key] {
-                    RowView(
-                        row: row,
-                        index: newestFirst.firstIndex { $0.key == key } ?? index,
-                        newestFirst: newestFirst,
-                        shown: shown
-                    )
+                    VStack(alignment: .leading, spacing: 0) {
+                        RowView(
+                            row: row,
+                            index: newestFirst.firstIndex { $0.key == key } ?? index,
+                            newestFirst: newestFirst,
+                            shown: shown
+                        )
+                        transfers(shown.placed.below[key] ?? [], shown.state)
+                    }
                 }
             }
             .scaleEffect(x: 1, y: -1)
@@ -140,8 +147,19 @@ struct TimelineTable: UIViewRepresentable {
             .environment(\.chatActions, shown.actions)
         }
 
+        private func transfers(_ shown: [Transfer], _ state: AppState) -> some View {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(shown, id: \.id) { TransferRow(state: state, transfer: $0) }
+            }
+        }
+
         private func touched(_ before: TimelineTable, _ next: TimelineTable, _ rows: [ChatRow]) -> [String] {
             var keys = Set<String>()
+            for key in Set(before.placed.below.keys).union(next.placed.below.keys)
+            where before.placed.below[key] != next.placed.below[key] {
+                keys.insert(key)
+            }
+            if before.placed.first != next.placed.first { keys.insert(startKey) }
             for key in Set(before.revealed.keys).union(next.revealed.keys) where before.revealed[key] != next.revealed[key] {
                 keys.insert(key)
             }

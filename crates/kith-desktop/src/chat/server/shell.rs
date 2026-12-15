@@ -9,8 +9,8 @@ use crate::{
 };
 
 use super::{
-    super::ChatView,
-    ServerAction, form,
+    super::{ChatView, dock::with_tab_keys, page::Form},
+    ServerAction, ServerDialog, form,
     panel::{Section, ServerPanel, panel},
 };
 
@@ -28,8 +28,20 @@ const ACCESS_SECTIONS: [(Section, &str); 4] = [
 ];
 
 impl ServerPanel {
-    pub fn render(&self, view: &ChatView, cx: &mut Context<ChatView>) -> AnyElement {
-        let (title, description) = self.heading();
+    pub fn render(
+        &self,
+        view: &ChatView,
+        form: Option<Form>,
+        cx: &mut Context<ChatView>,
+    ) -> AnyElement {
+        let (title, description) = match &form {
+            Some(form) => (form.title.clone(), form.hint.clone()),
+            None => {
+                let (title, description) = self.heading();
+                (title.into(), description)
+            }
+        };
+        let section = (form.is_none()).then_some(self.section);
         let description = div()
             .child(description)
             .children(form::error(self.status.error.as_ref()));
@@ -56,17 +68,20 @@ impl ServerPanel {
                 this.child(
                     page_content(title, description, back)
                         .when(
-                            matches!(self.section, Section::Overview | Section::Roles),
+                            matches!(section, Some(Section::Overview | Section::Roles)),
                             |this| {
                                 this.children(self.render_repair(cx))
                                     .children(self.render_allow_calls(cx))
                             },
                         )
                         .when(
-                            matches!(self.section, Section::Members | Section::Roles),
+                            matches!(section, Some(Section::Members | Section::Roles)),
                             |this| this.children(self.render_space_report(cx)),
                         )
-                        .child(self.render_page(view, cx)),
+                        .child(match form {
+                            Some(form) => render_form(form),
+                            None => self.render_page(view, cx),
+                        }),
                 )
             })
             .child(
@@ -200,9 +215,28 @@ impl ServerPanel {
     ) -> Stateful<Div> {
         nav_row(label, self.section == section)
             .on_click(cx.listener(move |this, _, _, cx| {
+                if !matches!(this.server.dialog, Some(ServerDialog::Panel(_))) {
+                    this.server.close();
+                }
                 this.show_section(section);
                 cx.notify();
             }))
             .child(label)
     }
+}
+
+fn render_form(form: Form) -> AnyElement {
+    with_tab_keys(div())
+        .id("server-form")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .child(
+            div()
+                .w(px(CONTENT_WIDTH))
+                .max_w_full()
+                .pb(px(CONTENT_RIGHT))
+                .child(form.body),
+        )
+        .into_any_element()
 }

@@ -214,10 +214,7 @@ pub(crate) async fn enable(client: &Client) -> Result<Arc<str>, Error> {
 
 pub(crate) async fn change_key(client: &Client) -> Result<Arc<str>, Error> {
     let action = "change the recovery key";
-    let failed = |message: &str| Error::Matrix {
-        action,
-        message: message.into(),
-    };
+    let failed = |message: &str| Error::text(action, message);
     if !has_cross_signing(client).await {
         return Err(failed("unlock this device first"));
     }

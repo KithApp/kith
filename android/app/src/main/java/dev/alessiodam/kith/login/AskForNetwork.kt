@@ -12,8 +12,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import dev.alessiodam.kith.rooms.AskLine
 import dev.alessiodam.kith.state.AppState
-import dev.alessiodam.kith.ui.Prompt
+import dev.alessiodam.kith.theme.Icons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -38,15 +39,14 @@ fun AskForNetwork(state: AppState) {
     if (!wanted || answered) {
         return
     }
-    Prompt(
-        "Your homeserver is in your local network",
-        "Allow",
+    AskLine(
+        Icons.AlertCircle,
+        "Allow your local network",
+        "Your homeserver is there, so Kith can't connect yet. Android calls this nearby devices.",
         {
             answered = true
             ask.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
         },
         { answered = true },
-        hint = "Kith is not allowed to reach your local network, so it can't connect. Android calls this nearby devices.",
-        cancel = "Not now",
     )
 }

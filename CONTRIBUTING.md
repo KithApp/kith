@@ -75,6 +75,12 @@ If you use an AI tool, give it [AGENTS.md](AGENTS.md), and read and test everyth
 
 Versions follow [SemVer 2.0](https://semver.org). To release, raise `version` in `Cargo.toml`, merge that, and push a tag with the same version, like `v1.2.3` or `v1.2.3-beta.1`. The `release` workflow refuses any other tag, builds the packages for all systems and publishes them.
 
+The desktop app has three update channels:
+
+- **Stable** offers releases without a suffix.
+- **Release candidate** also offers versions like `v1.2.3-rc.1`.
+- **Dev** also offers the newest build of `main`. After every push, the `ci` workflow puts the new files into the prerelease `dev`, removes the old ones, and writes the commit and the time into its description.
+
 ## License
 
 By contributing you agree that your work is published under the [license of Kith](LICENSE.md), which does not allow commercial use.

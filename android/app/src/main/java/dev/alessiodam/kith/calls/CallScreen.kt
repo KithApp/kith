@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -24,8 +27,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.core.CallState
@@ -41,6 +45,8 @@ import dev.alessiodam.kith.ui.IconButton
 
 private val StripHeight = 112.dp
 private const val STRIP_SHAPE = 3f / 4f
+private const val TILES_SHARE = 0.55f
+
 @Composable
 fun CallScreen(state: AppState, device: CallDevice) {
     val model = state.call
@@ -67,7 +73,8 @@ fun CallScreen(state: AppState, device: CallDevice) {
         Modifier
             .fillMaxSize()
             .background(Palette.Background)
-            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .imePadding(),
     ) {
         Header(
             state.placeName(call.roomId),
@@ -85,10 +92,35 @@ fun CallScreen(state: AppState, device: CallDevice) {
                 state.openRoom(call.roomId)
             })
         }
-        Tiles(call, model, front, Modifier.weight(1f)) {
-            state.overlay = Overlay.Sound(it.userId, it.name)
-        }
+        Stage(state, call, front, Modifier.weight(1f))
         Controls(state, call, device)
+    }
+}
+
+@Composable
+private fun Stage(state: AppState, call: CallState, front: Boolean, modifier: Modifier) {
+    val model = state.call
+    val sounds = model.sounds.open && call.sounds
+    val typing = sounds && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val onSound = { tile: Tile -> state.overlay = Overlay.Sound(tile.userId, tile.name) }
+    val screen = LocalConfiguration.current
+    Box(modifier.fillMaxWidth()) {
+        if (sounds && screen.screenWidthDp > screen.screenHeightDp) {
+            Row {
+                Tiles(call, model, front, false, Modifier.weight(1f), onSound)
+                SoundPanel(state, call, Modifier.weight(1f))
+            }
+            return@Box
+        }
+        Column {
+            if (!typing) {
+                val share = if (sounds) TILES_SHARE else 1f
+                Tiles(call, model, front, !sounds, Modifier.weight(share), onSound)
+            }
+            if (sounds) {
+                SoundPanel(state, call, Modifier.weight(1f))
+            }
+        }
     }
 }
 
@@ -97,6 +129,7 @@ private fun Tiles(
     call: CallState,
     model: CallModel,
     front: Boolean,
+    strip: Boolean,
     modifier: Modifier,
     onSound: (Tile) -> Unit,
 ) {
@@ -113,7 +146,7 @@ private fun Tiles(
                 CallTile(main, mirrored(main), Modifier.weight(1f).fillMaxWidth(), { onSound(main) }) {
                     model.focused = null
                 }
-                if (all.size > 1) {
+                if (strip && all.size > 1) {
                     Row(
                         Modifier
                             .height(StripHeight)

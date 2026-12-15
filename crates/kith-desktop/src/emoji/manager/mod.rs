@@ -1,6 +1,7 @@
 mod bulk;
 mod editor;
 mod grid;
+mod menu;
 mod packs;
 mod plan;
 mod report;
@@ -8,8 +9,9 @@ mod report;
 use std::{path::PathBuf, sync::Arc};
 
 use gpui::{
-    App, Context, Div, ElementId, Entity, Focusable, ScrollStrategy, SharedString, Stateful,
-    Subscription, UniformListScrollHandle, Window, div, prelude::*, px, rgb,
+    App, Context, Div, ElementId, Entity, ExternalPaths, Focusable, Pixels, Point, ScrollStrategy,
+    SharedString, Stateful, Subscription, UniformListScrollHandle, Window, div, prelude::*, px,
+    rgb,
 };
 use kith_core::{
     EditReport, EmojiCommand, ManagedPack, PackEdit, PackLibrary, PackRef, ShortcodeProblem,
@@ -30,6 +32,7 @@ pub use packs::pack_name;
 use report::summary;
 
 const HEIGHT: f32 = 560.0;
+const LIST_AVATAR: f32 = 24.0;
 const PADDING: f32 = 12.0;
 const GAP: f32 = 8.0;
 const DISABLED_OPACITY: f32 = 0.4;
@@ -66,7 +69,7 @@ pub struct EmojiManager {
     name: Entity<TextInput>,
     renaming: bool,
     create_room: usize,
-    target: usize,
+    menu: Option<(menu::Menu, Point<Pixels>)>,
     confirm: Option<Confirm>,
     waiting: bool,
     status: Option<(SharedString, bool)>,
@@ -77,7 +80,7 @@ pub struct EmojiManager {
 
 impl EmojiManager {
     pub fn new(scope: Scope, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| TextInput::new("Search shortcodes and descriptions", false, cx));
+        let search = cx.new(|cx| TextInput::new("Search this pack", false, cx));
         let shortcode = cx.new(|cx| TextInput::new("Shortcode", false, cx));
         let body = cx.new(|cx| TextInput::new("Description", false, cx));
         let name = cx.new(|cx| TextInput::new("Pack name", false, cx));
@@ -118,7 +121,7 @@ impl EmojiManager {
             name,
             renaming: false,
             create_room: 0,
-            target: 0,
+            menu: None,
             confirm: None,
             waiting: false,
             status: None,
@@ -235,21 +238,16 @@ impl EmojiManager {
         self.focused = None;
         self.confirm = None;
         self.renaming = false;
-        self.target = 0;
+        self.menu = None;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         self.refilter();
     }
 
     fn refilter(&mut self) {
-        self.labels = self
-            .current()
-            .map(|pack| {
-                pack.entries
-                    .iter()
-                    .map(|entry| format!(":{}:", one_line(&entry.shortcode)).into())
-                    .collect()
-            })
-            .unwrap_or_default();
+        self.labels = self.current().map_or_else(Vec::new, |pack| {
+            let codes = pack.entries.iter().map(|entry| &entry.shortcode);
+            codes.map(|code| one_line(code).into()).collect()
+        });
         self.filter();
     }
 
@@ -335,6 +333,32 @@ impl EmojiManager {
         cx.notify();
     }
 
+    fn choose_picture(&mut self, cx: &mut Context<Self>) {
+        self.pick_image(
+            |this, path, cx| this.edit(vec![PackEdit::SetAvatar(path)], cx),
+            cx,
+        );
+    }
+
+    pub fn close_layer(&mut self, cx: &mut Context<Self>) -> bool {
+        let closed = self.menu.take().is_some()
+            || self.confirm.take().is_some()
+            || std::mem::take(&mut self.renaming)
+            || self.focused.take().is_some()
+            || !std::mem::take(&mut self.checked).is_empty();
+        if closed {
+            if matches!(self.view, View::Create) {
+                self.view = View::Grid;
+            }
+            cx.notify();
+        }
+        closed
+    }
+
+    fn may_add(&self) -> bool {
+        matches!(self.view, View::Grid) && self.current().is_some_and(|pack| pack.editable)
+    }
+
     fn pick_image(
         &mut self,
         then: impl FnOnce(&mut Self, PathBuf, &mut Context<Self>) + 'static,
@@ -352,6 +376,7 @@ impl Render for EmojiManager {
                 .command(EmojiCommand::LoadLibrary(self.scope.clone()));
         }
         let frame = div()
+            .id("emoji-manager")
             .h(px(HEIGHT))
             .w_full()
             .pr(px(PADDING))
@@ -375,28 +400,37 @@ impl Render for EmojiManager {
             View::Create => self.render_create(cx),
             View::Bulk(plan) => self.render_bulk(plan, cx),
         };
-        frame.child(self.render_list(cx)).child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .child(detail)
-                .children(status.map(|(text, error)| {
-                    div()
-                        .flex_none()
-                        .px(px(PADDING))
-                        .py(px(GAP / 2.0))
-                        .truncate()
-                        .text_size(px(theme::SMALL_TEXT_SIZE))
-                        .text_color(rgb(if error {
-                            theme::ERROR
-                        } else {
-                            theme::TEXT_SECONDARY
-                        }))
-                        .child(text)
-                })),
-        )
+        let frame = frame.when(self.may_add(), |this| {
+            this.drag_over::<ExternalPaths>(|style, _, _, _| style.bg(rgb(theme::SURFACE)))
+                .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                    this.collect_files(paths.paths().to_vec(), cx)
+                }))
+        });
+        frame
+            .children(self.render_menu(cx))
+            .child(self.render_list(cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(detail)
+                    .children(status.map(|(text, error)| {
+                        div()
+                            .flex_none()
+                            .px(px(PADDING))
+                            .py(px(GAP / 2.0))
+                            .truncate()
+                            .text_size(px(theme::SMALL_TEXT_SIZE))
+                            .text_color(rgb(if error {
+                                theme::ERROR
+                            } else {
+                                theme::TEXT_SECONDARY
+                            }))
+                            .child(text)
+                    })),
+            )
     }
 }
 

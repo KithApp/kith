@@ -1,23 +1,29 @@
 use std::{path::PathBuf, sync::Arc};
 
-use gpui::{AnyElement, Context, Entity, SharedString, Subscription, Window, div, prelude::*, px};
-use kith_core::{Access, ChannelKind, RoomSettings, ServerCommand, one_line};
+use gpui::{
+    AnyElement, Context, Entity, ObjectFit, SharedString, Subscription, Window, div, prelude::*,
+    px, rgb,
+};
+use kith_core::{Access, ChannelKind, RoomSettings, ServerCommand};
 
 use crate::{
+    emoji::EmojiStore,
     icons,
     input::{Submitted, TextInput},
     theme,
+    ui::{picture as picture_in, tooltip},
 };
 
 use super::{
-    super::{ChatView, dialog},
+    super::{ChatView, page::Form},
     ServerDialog, Status,
     create_advanced::Advanced,
     form, text_input,
 };
 
-const AVATAR_GAP: f32 = 8.0;
-const ACCESS_OPTIONS: [(bool, &str); 2] = [(true, "Public"), (false, "Invite only")];
+const PICTURE_SIZE: f32 = 56.0;
+const PICTURE_ICON_SIZE: f32 = 20.0;
+const PICTURE_GAP: f32 = 12.0;
 
 struct ChannelTarget {
     space_id: Arc<str>,
@@ -37,7 +43,7 @@ pub struct CreateDialog {
     allowed: Option<bool>,
     pub advanced: Advanced,
     pub status: Status,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl CreateDialog {
@@ -71,14 +77,17 @@ impl CreateDialog {
         cx: &mut Context<ChatView>,
     ) -> ServerDialog {
         let name = text_input(placeholder, true, window, cx);
-        let subscription = cx.subscribe_in(&name, window, |this, _, _: &Submitted, _, cx| {
-            this.submit_create(cx)
+        let topic = text_input("What this room is about", false, window, cx);
+        let [named, described] = [&name, &topic].map(|input| {
+            cx.subscribe_in(input, window, |this, _, _: &Submitted, _, cx| {
+                this.submit_create(cx)
+            })
         });
         let observer = cx.observe(&name, |_, _, cx| cx.notify());
         ServerDialog::Create(Box::new(Self {
             target,
             name,
-            topic: text_input("What this room is about", false, window, cx),
+            topic,
             avatar: None,
             public: false,
             encrypted: true,
@@ -87,7 +96,7 @@ impl CreateDialog {
             allowed: None,
             advanced: Advanced::new(window, cx),
             status: Status::idle(),
-            _subscriptions: [subscription, observer],
+            _subscriptions: [named, described, observer],
         }))
     }
 
@@ -108,21 +117,21 @@ impl CreateDialog {
         }
     }
 
-    pub fn render(&self, cx: &mut Context<ChatView>) -> AnyElement {
+    pub fn render(&self, view: &ChatView, cx: &mut Context<ChatView>) -> Form {
         let ready = !self.status.busy
             && self.allowed != Some(false)
             && !self.name.read(cx).text().trim().is_empty();
-        let (title, hint) = match &self.target {
+        let (title, hint): (SharedString, &'static str) = match &self.target {
             None => (
-                "Create a space",
+                "Create a space".into(),
                 "A space groups rooms together. It starts with a general room.",
             ),
             Some(target) if target.kind == ChannelKind::Category => (
-                "Create a category",
+                format!("Create a category in {}", view.room_title(&target.space_id)).into(),
                 "Categories group rooms in the sidebar.",
             ),
-            Some(_) => (
-                "Create a room",
+            Some(target) => (
+                format!("Create a room in {}", view.room_title(&target.space_id)).into(),
                 "Encryption can be turned on later, but never turned off.",
             ),
         };
@@ -135,20 +144,21 @@ impl CreateDialog {
                     theme::ERROR,
                 )
             }),
-            Some(form::field("Name", &self.name)),
+            Some(match &self.target {
+                None => picture_and_name(self.avatar.as_ref(), &self.name, cx),
+                Some(_) => form::field("Name", &self.name),
+            }),
         ];
         match &self.target {
             None => {
-                children.push(Some(avatar_row(self.avatar.as_ref(), cx)));
-                children.push(Some(form::choices(
+                children.push(Some(form::toggle(
                     "server-access",
-                    "Who can join",
-                    &ACCESS_OPTIONS,
+                    "Public, anyone can join",
                     self.public,
                     !self.status.busy,
-                    |this, public| {
+                    |this| {
                         if let Some(dialog) = create_dialog(this) {
-                            dialog.public = public;
+                            dialog.public = !dialog.public;
                         }
                     },
                     cx,
@@ -203,28 +213,50 @@ impl CreateDialog {
                 cx,
             ),
         ])));
-        dialog::render(title, form::body(children), SharedString::from(hint), cx)
+        Form {
+            title,
+            hint: hint.into(),
+            body: form::body(children),
+        }
     }
 }
 
-pub fn avatar_row(avatar: Option<&PathBuf>, cx: &mut Context<ChatView>) -> AnyElement {
-    let name: SharedString = avatar.and_then(|path| path.file_name()).map_or_else(
-        || "No picture".into(),
-        |name| one_line(&name.to_string_lossy()).into(),
-    );
+fn picture_and_name(
+    path: Option<&PathBuf>,
+    name: &Entity<TextInput>,
+    cx: &mut Context<ChatView>,
+) -> AnyElement {
+    let picture = path.and_then(|path| {
+        let path = Arc::from(path.to_string_lossy());
+        cx.global::<EmojiStore>().file_image(&path)
+    });
+    let tile = div()
+        .id("pick-avatar")
+        .relative()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(PICTURE_SIZE))
+        .rounded(px(theme::PANEL_RADIUS))
+        .overflow_hidden()
+        .bg(rgb(theme::FIELD))
+        .text_size(px(PICTURE_ICON_SIZE))
+        .text_color(rgb(theme::TEXT_SECONDARY))
+        .cursor_pointer()
+        .hover(|style| style.bg(rgb(theme::SELECTED)))
+        .tooltip(tooltip("Choose a picture"))
+        .on_click(cx.listener(|this, _, _, cx| this.pick_avatar(cx)))
+        .map(|this| match picture {
+            Some(image) => this.child(picture_in(image, ObjectFit::Cover)),
+            None => this.child(icons::IMAGE_PLUS),
+        });
     div()
         .flex()
         .items_center()
-        .gap(px(AVATAR_GAP))
-        .child(form::button(
-            "pick-avatar",
-            "Choose picture",
-            false,
-            true,
-            Box::new(|this, _, cx| this.pick_avatar(cx)),
-            cx,
-        ))
-        .child(div().flex_1().min_w_0().child(form::label(name)))
+        .gap(px(PICTURE_GAP))
+        .child(tile)
+        .child(div().flex_1().min_w_0().child(name.clone()))
         .into_any_element()
 }
 

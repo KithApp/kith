@@ -33,11 +33,11 @@ import dev.alessiodam.kith.ui.Text
 private val TextWidth = 420.dp
 
 @Composable
-fun RoomStart(state: AppState, room: RoomSummary) {
+fun RoomStart(state: AppState, room: RoomSummary, modifier: Modifier = Modifier) {
     val name = room.directUser?.let { shownName(it, room.name) } ?: room.name
     val alone = room.joinedMembers <= 1uL
     Box(
-        Modifier
+        modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(Sizes.Padding),

@@ -1,23 +1,24 @@
 use std::{path::PathBuf, sync::Arc};
 
 use gpui::{
-    AnyElement, App, AppContext, BorrowAppContext, Context, Entity, Focusable, FontWeight,
-    SharedString, Window, div, prelude::*, px, rgb,
+    AnyElement, AppContext, BorrowAppContext, Context, Entity, Focusable, FontWeight, Pixels,
+    Point, SharedString, Subscription, Window, div, prelude::*, px, rgb,
 };
 use kith_core::{AvatarChange, ProfileCommand, one_line};
 
 use crate::{
     chat::ChatView,
     files,
-    input::TextInput,
+    input::{Submitted, TextInput},
     theme,
     ui::{ButtonKind, button},
 };
 
-use super::{ProfileStore, overlay::modal};
+use super::{ProfileStore, overlay::beside};
 
-const WIDTH: f32 = 400.0;
+const WIDTH: f32 = 360.0;
 const GAP: f32 = 10.0;
+const PADDING: f32 = 16.0;
 
 enum Picture {
     Keep,
@@ -25,26 +26,38 @@ enum Picture {
     Global,
 }
 
-pub struct ServerDialog {
+pub struct SpaceProfile {
     space_id: Arc<str>,
+    position: Point<Pixels>,
     title: SharedString,
     name: Entity<TextInput>,
     picture: Picture,
     pub busy: bool,
+    _submit: Subscription,
 }
 
-pub fn open(space_id: Arc<str>, space_name: SharedString, window: &mut Window, cx: &mut App) {
+pub fn open(
+    space_id: Arc<str>,
+    space_name: SharedString,
+    position: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut Context<ChatView>,
+) {
     let name = cx.new(|cx| TextInput::new("Nickname", false, cx));
     let focus = name.read(cx).focus_handle(cx);
+    let submit = cx.subscribe(&name, |_, _, _: &Submitted, cx| save(cx));
     cx.update_global::<ProfileStore, _>(|store, _| {
         store.card = None;
+        store.nickname = None;
         store.status = None;
-        store.server = Some(ServerDialog {
+        store.server = Some(SpaceProfile {
             space_id,
-            title: format!("Space profile for {space_name}").into(),
+            position,
+            title: format!("Your profile in {space_name}").into(),
             name,
             picture: Picture::Keep,
             busy: false,
+            _submit: submit,
         });
     });
     window.focus(&focus, cx);
@@ -77,7 +90,7 @@ fn save(cx: &mut Context<ChatView>) {
         .as_ref()
         .map(|dialog| dialog.name.read(cx).text().trim().to_owned());
     cx.update_global::<ProfileStore, _>(|store, _| {
-        let Some(dialog) = &mut store.server else {
+        let Some(dialog) = store.server.as_mut().filter(|dialog| !dialog.busy) else {
             return;
         };
         let avatar = match std::mem::replace(&mut dialog.picture, Picture::Keep) {
@@ -108,7 +121,8 @@ pub fn render(cx: &mut Context<ChatView>) -> Option<AnyElement> {
         .into(),
         Picture::Global => "Uses your global picture.".into(),
     };
-    let (title, name, busy, status) = (
+    let (position, title, name, busy, status) = (
+        dialog.position,
         dialog.title.clone(),
         dialog.name.clone(),
         dialog.busy,
@@ -119,10 +133,12 @@ pub fn render(cx: &mut Context<ChatView>) -> Option<AnyElement> {
         .flex_col()
         .gap(px(GAP))
         .w(px(WIDTH))
+        .p(px(PADDING))
         .child(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(theme::TEXT_BRIGHT))
+                .truncate()
                 .child(title),
         )
         .child(
@@ -130,7 +146,7 @@ pub fn render(cx: &mut Context<ChatView>) -> Option<AnyElement> {
                 .whitespace_normal()
                 .text_size(px(theme::SMALL_TEXT_SIZE))
                 .text_color(rgb(theme::MUTED))
-                .child("Your nickname and picture in this space and all of its rooms you have joined. Leave the nickname empty to use your global name. Changing your global name later replaces it."),
+                .child("Used in this space and its rooms. Leave the nickname empty to use your global name. Changing your global name later replaces it."),
         )
         .child(name)
         .child(
@@ -174,5 +190,5 @@ pub fn render(cx: &mut Context<ChatView>) -> Option<AnyElement> {
                     )
                 }),
         );
-    Some(modal("server-profile", content, cx))
+    Some(beside("server-profile", position, content, cx))
 }

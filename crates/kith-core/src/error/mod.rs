@@ -1,13 +1,16 @@
 mod sentence;
 
-use std::{error::Error as StdError, fmt, io};
+use std::{error::Error as StdError, fmt, io, panic::Location};
 
 use matrix_sdk::{
     HttpError, encryption::recovery::RecoveryError, reqwest, ruma::api::error::ErrorKind,
 };
 use matrix_sdk_ui::{encryption_sync_service, room_list_service, spaces, sync_service, timeline};
 
-use crate::auth::CANCELLED;
+use crate::{
+    auth::CANCELLED,
+    reports::{report, variants},
+};
 
 pub(crate) const JOIN_ACTION: &str = "join the room";
 pub(crate) const LOGIN_ACTION: &str = "log in";
@@ -60,21 +63,24 @@ pub enum Error {
 }
 
 impl Error {
+    #[track_caller]
     pub(crate) fn matrix(action: &'static str) -> impl FnOnce(&(dyn StdError + 'static)) -> Self {
+        let place = Location::caller();
         move |error| match reason(action, error) {
             Some(reason) => Self::Refused { action, reason },
-            None => Self::Matrix {
-                action,
-                message: error.to_string(),
-            },
+            None => {
+                let message = error.to_string();
+                report(action, described(error), &message, place);
+                Self::Matrix { action, message }
+            }
         }
     }
 
+    #[track_caller]
     pub(crate) fn text(action: &'static str, message: impl fmt::Display) -> Self {
-        Self::Matrix {
-            action,
-            message: message.to_string(),
-        }
+        let message = message.to_string();
+        report(action, String::new(), &message, Location::caller());
+        Self::Matrix { action, message }
     }
 
     pub fn reason(&self) -> Option<&'static str> {
@@ -151,6 +157,13 @@ fn cause<'a>(error: &'a (dyn StdError + 'static)) -> Option<Cause<'a>> {
         next = error.source();
     }
     None
+}
+
+fn described(error: &(dyn StdError + 'static)) -> String {
+    match cause(error) {
+        Some(Cause::Api(status, _)) => format!("{} {status}", variants(error)),
+        _ => variants(error),
+    }
 }
 
 pub(crate) fn is_locked(error: &(dyn StdError + 'static)) -> bool {

@@ -14,7 +14,6 @@ use matrix_sdk::{
 use matrix_sdk_ui::spaces::SpaceService;
 use rustc_hash::FxHashMap;
 use serde::Deserialize;
-use serde_json::Value;
 
 use crate::one_line::{line, name_or};
 use crate::{Error, MediaRef, account_data, avatar, room_state};
@@ -152,15 +151,15 @@ impl PackLoader {
 
     pub async fn room_packs(&self, room_id: &RoomId) -> Result<RoomPacks, Error> {
         let action = "load the emoji packs";
-        let room = self.client.get_room(room_id).ok_or_else(|| Error::Matrix {
-            action,
-            message: format!("{room_id} is not a known room"),
-        })?;
+        let room = self
+            .client
+            .get_room(room_id)
+            .ok_or_else(|| Error::text(action, format!("{room_id} is not a known room")))?;
         let mut result = RoomPacks::default();
         if let Some(content) = read_typed::<PackContent>(&self.client, &USER_TYPES).await {
             push_unique(&mut result, personal_pack(&content));
         }
-        let enabled = enabled_rooms(&self.client).await;
+        let enabled = account_data::enabled_packs(&self.client, &ENABLED_TYPES).await;
         for (enabled_id, keys) in &enabled {
             let Some(enabled_room) = OwnedRoomId::try_from(enabled_id.as_str())
                 .ok()
@@ -245,28 +244,6 @@ pub(super) async fn read_typed<T: for<'de> Deserialize<'de>>(
         }
     }
     None
-}
-
-pub(super) async fn enabled_rooms(client: &Client) -> BTreeMap<String, Vec<String>> {
-    #[derive(Deserialize)]
-    struct Enabled {
-        #[serde(default)]
-        rooms: BTreeMap<String, BTreeMap<String, Value>>,
-    }
-    let mut rooms: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for kind in ENABLED_TYPES {
-        if let Some(enabled) = read_typed::<Enabled>(client, &[kind]).await {
-            for (room_id, keys) in enabled.rooms {
-                let entry = rooms.entry(room_id).or_default();
-                for key in keys.into_keys() {
-                    if !entry.contains(&key) {
-                        entry.push(key);
-                    }
-                }
-            }
-        }
-    }
-    rooms
 }
 
 pub(super) async fn can_edit(room: &Room) -> bool {

@@ -12,6 +12,9 @@ final class SettingsModel {
     private(set) var keyBackup: Bool?
     var recovery = RecoveryStatus.unknown
     var recoveryKey: String?
+    var keyInPage = false
+    var makingKey = false
+    var relay: Bool?
     var unlocking = false
     var unlockProblem: String?
     private(set) var details: AccountDetails?
@@ -57,10 +60,23 @@ final class SettingsModel {
         }
     }
 
+    func unlock(_ key: String) {
+        guard !key.trimmed.isEmpty, !unlocking else { return }
+        unlocking = true
+        unlockProblem = nil
+        client.recover(key: key.trimmed)
+    }
+
+    func makeKey(_ command: SecurityCommand) {
+        guard !makingKey else { return }
+        makingKey = true
+        recoveryKey = nil
+        client.security(command: command)
+    }
+
     func recovered(_ problem: Problem?) {
         unlocking = false
         unlockProblem = problem.map { "That key didn't work. Check it and try again. (\($0.message))" }
-        if problem == nil { toasts.info("Your encrypted messages unlock in a moment.") }
     }
 
     func security(_ event: SecurityEvent) {
@@ -85,7 +101,9 @@ final class SettingsModel {
                     : "Imported \(imported) of \(total) keys."
             )
         case .scanFrame: break
-        case .failed(let value): failed(value)
+        case .failed(let value):
+            makingKey = false
+            failed(value)
         }
     }
 

@@ -30,6 +30,7 @@ impl ChatView {
         match self.shown_page() {
             Some(Page::Invites) => return self.render_invites(cx),
             Some(Page::Inbox) => return self.render_inbox(cx),
+            Some(Page::Devices) => return self.render_devices(cx),
             None => {}
         }
         let Some(room) = &self.open_room else {
@@ -39,7 +40,17 @@ impl ChatView {
             return timeline;
         }
         if self.reached_start {
-            return self.render_room_start(room, cx);
+            let start = self.render_room_start(room, cx);
+            let transfers = self.room_transfers(cx);
+            return div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .when(!transfers.is_empty(), |this| this.pb(px(GAP)))
+                .child(start)
+                .children(transfers)
+                .into_any_element();
         }
         if self.rows.is_empty() || self.loading_history {
             return skeleton::messages();
@@ -48,7 +59,7 @@ impl ChatView {
     }
 
     pub fn close_room(&mut self) {
-        self.park_files();
+        self.park_attachments();
         if self.open_room.take().is_some() {
             self.rows.clear();
             self.receipts = Receipts::default();

@@ -55,6 +55,13 @@ fun SidebarItem(row: SidebarRow, view: RoomsView, actions: RoomsActions) {
         SidebarRow.Inbox -> PageRow(Icons.BellOutline, "Inbox", bright = false, "") {
             actions.open(row)
         }
+        is SidebarRow.MyDevices -> PageRow(
+            Icons.Device,
+            "My devices",
+            row.unread,
+            if (row.unread) UNREAD_DOT else "",
+            selected = view.openRoom == row.key,
+        ) { actions.open(row) }
         is SidebarRow.Invites -> {
             PageRow(Icons.Email, "Invites", bright = true, row.count.toString()) {
                 actions.open(row)
@@ -117,11 +124,12 @@ private fun PageRow(
     label: String,
     bright: Boolean,
     note: String,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
-    RowFrame(0.dp, selected = false, onClick) {
+    RowFrame(0.dp, selected, onClick) {
         Mark { Glyph(icon) }
-        Title(label, if (bright) Palette.TextBright else Palette.TextSecondary, bright)
+        Title(label, if (bright || selected) Palette.TextBright else Palette.TextSecondary, bright || selected)
         NoteText(note, Palette.TextBright)
     }
 }

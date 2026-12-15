@@ -152,15 +152,19 @@ impl ChatView {
             .find(|pending| pending.id == id)
     }
 
-    pub fn park_files(&mut self) {
-        if !self.pending.is_empty()
-            && let Some(room) = self
-                .open_room
-                .as_ref()
-                .filter(|_| !self.composing_in_thread())
+    pub fn park_attachments(&mut self) {
+        if let Some(room) = self
+            .open_room
+            .as_ref()
+            .filter(|_| !self.composing_in_thread())
         {
-            self.parked_files
-                .insert(room.id.clone(), std::mem::take(&mut self.pending));
+            if !self.pending.is_empty() {
+                self.parked_files
+                    .insert(room.id.clone(), std::mem::take(&mut self.pending));
+            }
+            if let Some(dock) = self.dock.take() {
+                self.parked_docks.insert(room.id.clone(), dock);
+            }
         }
     }
 

@@ -20,6 +20,9 @@ struct RoomsScreen: View {
                 if height >= tallEnough {
                     EncryptionLine(recovery: view.recovery, onOpen: actions.encryption)
                 }
+                if height >= tallEnough, view.own != nil, !view.loading {
+                    NotifyLine(preferences: state.preferences)
+                }
                 if let own = view.own { UserPanel(own: own, actions: actions) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

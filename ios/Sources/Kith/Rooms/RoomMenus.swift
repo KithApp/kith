@@ -6,19 +6,44 @@ struct MenuDivider: View {
 }
 
 struct RoomMenu: View {
+    private enum Step { case notify, move }
+
     let state: AppState
     let row: RoomRow
     let onClosed: () -> Void
+    @State private var step: Step?
 
     var body: some View {
+        Sheet(title: title, onBack: step == nil ? nil : { step = nil }, onClosed: onClosed) { sheet in
+            switch step {
+            case .notify: NotifyRows(state: state, id: row.id, space: false, sheet: sheet)
+            case .move:
+                if let space = state.rooms.view.space { CategoryRows(state: state, spaceId: space, id: row.id, sheet: sheet) }
+            case nil: choices(sheet)
+            }
+        }
+    }
+
+    private var title: String {
+        switch step {
+        case .notify: "Notifications"
+        case .move: "Move to category"
+        case nil: row.name
+        }
+    }
+
+    @ViewBuilder private func choices(_ sheet: SheetScope) -> some View {
         let client = state.client
         let id = row.id
         let space = state.rooms.view.space
         let summary = state.rooms.room(id)
-        Sheet(title: row.name, onClosed: onClosed) { sheet in
+        Group {
             if row.unread || row.mentions > 0 {
                 MenuRow(Icons.checkAll, "Mark as read") {
-                    sheet.close { client.changeMembership(change: .markRead(value: [id])) }
+                    sheet.close {
+                        client.changeMembership(change: .markRead(value: [id]))
+                        if let partner = summary?.partner { state.transfersSeen(partner) }
+                    }
                 }
             } else if row.joined {
                 MenuRow(Icons.message, "Mark as unread") {
@@ -27,8 +52,7 @@ struct RoomMenu: View {
             }
             if row.joined {
                 MenuRow(Icons.phone, "Join voice") {
-                    state.withMicrophone { client.joinCall(roomId: id) }
-                    sheet.close()
+                    sheet.close { state.joinCall(id) }
                 }
             }
             MenuRow(Icons.link, "Copy link") {
@@ -39,9 +63,7 @@ struct RoomMenu: View {
                 let setPlace = { (next: RoomPlace) in client.room(command: .setPlace(roomId: id, place: next)) }
                 PlaceRow(sheet: sheet, icon: Icons.starOutline, name: "favorites", place: .favourite, current: place, onPlace: setPlace)
                 PlaceRow(sheet: sheet, icon: Icons.arrowDown, name: "low priority", place: .lowPriority, current: place, onPlace: setPlace)
-                MenuRow(Icons.bellOutline, "Notifications", opens: true) {
-                    sheet.close { state.show(.notify(id: id, name: row.name, space: false)) }
-                }
+                MenuRow(Icons.bellOutline, "Notifications", opens: true) { step = .notify }
             }
             if space != nil || row.joined && !row.direct {
                 MenuDivider()
@@ -53,7 +75,7 @@ struct RoomMenu: View {
                 }
             }
             if let space {
-                MoveRows(state: state, sheet: sheet, space: space, id: id)
+                MoveRows(state: state, sheet: sheet, space: space, id: id) { step = .move }
                 MenuRow(Icons.delete, "Delete room", danger: true) {
                     sheet.close { state.show(.delete(spaceId: space, id: id, name: row.name, category: false)) }
                 }
@@ -78,13 +100,12 @@ private struct MoveRows: View {
     let sheet: SheetScope
     let space: String
     let id: String
+    let onCategory: () -> Void
 
     var body: some View {
         MenuRow(Icons.chevronUp, "Move up") { move(.up) }
         MenuRow(Icons.chevronDown, "Move down") { move(.down) }
-        MenuRow(Icons.folderMove, "Move to category", opens: true) {
-            sheet.close { state.show(.moveTo(spaceId: space, id: id)) }
-        }
+        MenuRow(Icons.folderMove, "Move to category", opens: true, onClick: onCategory)
     }
 
     private func move(_ place: Place) {
@@ -109,35 +130,55 @@ private struct PlaceRow: View {
 }
 
 struct SpaceMenu: View {
+    private enum Step { case notify, profile, create(CreateTarget) }
+
     let state: AppState
     let id: String
     let onClosed: () -> Void
+    @State private var step: Step?
 
     var body: some View {
-        let name = state.rooms.spaces.first { $0.id == id }?.name ?? ""
+        Sheet(title: title, onBack: step == nil ? nil : { step = nil }, onClosed: onClosed) { sheet in
+            switch step {
+            case .notify: NotifyRows(state: state, id: id, space: true, sheet: sheet)
+            case .profile: SpaceProfileForm(state: state, id: id) { sheet.close() }
+            case .create(let target): CreateForm(state: state, target: target) { sheet.close() }
+            case nil: choices(sheet)
+            }
+        }
+    }
+
+    private var name: String { state.rooms.spaces.first { $0.id == id }?.name ?? "" }
+
+    private var title: String {
+        switch step {
+        case .notify: "Notifications"
+        case .profile: "Your profile in \(name)"
+        case .create(let target): CreateTarget?(target).title
+        case nil: name
+        }
+    }
+
+    @ViewBuilder private func choices(_ sheet: SheetScope) -> some View {
         let hidden = state.preferences.now.hideMutedRooms
-        Sheet(title: name, onClosed: onClosed) { sheet in
+        Group {
             MenuRow(Icons.accountPlus, "Invite people") {
                 sheet.close { state.page = .invite(id: id) }
             }
             MenuRow(Icons.checkAll, "Mark as read") {
                 sheet.close { state.client.changeMembership(change: .markSpaceRead(value: id)) }
             }
-            MenuRow(Icons.bellOutline, "Notifications", opens: true) {
-                sheet.close { state.show(.notify(id: id, name: name, space: true)) }
-            }
-            MenuRow(Icons.accountEdit, "Your profile here") {
-                sheet.close { state.show(.spaceProfile(id: id, name: name)) }
-            }
+            MenuRow(Icons.bellOutline, "Notifications", opens: true) { step = .notify }
+            MenuRow(Icons.accountEdit, "Your profile here", opens: true) { step = .profile }
             MenuRow(Icons.settings, "Space settings") {
                 sheet.close { state.page = .roomSettings(id: id) }
             }
             MenuDivider()
-            MenuRow(Icons.add, "Create room") {
-                sheet.close { state.show(.create(CreateTarget(spaceId: id, parent: nil, kind: .room))) }
+            MenuRow(Icons.add, "Create room", opens: true) {
+                step = .create(CreateTarget(spaceId: id, parent: nil, kind: .room))
             }
-            MenuRow(Icons.folderPlus, "Create category") {
-                sheet.close { state.show(.create(CreateTarget(spaceId: id, parent: nil, kind: .category))) }
+            MenuRow(Icons.folderPlus, "Create category", opens: true) {
+                step = .create(CreateTarget(spaceId: id, parent: nil, kind: .category))
             }
             MenuRow(hidden ? Icons.eye : Icons.eyeOff, hidden ? "Show muted rooms" : "Hide muted rooms") {
                 sheet.close {
@@ -154,50 +195,67 @@ struct SpaceMenu: View {
 }
 
 struct CategoryMenu: View {
+    private enum Step { case move, create(CreateTarget) }
+
     let state: AppState
     let id: String
     let name: String
     let onClosed: () -> Void
+    @State private var step: Step?
 
     var body: some View {
         if let space = state.rooms.view.space {
-            Sheet(title: name, onClosed: onClosed) { sheet in
-                MenuRow(Icons.add, "Create room") {
-                    sheet.close { state.show(.create(CreateTarget(spaceId: space, parent: id, kind: .room))) }
-                }
-                MenuRow(Icons.folderPlus, "Create category inside") {
-                    sheet.close { state.show(.create(CreateTarget(spaceId: space, parent: id, kind: .category))) }
-                }
-                MenuRow(Icons.settings, "Category settings") {
-                    sheet.close { state.page = .roomSettings(id: id) }
-                }
-                MoveRows(state: state, sheet: sheet, space: space, id: id)
-                MenuDivider()
-                MenuRow(Icons.delete, "Delete category", danger: true) {
-                    sheet.close { state.show(.delete(spaceId: space, id: id, name: name, category: true)) }
+            Sheet(title: title, onBack: step == nil ? nil : { step = nil }, onClosed: onClosed) { sheet in
+                switch step {
+                case .move: CategoryRows(state: state, spaceId: space, id: id, sheet: sheet)
+                case .create(let target): CreateForm(state: state, target: target) { sheet.close() }
+                case nil: choices(sheet, space)
                 }
             }
         }
     }
+
+    private var title: String {
+        switch step {
+        case .move: "Move to category"
+        case .create(let target): CreateTarget?(target).title
+        case nil: name
+        }
+    }
+
+    @ViewBuilder private func choices(_ sheet: SheetScope, _ space: String) -> some View {
+        MenuRow(Icons.add, "Create room", opens: true) {
+            step = .create(CreateTarget(spaceId: space, parent: id, kind: .room))
+        }
+        MenuRow(Icons.folderPlus, "Create category inside", opens: true) {
+            step = .create(CreateTarget(spaceId: space, parent: id, kind: .category))
+        }
+        MenuRow(Icons.settings, "Category settings") {
+            sheet.close { state.page = .roomSettings(id: id) }
+        }
+        MoveRows(state: state, sheet: sheet, space: space, id: id) { step = .move }
+        MenuDivider()
+        MenuRow(Icons.delete, "Delete category", danger: true) {
+            sheet.close { state.show(.delete(spaceId: space, id: id, name: name, category: true)) }
+        }
+    }
 }
 
-struct MoveSheet: View {
+private struct CategoryRows: View {
     let state: AppState
     let spaceId: String
     let id: String
-    let onClosed: () -> Void
+    let sheet: SheetScope
 
     var body: some View {
         let categories = state.rooms.channelsOf(spaceId).filter { $0.kind == .category && $0.id != id }
         let targets = [(spaceId, "No category")] + categories.map { ($0.id, $0.name) }
-        Sheet(title: "Move to category", onClosed: onClosed) { sheet in
-            ForEach(targets, id: \.0) { target, name in
-                MenuRow(Icons.folderMove, name) {
-                    sheet.close {
-                        state.client.server(
-                            command: .moveChannel(spaceId: spaceId, roomId: id, place: .into(value: target))
-                        )
-                    }
+        ForEach(targets, id: \.0) { target, name in
+            MenuRow(Icons.folderMove, name) {
+                sheet.close {
+                    state.client.server(
+                        command: .moveChannel(spaceId: spaceId, roomId: id, place: .into(value: target))
+                    )
                 }
             }
         }

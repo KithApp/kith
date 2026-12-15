@@ -9,10 +9,9 @@ func packName(_ pack: ManagedPack) -> String {
     }
 }
 
-func place(_ pack: ManagedPack) -> String {
-    if pack.pack == .personal { return "Your personal pack, in every room" }
-    let room = pack.roomName ?? ""
-    return pack.enabledGlobally ? "In \(room), turned on for you everywhere" : "In \(room)"
+func audience(_ pack: ManagedPack) -> String {
+    if pack.pack == .personal { return "Only you, in every room" }
+    return pack.roomName.map { "For everyone in \($0)" } ?? "For everyone in the room"
 }
 
 struct PacksPage: View {
@@ -23,10 +22,11 @@ struct PacksPage: View {
     @State private var last: PackRef?
 
     var body: some View {
+        let shown = open ?? last
         SlidingPane(open: open != nil, onClose: { open = nil }) {
             PackList(state: state, roomId: roomId, back: onBack) { open = $0 }
         } above: {
-            if let pack = state.packs.library?.packs.first(where: { $0.pack == last }) {
+            if let pack = state.packs.library?.packs.first(where: { $0.pack == shown }) {
                 PackPage(state: state, pack: pack) { open = nil }
             } else {
                 SettingsPage("Emoji pack", hint: nil, onBack: { open = nil }) { Note("This pack is gone.") }
@@ -47,66 +47,77 @@ private struct PackList: View {
     var body: some View {
         SettingsPage(
             "Emoji",
-            hint: roomId == nil
-                ? "Your emoji and stickers, and the packs of your rooms and spaces."
-                : "Emoji packs here. Everyone here can use them.",
+            hint: roomId == nil ? "Your emoji and stickers, and the packs of your rooms and spaces." : nil,
             onBack: back
         ) {
             if let library = state.packs.library {
-                if library.packs.isEmpty { Note("No emoji packs here yet.") }
                 ForEach(library.packs, id: \.pack) { pack in
                     ListRow(
                         packName(pack),
-                        detail: "\(pack.entries.count) emoji\n\(place(pack))",
+                        detail: count(pack),
                         onClick: { onOpen(pack.pack) },
-                        leading: { PackPicture(pack: pack) }
+                        leading: { PackPicture(pack: pack) },
+                        trailing: { Glyph(Icons.chevronRight, color: Palette.muted) }
                     )
                 }
                 if !library.rooms.isEmpty {
-                    SettingsGroup("New pack") {
-                        Note("A pack lives in a room or space. Everyone there can use its emoji, and people can turn it on for every room.")
-                        KithButton("New pack") { create(library.rooms) }
-                    }
+                    MenuRow(Icons.add, "New pack") { creating = true }
+                } else if library.packs.isEmpty {
+                    Note("No emoji packs here yet.")
                 }
             } else {
-                Note("Loading emoji packs")
+                Dots().padding(Sizes.padding)
             }
         }
         .overlay {
             if creating {
-                Sheet(title: "Where does the pack go?", onClosed: { creating = false }) { sheet in
-                    ForEach(state.packs.library?.rooms ?? [], id: \.roomId) { room in
-                        MenuRow(Icons.channel, room.name) { sheet.close { ask(room) } }
+                NewPackSheet(state: state, rooms: state.packs.library?.rooms ?? []) { creating = false }
+            }
+        }
+    }
+}
+
+private extension PackList {
+    func count(_ pack: ManagedPack) -> String {
+        guard roomId == nil, let room = pack.roomName else { return "\(pack.entries.count) emoji" }
+        return "\(pack.entries.count) in \(room)"
+    }
+}
+
+private struct NewPackSheet: View {
+    let state: AppState
+    let rooms: [PackRoom]
+    let onClosed: () -> Void
+    @State private var name = ""
+    @State private var chosen = 0
+
+    var body: some View {
+        Sheet(title: "New pack", onClosed: onClosed) { sheet in
+            let create = {
+                guard !name.trimmed.isEmpty, rooms.indices.contains(chosen) else { return }
+                state.client.emoji(
+                    command: .createPack(roomId: rooms[chosen].roomId, name: name.trimmed, image: nil)
+                )
+                sheet.close()
+            }
+            SheetForm("Create", enabled: !name.trimmed.isEmpty, onAccept: create) {
+                Field(text: $name, "Pack name", onDone: create)
+                KithText("Who can use it? Everyone in the room or space you pick.", style: .label, color: Palette.muted)
+                VStack(spacing: 0) {
+                    ForEach(Array(rooms.enumerated()), id: \.element.roomId) { index, room in
+                        RadioRow(room.name, selected: index == chosen) { chosen = index }
                     }
                 }
             }
         }
-    }
-
-    private func create(_ rooms: [PackRoom]) {
-        if rooms.count == 1 { ask(rooms[0]) } else { creating = true }
-    }
-
-    private func ask(_ room: PackRoom) {
-        state.show(
-            .asked(
-                AskedForm(
-                    title: "New emoji pack",
-                    hint: "It goes into \(room.name).",
-                    accept: "Create",
-                    inputs: [FormInput(label: "Pack name")]
-                ) { values, _ in
-                    state.client.emoji(command: .createPack(roomId: room.roomId, name: values[0], image: nil))
-                }
-            )
-        )
     }
 }
 
 struct PackPicture: View {
     let pack: ManagedPack
+    var size = Sizes.avatarTimeline
 
     var body: some View {
-        Avatar(packName(pack), pack.avatar ?? pack.entries.first?.emoji.media, size: Sizes.avatarTimeline)
+        Avatar(packName(pack), pack.avatar ?? pack.entries.first?.emoji.media, size: size)
     }
 }

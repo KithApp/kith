@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import dev.alessiodam.kith.core.CallElsewhere
 import dev.alessiodam.kith.core.CallState
 import dev.alessiodam.kith.core.CameraResolution
 import dev.alessiodam.kith.core.ClientInterface
@@ -15,7 +16,11 @@ import dev.alessiodam.kith.state.Choices
 val LocalCall = staticCompositionLocalOf<CallModel?> { null }
 
 @Stable
-class CallModel(private val client: ClientInterface, val volumes: Volumes) {
+class CallModel(
+    private val client: ClientInterface,
+    val volumes: Volumes,
+    val sounds: SoundboardModel,
+) {
     var state by mutableStateOf<CallState?>(null)
         private set
     var open by mutableStateOf(false)
@@ -24,6 +29,7 @@ class CallModel(private val client: ClientInterface, val volumes: Volumes) {
     var startedAt by mutableStateOf<Long?>(null)
         private set
     var focused by mutableStateOf<String?>(null)
+    var elsewhere by mutableStateOf<CallElsewhere?>(null)
     private var muted = false
     private var deafened = false
     private var shownVideo = true
@@ -36,6 +42,7 @@ class CallModel(private val client: ClientInterface, val volumes: Volumes) {
             startedAt = null
             focused = null
             shownVideo = true
+            sounds.reset()
             open = starts
         }
         if (next != null) {

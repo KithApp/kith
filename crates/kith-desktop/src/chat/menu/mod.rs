@@ -4,6 +4,7 @@ mod member;
 mod message;
 mod notifications;
 mod room;
+mod sound;
 mod space;
 mod voice;
 

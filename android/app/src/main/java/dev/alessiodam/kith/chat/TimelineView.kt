@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +30,8 @@ import dev.alessiodam.kith.core.MessageId
 import dev.alessiodam.kith.state.LocalBlocks
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.Sizes
+import dev.alessiodam.kith.transfers.Placed
+import dev.alessiodam.kith.transfers.Spot
 import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.IconButton
 import dev.alessiodam.kith.ui.Text
@@ -40,7 +44,7 @@ private const val HIGHLIGHT_MS = 2_500L
 
 @Composable
 fun TimelineView(
-    rows: List<ChatRow>,
+    placed: Placed,
     revealed: Map<String, Set<Int>>,
     expandedRuns: Set<String>,
     target: String?,
@@ -51,10 +55,12 @@ fun TimelineView(
     pagesLoaded: Int = 0,
     sent: Int = 0,
     inThread: Boolean = false,
+    transfer: @Composable (spot: Spot, after: ULong?) -> Unit,
 ) {
     val list = rememberLazyListState()
     val actions = LocalChatActions.current
     val blocks = LocalBlocks.current
+    val rows = placed.rows
     val newestFirst = remember(rows) { rows.asReversed() }
     if (!focused) {
         StickToEnd(list, newestFirst.firstOrNull()?.key)
@@ -104,30 +110,34 @@ fun TimelineView(
                 contentType = { _, row -> row::class },
             ) { index, row ->
                 val hidden = hiddenReason(row, blocks)
-                if (hidden != null) {
-                    val older = newestFirst.getOrNull(index + 1)
-                    if (older == null || hiddenReason(older, blocks) == null) {
-                        HiddenLine(hidden) { blocks?.show(hiddenRun(newestFirst, index, blocks)) }
-                    }
-                    return@itemsIndexed
-                }
                 Column {
-                    if (row is ChatRow.Text && row.unreadStart) {
-                        NewLine()
+                    if (hidden != null) {
+                        val older = newestFirst.getOrNull(index + 1)
+                        if (older == null || hiddenReason(older, blocks) == null) {
+                            HiddenLine(hidden) { blocks?.show(hiddenRun(newestFirst, index, blocks)) }
+                        }
+                    } else {
+                        if (row is ChatRow.Text && row.unreadStart) {
+                            NewLine()
+                        }
+                        when (row) {
+                            is ChatRow.Day -> DayLine(row.label)
+                            is ChatRow.Change -> ChangeLine(row, row.run?.head in expandedRuns)
+                            is ChatRow.Text -> MessageItem(
+                                row,
+                                revealed[row.key].orEmpty(),
+                                row.key == highlighted,
+                                clock,
+                                !inThread,
+                            )
+                        }
                     }
-                    when (row) {
-                        is ChatRow.Day -> DayLine(row.label)
-                        is ChatRow.Change -> ChangeLine(row, row.run?.head in expandedRuns)
-                        is ChatRow.Text -> MessageItem(
-                            row,
-                            revealed[row.key].orEmpty(),
-                            row.key == highlighted,
-                            clock,
-                            !inThread,
-                        )
+                    placed.below[row.key]?.forEach { spot ->
+                        key(spot.id) { transfer(spot, (row as? ChatRow.Text)?.message?.timestampMs) }
                     }
                 }
             }
+            items(placed.above.asReversed(), { it.id }) { transfer(it, null) }
             if (!reachedStart) {
                 item("older") {
                     Box(

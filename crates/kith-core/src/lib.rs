@@ -11,6 +11,7 @@ mod client;
 mod clock;
 mod composer;
 mod device_login;
+mod device_messages;
 mod downloads;
 mod drafts;
 mod emoji;
@@ -58,7 +59,9 @@ mod protection;
 #[cfg(feature = "mobile")]
 mod push;
 mod qr_login;
+mod quiet;
 mod read_marker;
+mod reports;
 mod revisions;
 mod rich_text;
 mod room;
@@ -69,6 +72,7 @@ mod secrets;
 mod security;
 mod server;
 mod session;
+mod soundboard;
 mod spaces;
 mod steady;
 mod storage;
@@ -78,8 +82,11 @@ mod thread_mentions;
 mod threads;
 mod timeline;
 mod timeline_item;
+mod transfers;
 mod unread;
+mod vault;
 mod word_changes;
+mod working;
 
 pub use account::{
     AccountCommand, AccountDetails, AccountEvent, AccountPage, Contact, ContactKind, ServerContact,
@@ -92,10 +99,10 @@ pub use auth::{AuthAnswer, AuthPrompt, AuthStage, Policy};
 pub use calls::phone;
 pub use calls::{
     AudioApp, BITRATE_720P, BITRATE_1080P, BITRATE_1440P, BITRATE_SOURCE, CallConnection,
-    CallMember, CallParticipant, CallState, CameraResolution, DEFAULT_VOLUME, DeviceChoice,
-    IncomingCall, MAX_VOLUME, MediaDevice, MediaDevices, MediaEncryption, PersonVolume,
-    ScreenShare, ShareAudio, ShareFrameRate, ShareOptions, ShareResolution, ShareSettings,
-    ShareSource, VideoFeed, VideoFrame,
+    CallElsewhere, CallMember, CallParticipant, CallState, CameraResolution, DEFAULT_VOLUME,
+    DeviceChoice, IncomingCall, MAX_VOLUME, MediaDevice, MediaDevices, MediaEncryption,
+    PersonVolume, ScreenShare, ShareAudio, ShareFrameRate, ShareOptions, ShareResolution,
+    ShareSettings, ShareSource, VideoFeed, VideoFrame,
 };
 pub use client::Client;
 pub use composer::{
@@ -142,6 +149,7 @@ pub use mentions::Mention;
 pub use message_command::{MessageCommand, MessageEvent};
 pub use message_state::{Deletion, MessageWarning, Place as MapPlace, UndecryptableReason};
 pub use networks::{Network, NetworkField};
+pub use new_version::{NewVersion, UpdateChannel};
 pub use nicknames::NicknameMap;
 pub use notice::{Notice, RoleChange, StateChange, Verb};
 pub use notification_settings::{NotificationCommand, NotificationMode, NotificationRules};
@@ -154,6 +162,10 @@ pub use profile::{
     UserCard,
 };
 pub use qr_login::{QrLoginCommand, QrLoginEvent};
+pub use reports::{
+    Crash, Handled, report_crash, report_error, set_crash_reports, set_system_details,
+    watch_for_crashes,
+};
 pub use revisions::Revision;
 pub use room::{
     Addresses, JoinMode, PeekPage, Places, ReportTarget, RoomCommand, RoomEvent, RoomPlace,
@@ -171,9 +183,15 @@ pub use server::{
     Moderation, Permission, Place, Role, Roles, RoomSettings, ServerCommand, ServerEvent,
     ServerMember, SettingsUpdate, SpaceChange, SpacePermission, SpaceReport,
 };
+pub use soundboard::{
+    MAX_SOUND_SECONDS, Sound, SoundCommand, SoundDraft, SoundEvent, SoundPack, SoundPlace,
+    Soundboard,
+};
 pub use storage::StorageProtection;
 pub use sync::Connection;
 pub use threads::{ThreadCommand, ThreadEntry, ThreadEvent, ThreadPreview, ThreadSummary};
 pub use timeline::Reading;
+pub use transfers::{Transfer, TransferCommand, TransferStage};
+pub use working::Work;
 
 pub const COMMIT: &str = env!("KITH_COMMIT");

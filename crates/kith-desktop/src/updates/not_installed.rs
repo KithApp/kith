@@ -1,3 +1,5 @@
+use kith_core::UpdateChannel;
+
 pub enum Installer {}
 
 pub fn run_hooks() -> bool {
@@ -9,11 +11,11 @@ impl Installer {
         None
     }
 
-    pub fn fetch(&self) -> Result<Option<String>, String> {
+    pub fn fetch(&self, _: &str) -> Result<Option<String>, String> {
         match *self {}
     }
 
-    pub fn install(&self, _: &[&str]) -> Result<bool, String> {
+    pub fn install(&self, _: UpdateChannel, _: &[&str]) -> Result<bool, String> {
         match *self {}
     }
 }

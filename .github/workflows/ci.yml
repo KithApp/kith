@@ -129,3 +129,28 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: check
     uses: ./.github/workflows/packages.yml
+    with:
+      dev: ${{ github.ref == 'refs/heads/main' && github.run_number || '' }}
+
+  dev-release:
+    if: github.ref == 'refs/heads/main'
+    needs: packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: echo "dev=$(packaging/dev-version.sh ${{ github.run_number }})" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: kith-*
+          path: files
+          merge-multiple: true
+      - name: Put the new files into the dev release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.dev }}
+        run: packaging/publish-dev.sh "$VERSION" files

@@ -3,11 +3,15 @@ use std::sync::Arc;
 use gpui::{AnyElement, Context, Window, div, prelude::*, px, rgb};
 use kith_core::{ManagedPack, PackEdit, ShortcodeProblem, shortcode_problem};
 
-use crate::{emoji::render_emoji, theme, ui::ButtonKind};
+use crate::{
+    emoji::render_emoji,
+    icons, theme,
+    ui::{ButtonKind, icon_button},
+};
 
 use super::{Confirm, EmojiManager, GAP, PADDING, button, problem_text, typed_shortcode};
 
-const EDITOR_EMOJI: f32 = 48.0;
+const EDITOR_EMOJI: f32 = 40.0;
 
 impl EmojiManager {
     pub(super) fn render_editor(
@@ -21,31 +25,88 @@ impl EmojiManager {
         let problem = self.editor_problem(cx);
         let typed = typed_shortcode(&self.shortcode, cx);
         let replace = code.clone();
-        let fields = if editable {
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .gap(px(GAP / 2.0))
-                .child(self.shortcode.clone())
-                .child(self.body.clone())
-                .into_any_element()
+        let row = div().flex().items_center().gap(px(GAP)).child(render_emoji(
+            &entry.emoji,
+            EDITOR_EMOJI,
+            cx,
+        ));
+        let row = if !editable {
+            row.child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().truncate().child(format!(":{code}:")))
+                    .children(entry.image.body.clone().map(|body| {
+                        div()
+                            .truncate()
+                            .text_size(px(theme::SMALL_TEXT_SIZE))
+                            .text_color(rgb(theme::MUTED))
+                            .child(body.to_string())
+                    })),
+            )
+        } else if self.confirm == Some(Confirm::Focused) {
+            row.child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(format!("Delete :{code}: for everyone?")),
+            )
+            .child(button(
+                "emoji-delete-no",
+                "Cancel",
+                ButtonKind::Quiet,
+                true,
+                cx,
+                |this, _, cx| {
+                    this.confirm = None;
+                    cx.notify();
+                },
+            ))
+            .child(button(
+                "emoji-delete-yes",
+                "Delete",
+                ButtonKind::Danger,
+                true,
+                cx,
+                |this, _, cx| {
+                    if let Some(code) = this.focused.take() {
+                        this.edit(vec![PackEdit::Remove(vec![code])], cx);
+                    }
+                },
+            ))
         } else {
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .child(div().truncate().child(format!(":{code}:")))
-                .children(entry.image.body.clone().map(|body| {
-                    div()
-                        .truncate()
-                        .text_size(px(theme::SMALL_TEXT_SIZE))
-                        .text_color(rgb(theme::MUTED))
-                        .child(body.to_string())
-                }))
-                .into_any_element()
+            row.child(div().flex_1().min_w_0().child(self.shortcode.clone()))
+                .child(div().flex_1().min_w_0().child(self.body.clone()))
+                .child(button(
+                    "emoji-save",
+                    "Save",
+                    ButtonKind::Primary,
+                    problem.is_none(),
+                    cx,
+                    |this, _, cx| this.submit_editor(cx),
+                ))
+                .child(
+                    icon_button("emoji-replace", icons::IMAGE, "Replace image").on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            let shortcode = replace.clone();
+                            this.pick_image(
+                                move |this, path, cx| {
+                                    this.edit(vec![PackEdit::ReplaceImage { shortcode, path }], cx)
+                                },
+                                cx,
+                            )
+                        }),
+                    ),
+                )
+                .child(
+                    icon_button("emoji-delete", icons::DELETE, "Delete").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.confirm = Some(Confirm::Focused);
+                            cx.notify();
+                        },
+                    )),
+                )
         };
         Some(
             div()
@@ -54,98 +115,23 @@ impl EmojiManager {
                 .flex_col()
                 .gap(px(GAP))
                 .p(px(PADDING))
-                .rounded(px(theme::RADIUS))
-                .bg(rgb(theme::SURFACE))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(PADDING))
-                        .child(render_emoji(&entry.emoji, EDITOR_EMOJI, cx))
-                        .child(fields),
-                )
+                .border_t_1()
+                .border_color(rgb(theme::LINE))
+                .child(row.child(
+                    icon_button("emoji-editor-close", icons::CLOSE, "Close").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.focused = None;
+                            this.confirm = None;
+                            cx.notify();
+                        },
+                    )),
+                ))
                 .children(problem.map(|problem| {
                     div()
                         .text_size(px(theme::SMALL_TEXT_SIZE))
                         .text_color(rgb(theme::ERROR))
                         .child(problem_text(problem, &typed))
                 }))
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(GAP))
-                        .when(editable, |this| {
-                            this.child(button(
-                                "emoji-save",
-                                "Save",
-                                ButtonKind::Primary,
-                                problem.is_none(),
-                                cx,
-                                |this, _, cx| this.submit_editor(cx),
-                            ))
-                            .child(button(
-                                "emoji-replace",
-                                "Replace image",
-                                ButtonKind::Plain,
-                                true,
-                                cx,
-                                move |this, _, cx| {
-                                    let shortcode = replace.clone();
-                                    this.pick_image(
-                                        move |this, path, cx| {
-                                            this.edit(
-                                                vec![PackEdit::ReplaceImage { shortcode, path }],
-                                                cx,
-                                            )
-                                        },
-                                        cx,
-                                    )
-                                },
-                            ))
-                            .child(
-                                if self.confirm == Some(Confirm::Focused) {
-                                    button(
-                                        "emoji-delete",
-                                        "Confirm delete",
-                                        ButtonKind::Danger,
-                                        true,
-                                        cx,
-                                        |this, _, cx| {
-                                            if let Some(code) = this.focused.take() {
-                                                this.checked.remove(&code);
-                                                this.edit(vec![PackEdit::Remove(vec![code])], cx);
-                                            }
-                                        },
-                                    )
-                                } else {
-                                    button(
-                                        "emoji-delete",
-                                        "Delete",
-                                        ButtonKind::Danger,
-                                        true,
-                                        cx,
-                                        |this, _, cx| {
-                                            this.confirm = Some(Confirm::Focused);
-                                            cx.notify();
-                                        },
-                                    )
-                                },
-                            )
-                        })
-                        .child(button(
-                            "emoji-editor-close",
-                            "Close",
-                            ButtonKind::Plain,
-                            true,
-                            cx,
-                            |this, _, cx| {
-                                this.focused = None;
-                                this.confirm = None;
-                                cx.notify();
-                            },
-                        )),
-                )
                 .into_any_element(),
         )
     }

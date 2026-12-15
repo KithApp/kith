@@ -151,7 +151,7 @@ impl ChatView {
             }
             RoomEvent::Upgraded { replacement, .. } => {
                 self.server.behind.clear();
-                self.close_dialogs(cx);
+                self.server.dialog = None;
                 self.joined(replacement, window, cx);
             }
             RoomEvent::Addresses { room_id, addresses } => {
@@ -201,7 +201,8 @@ impl ChatView {
             .as_mut()
             .is_some_and(|dialog| dialog.status().busy)
         {
-            self.close_dialogs(cx);
+            self.server.close();
+            self.refocus_composer = self.server.dialog.is_none();
         }
         match (created, creating) {
             (Some(space_id), Some(None)) => {

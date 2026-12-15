@@ -28,4 +28,6 @@ Kith notifies you as long as it runs, also with its window closed. Set your stat
 
 While Kith is closed, messages and calls arrive through Google's push service. Google never gets the text or the sender, [here is what it does get](privacy.md#push-notifications). To turn it off, use **While Kith is closed** in the notification settings.
 
+**Stay silent while I use my computer** stops your phone from ringing for messages you already see on your screen. They still show up on the phone, without sound or vibration. Your phone asks your computer directly, and only stays silent if someone used the computer in the last 2 minutes and Kith may notify you there. Calls always ring on both. Both devices have to be [verified](encryption.md).
+
 Nothing arrives? See [Troubleshooting](troubleshooting.md#no-notifications-on-android).

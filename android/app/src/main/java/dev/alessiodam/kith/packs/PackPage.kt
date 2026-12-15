@@ -1,170 +1,270 @@
 package dev.alessiodam.kith.packs
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.alessiodam.kith.chat.text.Emoticon
+import dev.alessiodam.kith.chat.trimmed
 import dev.alessiodam.kith.compose.copyForUpload
+import dev.alessiodam.kith.compose.rememberPicturePicker
 import dev.alessiodam.kith.core.EmojiCommand
 import dev.alessiodam.kith.core.ManagedPack
 import dev.alessiodam.kith.core.PackEdit
 import dev.alessiodam.kith.core.PackEntry
 import dev.alessiodam.kith.core.PackRef
-import dev.alessiodam.kith.core.PackUsage
-import dev.alessiodam.kith.picker.EmojiCell
-import dev.alessiodam.kith.settings.ActionRow
-import dev.alessiodam.kith.settings.Form
-import dev.alessiodam.kith.settings.Group
-import dev.alessiodam.kith.settings.Input
-import dev.alessiodam.kith.settings.SettingsPage
-import dev.alessiodam.kith.settings.rememberPicturePicker
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Overlay
+import dev.alessiodam.kith.theme.Icons
+import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.ButtonKind
-import dev.alessiodam.kith.ui.Choices
+import dev.alessiodam.kith.ui.Field
+import dev.alessiodam.kith.ui.Header
+import dev.alessiodam.kith.ui.IconButton
+import dev.alessiodam.kith.ui.Keyboards
+import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.Note
+import dev.alessiodam.kith.ui.Sheet
 import dev.alessiodam.kith.ui.SwitchRow
+import dev.alessiodam.kith.ui.Text
 
-private val Cell = 56.dp
-private val Usages = listOf(
-    PackUsage.EMOTICON to "Emoji",
-    PackUsage.STICKER to "Stickers",
-    PackUsage.BOTH to "Both",
-)
+private const val SEARCH_FROM = 20
+private val TileWidth = 80.dp
+private val TileHeight = 76.dp
+private val EmojiSize = 40.dp
 
 @Composable
 fun PackPage(state: AppState, pack: ManagedPack, back: () -> Unit) {
+    val ref = pack.pack
+    val search = rememberTextFieldState()
+    var marked by remember { mutableStateOf(emptySet<String>()) }
+    var chosen by remember { mutableStateOf<PackEntry?>(null) }
+    var moving by remember { mutableStateOf<Boolean?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    val selected = pack.entries.map { it.shortcode }.filter(marked::contains)
+    val picking = selected.isNotEmpty()
+    val searchable = pack.entries.size >= SEARCH_FROM
+    val shown = found(pack.entries, if (searchable) search.trimmed() else "")
+    val toggle = { code: String -> marked = if (code in marked) marked - code else marked + code }
+    val whole: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Palette.Background)
+            .imePadding(),
+    ) {
+        Header(packName(pack), back = back) {
+            if (pack.editable) {
+                IconButton(Icons.More, "More", { menu = true })
+            }
+        }
+        LazyVerticalGrid(
+            GridCells.Adaptive(TileWidth),
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = Sizes.Gap, end = Sizes.Gap, bottom = Sizes.Gap + bottom),
+            horizontalArrangement = Arrangement.spacedBy(Sizes.Gap / 2),
+            verticalArrangement = Arrangement.spacedBy(Sizes.Gap / 2),
+        ) {
+            item("pack", whole) { PackHead(state, pack) }
+            if (picking) {
+                stickyHeader("picking") {
+                    PickingBar(
+                        selected.size,
+                        pack.editable,
+                        { marked = emptySet() },
+                        { moving = it },
+                    ) {
+                        state.overlay = Overlay.Confirm(
+                            "Delete ${selected.size} emoji for everyone?",
+                            "Delete",
+                            "This can't be undone.",
+                            danger = true,
+                        ) {
+                            state.packs.edit(ref, PackEdit.Remove(selected))
+                            marked = emptySet()
+                        }
+                    }
+                }
+            } else if (searchable) {
+                item("search", whole) {
+                    Field(search, "Search this pack", keyboard = Keyboards.Search, icon = Icons.Search)
+                }
+            }
+            if (shown.isEmpty()) {
+                item("empty", whole) {
+                    Note(if (pack.entries.isEmpty()) "No emoji yet." else "No emoji match.")
+                }
+            }
+            items(shown, { it.shortcode }, contentType = { "emoji" }) { entry ->
+                val code = entry.shortcode
+                EmojiTile(entry, code in marked, { toggle(code) }) {
+                    if (picking) toggle(code) else chosen = entry
+                }
+            }
+        }
+    }
+    BackHandler(picking) { marked = emptySet() }
+    chosen?.let { EntrySheet(state, pack, it) { chosen = null } }
+    if (menu) {
+        PackMenu(state, pack, back) { menu = false }
+    }
+    moving?.let { move ->
+        Sheet({ moving = null }, title = targetTitle(move)) { sheet ->
+            PackTargets(state, ref) { to ->
+                sheet.close {
+                    state.client.emoji(EmojiCommand.CopyEmoji(ref, to, selected, !move))
+                    marked = emptySet()
+                }
+            }
+        }
+    }
+}
+
+fun found(entries: List<PackEntry>, wanted: String) = entries.filter {
+    it.shortcode.contains(wanted.trim(':'), true) || it.image.body.orEmpty().contains(wanted, true)
+}
+
+@Composable
+private fun PackHead(state: AppState, pack: ManagedPack) {
     val model = state.packs
     val ref = pack.pack
-    var marked by remember(ref) { mutableStateOf(emptySet<String>()) }
-    var chosen by remember(ref) { mutableStateOf<PackEntry?>(null) }
-    var copying by remember(ref) { mutableStateOf(false) }
-    val selected = marked.filter { code -> pack.entries.any { it.shortcode == code } }
-    SettingsPage(packName(pack), place(pack), back) {
+    val context = LocalContext.current
+    val images = rememberLauncherForActivityResult(OpenMultipleDocuments()) { picked ->
+        if (picked.isNotEmpty()) {
+            state.launch { model.upload(pack, picked.mapNotNull { copyForUpload(context, it) }) }
+        }
+    }
+    val picture = rememberPicturePicker(state) { model.edit(ref, PackEdit.SetAvatar(it)) }
+    Column(
+        Modifier.padding(vertical = Sizes.Gap),
+        verticalArrangement = Arrangement.spacedBy(Sizes.Gap),
+    ) {
+        Row(
+            Modifier.padding(Sizes.Gap),
+            horizontalArrangement = Arrangement.spacedBy(Sizes.Padding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val change = Modifier
+                .clip(Shapes.Small)
+                .clickable(role = Role.Button, onClick = picture)
+                .semantics { contentDescription = "Change the picture of the pack" }
+            PackPicture(pack, Sizes.AvatarCard, if (pack.editable) change else Modifier)
+            Column {
+                Text(packName(pack), style = LocalType.current.title, lines = 2)
+                Text(audience(pack), style = LocalType.current.label, color = Palette.Muted)
+            }
+        }
+        if (pack.editable) {
+            Button(
+                model.progress ?: "Add images",
+                { images.launch(arrayOf("image/*")) },
+                Modifier.fillMaxWidth(),
+                kind = ButtonKind.Primary,
+                enabled = model.progress == null,
+            )
+        }
         if (ref != PackRef.Personal) {
             SwitchRow("Use in every room", pack.enabledGlobally, {
                 state.client.emoji(EmojiCommand.EnablePack(ref, it))
             })
         }
-        if (pack.editable) {
-            PackActions(state, pack, back)
-        }
-        model.progress?.let { Note(it) }
-        Group("${pack.entries.size} emoji") {
-            if (selected.isEmpty()) {
-                Note(
-                    when {
-                        pack.entries.isEmpty() -> "No emoji yet."
-                        pack.editable -> "Tap an emoji to edit it. Hold to pick several."
-                        else -> "You can't edit this pack. Tap the ones you want to copy."
-                    },
-                )
-            } else {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = Sizes.Gap),
-                    horizontalArrangement = Arrangement.spacedBy(Sizes.Gap),
-                ) {
-                    Button("Clear ${selected.size}", { marked = emptySet() }, kind = ButtonKind.Quiet)
-                    Button("Copy", { copying = true })
-                    if (pack.editable) {
-                        Button("Delete", {
-                            model.edit(ref, PackEdit.Remove(selected))
-                            marked = emptySet()
-                        }, kind = ButtonKind.Danger)
-                    }
-                }
-            }
-            val toggle = { code: String ->
-                marked = if (code in marked) marked - code else marked + code
-            }
-            FlowRow {
-                pack.entries.forEach { entry ->
-                    val code = entry.shortcode
-                    Box(
-                        Modifier
-                            .size(Cell)
-                            .clip(Shapes.Small)
-                            .background(if (code in marked) Palette.Selected else Palette.Background),
-                    ) {
-                        EmojiCell(entry.emoji, Cell, {
-                            if (marked.isEmpty() && pack.editable) chosen = entry else toggle(code)
-                        }, { toggle(code) })
-                    }
-                }
-            }
-        }
-    }
-    chosen?.let { EntrySheet(state, pack, it) { chosen = null } }
-    if (copying) {
-        CopySheet(state, ref, selected, pack.editable) {
-            copying = false
-            marked = emptySet()
-        }
     }
 }
 
 @Composable
-private fun PackActions(state: AppState, pack: ManagedPack, back: () -> Unit) {
-    val model = state.packs
-    val context = LocalContext.current
-    val ref = pack.pack
-    val images = rememberLauncherForActivityResult(OpenMultipleDocuments()) { found ->
-        if (found.isNotEmpty()) {
-            state.launch { model.upload(pack, found.mapNotNull { copyForUpload(context, it) }) }
-        }
+private fun PickingBar(
+    count: Int,
+    editable: Boolean,
+    onClear: () -> Unit,
+    onCopy: (move: Boolean) -> Unit,
+    onDelete: () -> Unit,
+) = Row(
+    Modifier
+        .fillMaxWidth()
+        .background(Palette.Background)
+        .clip(Shapes.Small)
+        .background(Palette.Field),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    IconButton(Icons.Close, "Stop picking", onClear)
+    Line("$count selected", Modifier.weight(1f))
+    IconButton(Icons.Copy, "Copy", { onCopy(false) })
+    if (editable) {
+        IconButton(Icons.FolderMove, "Move", { onCopy(true) })
+        IconButton(Icons.Delete, "Delete", onDelete, color = Palette.Error)
     }
-    val picture = rememberPicturePicker(state) { model.edit(ref, PackEdit.SetAvatar(it)) }
-    ActionRow("Add images", "The shortcode comes from the file name.", "Add", {
-        images.launch(arrayOf("image/*"))
-    }, primary = true)
-    ActionRow("Name", packName(pack), "Rename", {
-        state.overlay = Overlay.Asked(
-            Form(
-                "Rename the pack",
-                "People see it in the emoji picker.",
-                "Save",
-                listOf(Input("Pack name", given = pack.name.orEmpty())),
-            ) { values, _ -> model.edit(ref, PackEdit.Rename(values[0])) },
+}
+
+@Composable
+private fun EmojiTile(
+    entry: PackEntry,
+    marked: Boolean,
+    onHold: () -> Unit,
+    onClick: () -> Unit,
+) = Column(
+    Modifier
+        .fillMaxWidth()
+        .clip(Shapes.Small)
+        .background(if (marked) Palette.Selected else Palette.Background)
+        .combinedClickable(
+            role = Role.Button,
+            onLongClickLabel = "Pick",
+            onLongClick = onHold,
+            onClick = onClick,
         )
-    })
-    ActionRow("Picture", "Shown next to the name of the pack.", "Change", picture)
-    Group("Use as") {
-        Choices(Usages.map { it.second }, Usages.indexOfFirst { it.first == pack.usage }) {
-            model.edit(ref, PackEdit.SetUsage(Usages[it].first))
-        }
-    }
-    if (ref != PackRef.Personal) {
-        ActionRow("Delete pack", "All its emoji are gone for everyone.", "Delete", {
-            state.overlay = Overlay.Confirm(
-                "Delete this pack?",
-                "Delete",
-                "Delete this pack and all its emoji for everyone?",
-                danger = true,
-            ) {
-                model.edit(ref, PackEdit.Delete)
-                back()
-            }
-        }, danger = true)
-    }
+        .semantics { selected = marked }
+        .defaultMinSize(minHeight = TileHeight)
+        .padding(Sizes.Gap / 2),
+    verticalArrangement = Arrangement.spacedBy(Sizes.Gap / 2, Alignment.CenterVertically),
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    PackEmoji(entry, EmojiSize)
+    Line(entry.shortcode, style = LocalType.current.small)
+}
+
+@Composable
+fun PackEmoji(entry: PackEntry, size: Dp) = Box(Modifier.size(size)) {
+    entry.emoji.media?.let { Emoticon(it, "", size = size) }
 }

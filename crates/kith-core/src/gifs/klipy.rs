@@ -226,7 +226,10 @@ impl Klipy {
             .bytes()
             .await
             .map_err(|error| GifError::Klipy(error.to_string()))?;
-        serde_json::from_slice(&bytes).map_err(|error| GifError::Klipy(error.to_string()))
+        serde_json::from_slice(&bytes).map_err(|error| {
+            crate::report_error("read the answer of Klipy", &error);
+            GifError::Klipy(error.to_string())
+        })
     }
 
     fn url(&self, path: &[&str], parameters: &[(&str, &str)]) -> Result<Url, GifError> {

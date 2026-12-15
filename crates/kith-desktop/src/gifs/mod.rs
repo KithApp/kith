@@ -4,7 +4,6 @@ mod header;
 mod klipy;
 mod layout;
 mod navigation;
-mod panel;
 mod previews;
 mod render;
 mod sidebar;
@@ -23,10 +22,9 @@ use gpui::{
 use kith_core::{Client, Collection, Gif, GifCommand, GifEvent, GifLibrary, ImportReport};
 use rustc_hash::FxHashMap;
 
-use crate::{files, input::TextInput, ui::SliderTrack};
+use crate::input::TextInput;
 use klipy::Klipy;
 use layout::Masonry;
-use panel::Panel;
 use previews::Previews;
 use tagging::{TagEditor, Tagging};
 
@@ -88,9 +86,8 @@ pub struct GifBrowser {
     layout: Masonry,
     layout_dirty: bool,
     viewport: (f32, f32),
+    width: f32,
     tile_size: u16,
-    slider: SliderTrack,
-    sliding: bool,
     focused: Option<usize>,
     selection: Option<FxHashMap<Arc<str>, Gif>>,
     klipy: Klipy,
@@ -98,7 +95,7 @@ pub struct GifBrowser {
     scroll: ScrollHandle,
     tagging: Option<Tagging>,
     tag_editor: Option<TagEditor>,
-    panel: Option<Panel>,
+    tags_shown: bool,
     armed_delete: Option<Arc<str>>,
     armed_clear: bool,
     status: Option<SharedString>,
@@ -169,8 +166,7 @@ impl GifBrowser {
             layout: Masonry::default(),
             layout_dirty: true,
             viewport: (0.0, 0.0),
-            slider: SliderTrack::default(),
-            sliding: false,
+            width: 0.0,
             focused: None,
             selection: None,
             klipy: Klipy::default(),
@@ -178,7 +174,7 @@ impl GifBrowser {
             scroll: ScrollHandle::new(),
             tagging: None,
             tag_editor: None,
-            panel: None,
+            tags_shown: false,
             armed_delete: None,
             armed_clear: false,
             status: None,
@@ -199,12 +195,7 @@ impl GifBrowser {
         }
     }
 
-    pub fn open(
-        &mut self,
-        composer: Entity<TextInput>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn open(&mut self, composer: Entity<TextInput>, window: &mut Window, cx: &mut Context<Self>) {
         self.composer = composer;
         if !self.open {
             self.open = true;
@@ -215,6 +206,22 @@ impl GifBrowser {
             }
         }
         self.focus_search(window, cx);
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    pub fn follow(&mut self, composer: Entity<TextInput>) {
+        self.composer = composer;
+    }
+
+    pub fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let open = self.open;
+        if open {
+            self.escape(window, cx);
+        }
+        open
     }
 
     pub fn send_random_favorite(&mut self, tag: &str, cx: &mut Context<Self>) -> bool {
@@ -238,9 +245,8 @@ impl GifBrowser {
         match event {
             GifEvent::Library(library) => {
                 self.tag_counts = library.tag_counts();
-                if !self.sliding {
-                    self.tile_size = library.tile_size;
-                }
+                self.layout_dirty |= self.tile_size != library.tile_size;
+                self.tile_size = library.tile_size;
                 self.active_tags
                     .retain(|tag| library.find_tag(tag).is_some());
                 self.library = library;
@@ -267,11 +273,10 @@ impl GifBrowser {
         cx.notify();
     }
 
-    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open = false;
         self.tagging = None;
         self.tag_editor = None;
-        self.panel = None;
         self.selection = None;
         self.armed_delete = None;
         self.armed_clear = false;
@@ -313,6 +318,7 @@ impl GifBrowser {
         };
         self.layout_dirty = true;
         if reset {
+            self.tags_shown = false;
             self.focused = None;
             self.scroll.set_offset(point(px(0.0), px(0.0)));
         } else if self.focused.is_some_and(|index| index >= self.items.len()) {
@@ -326,14 +332,6 @@ impl GifBrowser {
         self.client.gifs(GifCommand::SetFavorite {
             gifs: vec![gif],
             favorite,
-        });
-    }
-
-    fn import(&mut self, cx: &mut Context<Self>) {
-        files::pick_one("Import", cx, |this, path, cx| {
-            this.client.gifs(GifCommand::Import(path));
-            this.status = Some("Importing GIFs.".into());
-            cx.notify();
         });
     }
 
@@ -353,7 +351,7 @@ fn random_index(len: usize) -> Option<usize> {
     (len > 0).then(|| (RandomState::new().hash_one(len) % len as u64) as usize)
 }
 
-fn import_summary(report: &ImportReport) -> String {
+pub fn import_summary(report: &ImportReport) -> String {
     let mut summary = format!(
         "Imported {} GIFs and {} tags, skipped {} duplicates.",
         report.imported, report.tags, report.skipped

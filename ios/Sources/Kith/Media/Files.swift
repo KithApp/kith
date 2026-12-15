@@ -133,15 +133,24 @@ func exportFile(_ file: URL) async -> Saved {
 @MainActor
 func share(_ file: URL, _ name: String) async -> Bool {
     guard let copy = await offer(file, name) else { return false }
-    return present(UIActivityViewController(activityItems: [copy], applicationActivities: nil))
+    return share(copy)
+}
+
+@MainActor
+func share(_ file: URL) -> Bool {
+    present(UIActivityViewController(activityItems: [file], applicationActivities: nil))
 }
 
 @MainActor
 func openElsewhere(_ file: URL, _ name: String) async -> Bool {
-    guard let copy = await offer(file, name), QLPreviewController.canPreview(copy as NSURL) else {
-        return false
-    }
-    let source = PreviewSource(copy)
+    guard let copy = await offer(file, name) else { return false }
+    return preview(copy)
+}
+
+@MainActor
+func preview(_ file: URL) -> Bool {
+    guard QLPreviewController.canPreview(file as NSURL) else { return false }
+    let source = PreviewSource(file)
     let preview = QLPreviewController()
     preview.dataSource = source
     PreviewSource.current = source

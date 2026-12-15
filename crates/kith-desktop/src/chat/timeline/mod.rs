@@ -96,15 +96,17 @@ pub fn render_row(view: &ChatView, index: usize, cx: &mut Context<ChatView>) -> 
         Row::Notice(row) => notice::render(row, index, cx),
         Row::Hidden => div().into_any_element(),
     };
-    if !unread {
+    let transfers = view.transfers_after(&view.rows, index, cx);
+    if !unread && transfers.is_empty() {
         return row;
     }
     div()
         .flex()
         .flex_col()
         .w_full()
-        .child(marks::render_divider(view, cx))
+        .children(unread.then(|| marks::render_divider(view, cx)))
         .child(row)
+        .children(transfers)
         .into_any_element()
 }
 
@@ -172,6 +174,18 @@ fn day_label(timestamp_ms: u64, now: &ZonedDateTime) -> SharedString {
     } else {
         day.strftime(DATE_FORMAT_YEAR).to_string().into()
     }
+}
+
+pub fn sent_at(row: &Row) -> Option<u64> {
+    match row {
+        Row::Message(message) => Some(message.timestamp_ms),
+        Row::Notice(notice) => Some(notice.timestamp_ms()),
+        Row::DayDivider { .. } | Row::Hidden => None,
+    }
+}
+
+pub fn time_label(timestamp_ms: u64, zone: &TimeZone, clock_24h: bool) -> SharedString {
+    format_time(timestamp_ms, time_format(clock_24h), zone)
 }
 
 pub fn refresh_days(rows: &mut [Row], zone: &TimeZone) {

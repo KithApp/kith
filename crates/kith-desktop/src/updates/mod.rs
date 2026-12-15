@@ -6,14 +6,14 @@ use std::{rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{App, FutureExt, Global, SharedString};
 
-use kith_core::Client;
+use kith_core::{Client, NewVersion, UpdateChannel};
 
-use crate::{BACKGROUND_FLAG, settings::Settings};
+use crate::{BACKGROUND_FLAG, errors, settings::Settings};
 
 use installer::Installer;
 
 pub use installer::run_hooks;
-pub use notice::render as render_notice;
+pub use notice::{open_download, render as render_notice};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const FETCH_LIMIT: Duration = Duration::from_secs(30 * 60);
@@ -29,24 +29,26 @@ pub enum State {
 }
 
 pub struct Updates {
+    client: Rc<Client>,
     installer: Option<Arc<Installer>>,
     state: State,
-    newer: Option<SharedString>,
+    newer: Option<NewVersion>,
     running: bool,
     in_call: bool,
 }
 
 impl Global for Updates {}
 
-pub fn install_waiting(background: bool) -> bool {
+pub fn install_waiting(channel: UpdateChannel, background: bool) -> bool {
     let arguments: &[&str] = if background { &[BACKGROUND_FLAG] } else { &[] };
-    Installer::find().is_some_and(|installer| installer.install(arguments) == Ok(true))
+    Installer::find().is_some_and(|installer| installer.install(channel, arguments) == Ok(true))
 }
 
 pub fn start(client: Rc<Client>, cx: &mut App) {
     let installer = Installer::find().map(Arc::new);
     let installed = installer.is_some();
     cx.set_global(Updates {
+        client,
         installer,
         state: State::Idle,
         newer: None,
@@ -55,22 +57,36 @@ pub fn start(client: Rc<Client>, cx: &mut App) {
     });
     cx.spawn(async move |cx| {
         loop {
-            if installed {
-                cx.update(fetch);
-            } else if cx.update(|cx| cx.global::<Settings>().version_notices)
-                && let Some(version) = client.newer_version().await
-            {
-                cx.update(|cx| cx.global_mut::<Updates>().newer = Some(version.into()));
-            }
+            cx.update(|cx| {
+                if installed || cx.global::<Settings>().version_notices {
+                    fetch(cx);
+                }
+            });
             cx.background_executor().timer(CHECK_INTERVAL).await;
         }
     })
     .detach();
 }
 
-pub fn state(cx: &App) -> Option<State> {
-    let updates = cx.global::<Updates>();
-    updates.installer.as_ref().map(|_| updates.state.clone())
+pub fn channel_changed(cx: &mut App) {
+    let updates = cx.global_mut::<Updates>();
+    updates.newer = None;
+    updates.state = State::Idle;
+    if updates.installer.is_some() || cx.global::<Settings>().version_notices {
+        check(cx);
+    }
+}
+
+pub fn state(cx: &App) -> State {
+    cx.global::<Updates>().state.clone()
+}
+
+pub fn installs_itself(cx: &App) -> bool {
+    cx.global::<Updates>().installer.is_some()
+}
+
+pub fn newer(cx: &App) -> Option<NewVersion> {
+    cx.global::<Updates>().newer.clone()
 }
 
 pub fn can_restart(cx: &App) -> bool {
@@ -93,7 +109,8 @@ pub fn restart(cx: &mut App) {
     let Some(installer) = updates.installer.as_ref().filter(|_| !updates.in_call) else {
         return;
     };
-    match installer.install(&[]) {
+    let channel = cx.global::<Settings>().update_channel;
+    match installer.install(channel, &[]) {
         Ok(true) => cx.quit(),
         Ok(false) => check(cx),
         Err(error) => cx.global_mut::<Updates>().state = State::Failed(error.into()),
@@ -101,20 +118,39 @@ pub fn restart(cx: &mut App) {
 }
 
 fn fetch(cx: &mut App) {
-    let updates = cx.global::<Updates>();
-    let Some(installer) = updates.installer.clone().filter(|_| !updates.running) else {
+    let channel = cx.global::<Settings>().update_channel;
+    let updates = cx.global_mut::<Updates>();
+    if std::mem::replace(&mut updates.running, true) {
         return;
-    };
-    cx.global_mut::<Updates>().running = true;
-    let fetched = cx
-        .background_executor()
-        .spawn(async move { installer.fetch() })
-        .with_timeout(FETCH_LIMIT, cx.background_executor());
+    }
+    let installer = updates.installer.clone();
+    let found = updates.client.newer_version(channel);
     cx.spawn(async move |cx| {
-        let fetched = fetched.await.unwrap_or_else(|_| Err(TOO_SLOW.into()));
+        let found = found
+            .await
+            .map_err(|error| errors::sentence(&error).to_string());
+        let fetched = match (&found, installer) {
+            (Err(error), _) => Err(error.clone()),
+            (Ok(None), _) | (_, None) => Ok(None),
+            (Ok(Some(newer)), Some(installer)) => {
+                let tag = newer.tag.clone();
+                cx.background_executor()
+                    .spawn(async move { installer.fetch(&tag) })
+                    .with_timeout(FETCH_LIMIT, cx.background_executor())
+                    .await
+                    .unwrap_or_else(|_| Err(TOO_SLOW.into()))
+            }
+        };
         cx.update(|cx| {
+            let chosen = cx.global::<Settings>().update_channel;
             let updates = cx.global_mut::<Updates>();
             updates.running = false;
+            if chosen != channel {
+                return fetch(cx);
+            }
+            if let Ok(newer) = found {
+                updates.newer = newer;
+            }
             updates.state = after(updates.state.clone(), fetched);
         });
     })

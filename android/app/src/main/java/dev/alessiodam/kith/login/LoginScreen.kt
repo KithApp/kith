@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
@@ -38,7 +37,6 @@ import dev.alessiodam.kith.ui.TextLink
 import dev.alessiodam.kith.ui.Wordmark
 
 private val FormWidth = 420.dp
-private val WordmarkInset = 10.dp
 
 @Composable
 fun LoginScreen(state: LoginState, onScan: () -> Unit = {}, onBack: (() -> Unit)? = null) {
@@ -81,11 +79,7 @@ fun AuthPage(content: @Composable ColumnScope.() -> Unit) {
                     Alignment.CenterVertically,
                 ),
             ) {
-                Wordmark(
-                    Modifier
-                        .offset(x = -WordmarkInset)
-                        .padding(bottom = Sizes.Padding),
-                )
+                Wordmark(Modifier.padding(bottom = Sizes.Padding))
                 content()
             }
         }

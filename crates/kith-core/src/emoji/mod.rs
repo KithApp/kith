@@ -30,7 +30,9 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::{Error, Event, MediaRef, avatar};
+use crate::{Error, Event, MediaRef, account_data, avatar, working};
+
+const ENABLE_ACTION: &str = "change where the emoji pack is used";
 
 pub use edit::{EditReport, ExistingImage, PackEdit};
 pub use library::{ManagedPack, PackEntry, PackLibrary, PackRef, PackRoom, PackUsage};
@@ -44,6 +46,7 @@ pub use stickers::{Sticker, StickerPack};
 pub use text::{expand_shortcodes, is_jumbo};
 pub use unicode::{EmojiCategory, SKIN_TONES, search, tone_sample, unicode_shortcode};
 
+pub(crate) use batch::object_entry;
 pub(crate) use packs::PackLoader;
 pub(crate) use text::{has_custom_candidates, mark_emoticons, message};
 
@@ -206,6 +209,7 @@ impl Emojis {
     pub fn handle(&self, command: EmojiCommand) {
         let client = self.client.clone();
         let events = self.events.clone();
+        let working = working::start(&command, &events);
         match command {
             EmojiCommand::LoadPacks(room_id) => {
                 let loader = self.loader.clone();
@@ -262,7 +266,17 @@ impl Emojis {
                     return;
                 };
                 tokio::spawn(async move {
-                    match edit::set_enabled(&client, &room_id, &state_key, on).await {
+                    let _working = working;
+                    match account_data::enable_pack(
+                        &client,
+                        &packs::ENABLED_TYPES,
+                        &room_id,
+                        &state_key,
+                        on,
+                        ENABLE_ACTION,
+                    )
+                    .await
+                    {
                         Ok(()) => send(&events, EmojiEvent::PacksChanged),
                         Err(error) => {
                             let _ = events.send(Event::Failed(error));
@@ -315,7 +329,10 @@ impl Emojis {
             }
             EmojiCommand::EditPack { pack, edits } => {
                 let writer = self.writer();
-                tokio::spawn(async move { writer.edit(pack, edits).await });
+                tokio::spawn(async move {
+                    let _working = working;
+                    writer.edit(pack, edits).await
+                });
             }
             EmojiCommand::CreatePack {
                 room_id,
@@ -323,7 +340,10 @@ impl Emojis {
                 image,
             } => {
                 let writer = self.writer();
-                tokio::spawn(async move { writer.create(room_id, name, image).await });
+                tokio::spawn(async move {
+                    let _working = working;
+                    writer.create(room_id, name, image).await
+                });
             }
             EmojiCommand::CopyEmoji {
                 from,
@@ -332,7 +352,10 @@ impl Emojis {
                 keep,
             } => {
                 let writer = self.writer();
-                tokio::spawn(async move { writer.transfer(from, to, shortcodes, keep).await });
+                tokio::spawn(async move {
+                    let _working = working;
+                    writer.transfer(from, to, shortcodes, keep).await
+                });
             }
         }
     }

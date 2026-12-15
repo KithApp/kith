@@ -33,11 +33,13 @@ A Matrix client for text, voice and video. Spaces, rooms, direct messages, calls
 
 -   :fontawesome-brands-linux: **Linux**
 
-    Ubuntu, Debian, Mint and Pop!_OS, 64-bit
+    Ubuntu, Debian, Arch, Fedora and more, 64-bit
 
-    [Download for Linux](https://github.com/alessiodam/kith/releases){ .md-button .md-button--primary data-asset="_amd64.deb" }
+    ```sh
+    curl -fsSL https://kith.alessiodam.dev/install.sh | sh
+    ```
 
-    [How to install](install.md#ubuntu-and-debian), [Arch Linux](install.md#arch-linux), [other Linux](install.md#other-linux)
+    [How to install](install.md#linux)
 
 -   :fontawesome-brands-android: **Android**
 

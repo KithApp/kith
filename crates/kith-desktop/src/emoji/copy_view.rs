@@ -1,4 +1,7 @@
-use gpui::{AnyElement, Context, MouseButton, SharedString, Window, div, prelude::*, px, rgb};
+use gpui::{
+    AnyElement, Context, MouseButton, SharedString, Window, anchored, deferred, div, prelude::*,
+    px, rgb,
+};
 use kith_core::{PackRef, PackUsage, one_line, shortcode_problem, unique_shortcode};
 
 use crate::{
@@ -13,6 +16,9 @@ use super::{
     render_emoji,
 };
 
+const WIDTH: f32 = 360.0;
+const WINDOW_MARGIN: f32 = 8.0;
+const LAYER: usize = 3;
 const GAP: f32 = 12.0;
 const PREVIEW_SIZE: f32 = 48.0;
 const LIST_HEIGHT: f32 = 200.0;
@@ -72,15 +78,22 @@ impl Render for CopyDialog {
         } else {
             "Nothing is uploaded again."
         };
-        ui::dialog_layer("emoji-copy-backdrop")
-            .on_mouse_down(MouseButton::Left, |_, window, cx| close(window, cx))
-            .child(
-                ui::dialog(title, hint, body)
-                    .track_focus(&self.focus)
-                    .key_context(CONTEXT)
-                    .on_action(|_: &CloseCopyDialog, window, cx| close(window, cx))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
-            )
+        deferred(
+            anchored()
+                .position(self.position)
+                .snap_to_window_with_margin(px(WINDOW_MARGIN))
+                .child(
+                    ui::dialog(title, hint, body)
+                        .occlude()
+                        .w(px(WIDTH))
+                        .track_focus(&self.focus)
+                        .key_context(CONTEXT)
+                        .on_action(|_: &CloseCopyDialog, window, cx| close(window, cx))
+                        .on_mouse_down_out(|_, window, cx| close(window, cx))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+                ),
+        )
+        .with_priority(LAYER)
     }
 }
 

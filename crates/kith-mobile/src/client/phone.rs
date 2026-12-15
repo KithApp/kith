@@ -6,6 +6,10 @@ impl Client {
         self.0.set_awake(awake);
     }
 
+    pub fn set_quiet_beside_computer(&self, quiet: bool) {
+        self.0.set_quiet_beside_computer(quiet);
+    }
+
     pub fn reconnect(&self) {
         self.0.reconnect();
     }
@@ -20,9 +24,11 @@ impl Client {
 
     pub async fn newer_version(&self) -> Option<String> {
         self.0
-            .newer_version()
+            .newer_version(kith_core::UpdateChannel::Stable)
             .await
-            .map(|version| version.to_string())
+            .ok()
+            .flatten()
+            .map(|found| found.version.to_string())
     }
 
     pub fn browser_returned(&self, url: String) -> bool {

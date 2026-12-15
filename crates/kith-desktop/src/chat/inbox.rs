@@ -50,6 +50,7 @@ impl ChatView {
     }
 
     pub fn show_inbox(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_pages();
         self.switch_space(None, false, window, cx);
         self.close_room();
         self.page = Some(Page::Inbox);

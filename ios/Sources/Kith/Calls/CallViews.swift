@@ -4,49 +4,9 @@ import SwiftUI
 
 private let stripHeight: CGFloat = 112
 private let stripShape: CGFloat = 3 / 4
-
-struct CallStatus: View {
-    let model: CallModel
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            Line(text(context.date), style: .label, color: Palette.live)
-        }
-    }
-
-    private func text(_ now: Date) -> String {
-        switch model.state?.connection {
-        case .connecting: "Connecting"
-        case .reconnecting: "Reconnecting"
-        default: model.startedAt.map { callLength(Int(now.timeIntervalSince($0))) } ?? "Connected"
-        }
-    }
-}
-
-struct CallBar: View {
-    let state: AppState
-
-    var body: some View {
-        let model = state.call
-        if let call = model.state {
-            HStack(spacing: Sizes.gap) {
-                Glyph(Icons.volume, color: Palette.live)
-                Line(state.placeName(call.roomId))
-                CallStatus(model: model).frame(maxWidth: .infinity, alignment: .leading)
-                IconButton(call.muted ? Icons.microphoneOff : Icons.microphone, call.muted ? "Unmute" : "Mute", color: call.muted ? Palette.error : Palette.text) {
-                    model.toggleMute()
-                }
-                IconButton(Icons.hangUp, "Disconnect", color: Palette.error) { state.client.leaveCall() }
-            }
-            .padding(.leading, Sizes.padding)
-            .padding(.trailing, Sizes.gap / 2)
-            .background(Palette.field.ignoresSafeArea(edges: .top))
-            .contentShape(Rectangle())
-            .onTapGesture { model.show(true) }
-            .accessibilityAction(named: "Open the call") { model.show(true) }
-        }
-    }
-}
+private let besideFrom: CGFloat = 560
+private let tilesFrom: CGFloat = 340
+private let tilesShare: CGFloat = 0.36
 
 struct CallScreen: View {
     let state: AppState
@@ -72,13 +32,51 @@ struct CallScreen: View {
                 .overlay(alignment: .bottomLeading) {
                     CallStatus(model: model).padding(.leading, Sizes.row + Sizes.gap * 1.5).padding(.bottom, Sizes.gap / 2)
                 }
-                CallTiles(call: call, model: model, front: device.front) { state.show(.sound(userId: $0.userId, name: $0.name)) }
-                    .frame(maxHeight: .infinity)
+                CallSpace(state: state, call: call, front: device.front)
                 CallControls(state: state, call: call, device: device)
             }
             .background(Palette.background.ignoresSafeArea())
-            .accessibilityAction(.escape) { if model.focused != nil { model.focused = nil } else { model.show(false) } }
+            .accessibilityAction(.escape) { goBack(model) }
         }
+    }
+
+    private func goBack(_ model: CallModel) {
+        if model.sounds.shown, model.sounds.editor != nil {
+            model.sounds.close()
+        } else if model.sounds.shown {
+            model.sounds.show(false)
+        } else if model.focused != nil {
+            model.focused = nil
+        } else {
+            model.show(false)
+        }
+    }
+}
+
+private struct CallSpace: View {
+    let state: AppState
+    let call: CallState
+    let front: Bool
+    @State private var size = CGSize.zero
+
+    var body: some View {
+        let sounding = call.sounds && state.call.sounds.shown
+        let beside = sounding && size.width >= besideFrom
+        let above = sounding && !beside
+        let layout = beside ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        layout {
+            if !above || size.height >= tilesFrom {
+                CallTiles(call: call, model: state.call, front: front, small: above) {
+                    state.show(.sound(userId: $0.userId, name: $0.name))
+                }
+                .frame(maxWidth: .infinity, maxHeight: above ? size.height * tilesShare : .infinity)
+            }
+            if sounding {
+                SoundPanel(state: state, call: call).frame(maxWidth: beside ? Sizes.sidePane : .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
     }
 }
 
@@ -86,6 +84,7 @@ private struct CallTiles: View {
     let call: CallState
     let model: CallModel
     let front: Bool
+    let small: Bool
     let onSound: (Tile) -> Void
     @State private var size = CGSize(width: 1, height: 1)
 
@@ -96,7 +95,7 @@ private struct CallTiles: View {
             if let main = all.first(where: { $0.key == model.focused }) {
                 VStack(spacing: Sizes.gap) {
                     CallTile(tile: main, mirrored: mirrored(main), onSound: { onSound(main) }) { model.focused = nil }
-                    if all.count > 1 {
+                    if all.count > 1, !small {
                         ScrollView(.horizontal) {
                             HStack(spacing: Sizes.gap) {
                                 ForEach(all.filter { $0 != main }) { tile in
@@ -152,6 +151,13 @@ struct CallControls: View {
                 if call.camera { state.client.setCamera(on: false) } else { askCamera() }
             }
             Spacer()
+            if call.sounds {
+                IconButton(Icons.music, "Soundboard", color: Palette.text, selected: model.sounds.shown) {
+                    UIApplication.shared.hideKeyboard()
+                    model.sounds.show(!model.sounds.shown)
+                }
+                Spacer()
+            }
             IconButton(routeIcon(device.routes.chosen), "Sound output", color: Palette.text) { choosing = true }
             Spacer()
             IconButton(Icons.hangUp, "Disconnect", color: Palette.error) { state.client.leaveCall() }

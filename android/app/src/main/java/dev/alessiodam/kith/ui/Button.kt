@@ -26,7 +26,7 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 
-private const val DISABLED_ALPHA = 0.4f
+const val DISABLED_ALPHA = 0.4f
 private val MinWidth = 72.dp
 
 enum class ButtonKind(val background: Color, val text: Color) {
@@ -46,23 +46,25 @@ fun Button(
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
 ) {
+    val muted = !enabled && kind == ButtonKind.Primary
+    val color = if (muted) Palette.Muted else kind.text
     Row(
         modifier
             .defaultMinSize(minWidth = MinWidth, minHeight = Sizes.Row)
-            .alpha(if (enabled) 1f else DISABLED_ALPHA)
+            .alpha(if (enabled || muted) 1f else DISABLED_ALPHA)
             .clip(Shapes.Small)
-            .background(kind.background)
+            .background(if (muted) Palette.Field else kind.background)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = Sizes.Padding, vertical = Sizes.Gap),
         horizontalArrangement = Arrangement.spacedBy(Sizes.Gap, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.invoke()
-        icon?.let { Glyph(it, color = kind.text) }
+        icon?.let { Glyph(it, color = color) }
         Line(
             label,
             style = LocalType.current.body.copy(fontWeight = FontWeight.Medium),
-            color = kind.text,
+            color = color,
         )
     }
 }

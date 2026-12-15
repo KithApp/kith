@@ -1,10 +1,10 @@
 use std::{path::PathBuf, sync::Arc};
 
 use gpui::{
-    AnyElement, Context, Entity, Focusable, KeyDownEvent, SharedString, Subscription, Window, div,
-    prelude::*, px, rgb,
+    AnyElement, Context, Div, Entity, Focusable, KeyDownEvent, SharedString, Stateful,
+    Subscription, Window, div, prelude::*, px, rgb,
 };
-use kith_core::{AccountCommand, Contact, IdentityCommand, SecurityCommand};
+use kith_core::{AccountCommand, Contact, GifCommand, IdentityCommand, SecurityCommand};
 
 use crate::{
     files,
@@ -13,13 +13,16 @@ use crate::{
     ui::{ButtonKind, button, dialog, dialog_layer, switch},
 };
 
-use super::view::{SettingsEvent, SettingsView};
+use super::{
+    recovery_key::KeyPlace,
+    view::{SettingsEvent, SettingsView},
+};
 
 const GAP: f32 = 8.0;
 const KEY_FILE: &str = "kith-keys.txt";
 const DIFFERENT: &str = "The two entries are not the same.";
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub enum Ask {
     ChangePassword,
     AddEmail,
@@ -27,11 +30,13 @@ pub enum Ask {
     PublishPhone(Contact),
     Deactivate,
     LogOutEverywhere,
-    RenameSession(Arc<str>),
+    RenameSession { id: Arc<str>, name: SharedString },
     SignOutSession { id: Arc<str>, name: SharedString },
     ExportKeys,
     ImportKeys(PathBuf),
     BackupOff,
+    DeleteGifs,
+    UnlockMessages,
     ResetEncryption,
     AppPassword,
     RemoveAppPassword,
@@ -61,20 +66,33 @@ impl Ask {
         )
     }
 
+    fn opens_in_page(&self) -> bool {
+        matches!(
+            self,
+            Self::AddEmail
+                | Self::AddPhone
+                | Self::PublishPhone(_)
+                | Self::RenameSession { .. }
+                | Self::UnlockMessages
+        )
+    }
+
     fn fields(&self) -> &'static [(&'static str, bool)] {
         match self {
             Self::ChangePassword => &[("New password", true), ("New password again", true)],
             Self::AddEmail => &[("Email address", false)],
             Self::AddPhone => &[("Country, like BE", false), ("Phone number", false)],
             Self::PublishPhone(_) => &[("Country, like BE", false)],
-            Self::RenameSession(_) => &[("Session name", false)],
+            Self::RenameSession { .. } => &[("Session name", false)],
             Self::AppPassword => &[("App password", true), ("App password again", true)],
             Self::ExportKeys => &[("Passphrase", true), ("Passphrase again", true)],
             Self::ImportKeys(_) => &[("Passphrase", true)],
+            Self::UnlockMessages => &[("Recovery key", true)],
             Self::Deactivate
             | Self::LogOutEverywhere
             | Self::SignOutSession { .. }
             | Self::BackupOff
+            | Self::DeleteGifs
             | Self::ResetEncryption
             | Self::RemoveAppPassword => &[],
         }
@@ -132,7 +150,7 @@ impl Ask {
                 "All your devices are logged out, this one too. Make sure you have your recovery key, or you lose your encrypted messages.",
                 "Log out everywhere",
             ),
-            Self::RenameSession(_) => plain(
+            Self::RenameSession { .. } => plain(
                 "Rename this session",
                 "People you talk to can see session names, so leave private details out.",
                 "Rename",
@@ -151,6 +169,16 @@ impl Ask {
                 "Import keys",
                 "Enter the passphrase the file was saved with.",
                 "Import",
+            ),
+            Self::UnlockMessages => plain(
+                "Unlock encrypted messages",
+                "Enter the recovery key you saved when you set up encryption.",
+                "Unlock",
+            ),
+            Self::DeleteGifs => danger(
+                "Delete all GIFs?".into(),
+                "This removes all favorites, tags and recent GIFs from every account on this computer and from your other devices. GIFs you uploaded stay on your homeserver, because Matrix can't delete media from a client.",
+                "Delete all",
             ),
             Self::BackupOff => danger(
                 "Turn off key backup?".into(),
@@ -191,6 +219,9 @@ impl SettingsView {
                 })
             })
             .collect();
+        if let (Ask::RenameSession { name, .. }, Some(input)) = (&ask, inputs.first()) {
+            input.update(cx, |input, cx| input.set_text(name, window, cx));
+        }
         if let Some(input) = inputs.first() {
             let focus = input.focus_handle(cx);
             window.focus(&focus, cx);
@@ -225,7 +256,7 @@ impl SettingsView {
         });
         match empty {
             Some(focus) => window.focus(&focus, cx),
-            None => self.accept_prompt(cx),
+            None => self.accept_prompt(window, cx),
         }
     }
 
@@ -243,7 +274,7 @@ impl SettingsView {
         }
     }
 
-    fn accept_prompt(&mut self, cx: &mut Context<Self>) {
+    fn accept_prompt(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(prompt) = &mut self.prompt else {
             return;
         };
@@ -270,6 +301,8 @@ impl SettingsView {
         let Some(prompt) = self.prompt.take() else {
             return;
         };
+        let focus = self.focus_handle(cx);
+        window.focus(&focus, cx);
         self.run(prompt.ask, values, prompt.option, cx);
         cx.notify();
     }
@@ -300,8 +333,8 @@ impl SettingsView {
                 self.client.logout_everywhere();
                 cx.emit(SettingsEvent::Close);
             }
-            Ask::RenameSession(device_id) => self.client.security(SecurityCommand::RenameDevice {
-                device_id,
+            Ask::RenameSession { id, .. } => self.client.security(SecurityCommand::RenameDevice {
+                device_id: id,
                 name: value,
             }),
             Ask::SignOutSession { id, .. } => self.client.security(SecurityCommand::SignOut {
@@ -323,17 +356,80 @@ impl SettingsView {
             }),
             Ask::AppPassword => self.client.protect_storage(Some(value)),
             Ask::RemoveAppPassword => self.client.protect_storage(None),
+            Ask::UnlockMessages => {
+                self.status = Some("Unlocking encrypted messages".into());
+                self.client.recover(value);
+            }
+            Ask::DeleteGifs => {
+                self.client.gifs(GifCommand::DeleteAll);
+                self.status = Some("Deleted all GIFs.".into());
+            }
             Ask::BackupOff => self.client.security(SecurityCommand::SetKeyBackup(false)),
             Ask::ResetEncryption => {
-                self.client
-                    .security(SecurityCommand::ResetEncryption { password: None });
-                cx.emit(SettingsEvent::Close);
+                let command = SecurityCommand::ResetEncryption { password: None };
+                self.make_key(KeyPlace::Advanced, command, cx);
             }
         }
     }
 
+    pub(super) fn render_prompt_for(
+        &self,
+        ask: impl Fn(&Ask) -> bool,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let prompt = self.prompt.as_ref().filter(|prompt| ask(&prompt.ask))?;
+        let text = prompt.ask.text();
+        let (note, color) = match &prompt.error {
+            Some(error) => (error.clone(), theme::ERROR),
+            None => (text.hint.into(), theme::MUTED),
+        };
+        Some(
+            div()
+                .on_key_down(cx.listener(Self::tab_to_next_field))
+                .flex()
+                .flex_col()
+                .gap(px(GAP))
+                .pb(px(GAP))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(GAP))
+                        .children(
+                            prompt
+                                .inputs
+                                .iter()
+                                .map(|input| div().flex_1().min_w_0().child(input.clone())),
+                        )
+                        .children(buttons(&text, cx)),
+                )
+                .child(
+                    div()
+                        .whitespace_normal()
+                        .text_size(px(theme::LABEL_TEXT_SIZE))
+                        .text_color(rgb(color))
+                        .child(note),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn tab_to_next_field(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if event.keystroke.key == "tab" {
+            self.next_field(window, cx);
+        }
+    }
+
     pub(super) fn render_prompt(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let prompt = self.prompt.as_ref()?;
+        let prompt = self
+            .prompt
+            .as_ref()
+            .filter(|prompt| !prompt.ask.opens_in_page())?;
         let text = prompt.ask.text();
         let option = prompt.option;
         let body = div()
@@ -367,34 +463,12 @@ impl SettingsView {
                     .flex()
                     .justify_end()
                     .gap(px(GAP))
-                    .child(
-                        button("prompt-cancel", "Cancel", ButtonKind::Quiet).on_click(cx.listener(
-                            |this, _, window, cx| {
-                                this.close_prompt(window, cx);
-                            },
-                        )),
-                    )
-                    .child(
-                        button(
-                            "prompt-accept",
-                            text.accept,
-                            if text.danger {
-                                ButtonKind::Danger
-                            } else {
-                                ButtonKind::Primary
-                            },
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| this.accept_prompt(cx))),
-                    ),
+                    .children(buttons(&text, cx)),
             )
             .into_any_element();
         Some(
             dialog_layer("prompt-backdrop")
-                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "tab" {
-                        this.next_field(window, cx);
-                    }
-                }))
+                .on_key_down(cx.listener(Self::tab_to_next_field))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.close_prompt(window, cx);
                 }))
@@ -402,4 +476,21 @@ impl SettingsView {
                 .into_any_element(),
         )
     }
+}
+
+fn buttons(text: &Text, cx: &mut Context<SettingsView>) -> [Stateful<Div>; 2] {
+    let kind = if text.danger {
+        ButtonKind::Danger
+    } else {
+        ButtonKind::Primary
+    };
+    [
+        button("prompt-cancel", "Cancel", ButtonKind::Quiet).on_click(cx.listener(
+            |this, _, window, cx| {
+                this.close_prompt(window, cx);
+            },
+        )),
+        button("prompt-accept", text.accept, kind)
+            .on_click(cx.listener(|this, _, window, cx| this.accept_prompt(window, cx))),
+    ]
 }

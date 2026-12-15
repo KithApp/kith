@@ -86,10 +86,7 @@ pub(super) async fn send(
     gif: &Gif,
     uploads: &Uploads,
 ) -> Result<(), Error> {
-    let failed = |message: &str| Error::Matrix {
-        action: SEND_ACTION,
-        message: message.into(),
-    };
+    let failed = |message: &str| Error::text(SEND_ACTION, message);
     let room = RoomId::parse(room_id)
         .ok()
         .and_then(|room_id| client.get_room(&room_id))

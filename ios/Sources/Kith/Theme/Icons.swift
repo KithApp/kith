@@ -3,6 +3,7 @@ struct Icon: Hashable {
 }
 
 enum Icons {
+    static let music = Icon(glyph: "\u{f0387}")
     static let microphone = Icon(glyph: "\u{f036e}")
     static let microphoneOff = Icon(glyph: "\u{f036d}")
     static let headphones = Icon(glyph: "\u{f02cb}")

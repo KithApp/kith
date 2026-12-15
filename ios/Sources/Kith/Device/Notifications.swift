@@ -5,6 +5,7 @@ private let messages = "messages"
 private let answerAction = "answer"
 private let readAction = "read"
 private let incomingCall = "incoming-call"
+private let offerPrefix = "offer "
 private let roomKey = "room"
 private let threadKey = "thread"
 private let avatarSide = 128
@@ -28,18 +29,36 @@ enum MessageNotifications {
     }
 
     static func post(
-        direct: Bool, roomId: String, threadId: String?, senderName: String, roomName: String, body: String
+        direct: Bool, roomId: String, threadId: String?, senderName: String, roomName: String, body: String,
+        quiet: Bool
     ) {
         let content = UNMutableNotificationContent()
         content.title = direct ? senderName : roomName
         if !direct { content.subtitle = senderName }
         content.body = body
-        content.sound = .default
+        content.sound = quiet ? nil : .default
+        content.interruptionLevel = quiet ? .passive : .active
         content.threadIdentifier = NotificationPlace(roomId: roomId, threadId: threadId).tag
         content.categoryIdentifier = messages
         content.userInfo = [roomKey: roomId, threadKey: threadId ?? ""]
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
+    }
+
+    static func offer(_ id: String, title: String, body: String, roomId: String?) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        if let roomId { content.userInfo = [roomKey: roomId] }
+        UNUserNotificationCenter.current()
+            .add(UNNotificationRequest(identifier: offerPrefix + id, content: content, trigger: nil))
+    }
+
+    static func clearOffer(_ id: String) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [offerPrefix + id])
+        center.removeDeliveredNotifications(withIdentifiers: [offerPrefix + id])
     }
 
     static func ringing(_ call: IncomingCall?) {
@@ -56,6 +75,10 @@ enum MessageNotifications {
         content.interruptionLevel = .timeSensitive
         content.userInfo = [roomKey: call.roomId]
         center.add(UNNotificationRequest(identifier: incomingCall, content: content, trigger: nil))
+    }
+
+    static func presentation(_ notification: UNNotification) -> UNNotificationPresentationOptions {
+        notification.request.content.interruptionLevel == .passive ? [.list] : [.banner, .list, .sound]
     }
 
     static func clear(_ roomId: String) {

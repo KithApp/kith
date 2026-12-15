@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import dev.alessiodam.kith.core.Connection
 import dev.alessiodam.kith.core.RecoveryStatus
+import dev.alessiodam.kith.theme.Icon
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
@@ -52,6 +53,7 @@ fun RoomsScreen(
     newVersion: String?,
     actions: RoomsActions,
     modifier: Modifier = Modifier,
+    requests: @Composable () -> Unit = {},
 ) {
     Row(
         modifier
@@ -84,7 +86,10 @@ fun RoomsScreen(
             if (LocalConfiguration.current.screenHeightDp >= TALL_ENOUGH) {
                 EncryptionLine(view.recovery, actions.encryption)
             }
-            newVersion?.let { VersionLine(it, actions) }
+            requests()
+            newVersion?.let {
+                AskLine(Icons.Package, "Get Kith $it", null, actions.download, actions.dismissVersion)
+            }
             view.own?.let { UserPanel(it, actions) }
         }
     }
@@ -114,13 +119,16 @@ private fun SidebarList(view: RoomsView, actions: RoomsActions) {
         return
     }
     val rows = view.navigation.sidebar
-    if (rows.isEmpty()) {
+    if (rows.all { it is SidebarRow.MyDevices }) {
         val text = if (view.space == null) {
             "No rooms or direct messages yet."
         } else {
             "No rooms here yet."
         }
-        Note(text, Modifier.padding(Sizes.FieldPadding))
+        Column(Modifier.padding(vertical = Sizes.Gap)) {
+            rows.forEach { SidebarItem(it, view, actions) }
+            Note(text, Modifier.padding(Sizes.FieldPadding))
+        }
         return
     }
     key(view.space) {
@@ -170,13 +178,17 @@ private fun EncryptionLine(recovery: RecoveryStatus, onOpen: (RecoveryStatus) ->
 }
 
 @Composable
-private fun VersionLine(version: String, actions: RoomsActions) {
+fun AskLine(
+    icon: Icon,
+    label: String,
+    detail: String?,
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     Separator()
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            MenuRow(Icons.Package, "Get Kith $version", actions.download)
-        }
-        IconButton(Icons.Close, "Dismiss", actions.dismissVersion)
+        Box(Modifier.weight(1f)) { MenuRow(icon, label, onAccept, detail = detail) }
+        IconButton(Icons.Close, "Not now", onDismiss)
     }
 }
 

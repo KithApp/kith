@@ -42,7 +42,7 @@ pub(super) fn image_entries(content: &Value, shortcodes: &[String]) -> Vec<(Stri
         .collect()
 }
 
-pub(super) fn object_entry<'a>(value: &'a mut Value, key: &str) -> &'a mut Value {
+pub(crate) fn object_entry<'a>(value: &'a mut Value, key: &str) -> &'a mut Value {
     if !value.is_object() {
         *value = json!({});
     }

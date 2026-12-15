@@ -29,6 +29,7 @@ final class AppState {
     let blocks = Blocks()
     let packs: PacksModel
     let files: MediaFiles
+    let transfers: TransfersModel
     let player = ClipPlayer()
     @ObservationIgnored let avatars: Avatars
     @ObservationIgnored let pictures: Pictures
@@ -55,6 +56,7 @@ final class AppState {
     @ObservationIgnored var followed: String?
     @ObservationIgnored var pendingOpen: String?
     private var before: Screen?
+    @ObservationIgnored private var reports: ProblemReports?
 
     init(_ client: Client) {
         self.client = client
@@ -66,6 +68,7 @@ final class AppState {
         call = CallModel(client)
         packs = PacksModel(client, toasts)
         files = MediaFiles(client, toasts)
+        transfers = TransfersModel(client, toasts)
         avatars = Avatars(avatars: { client.loadAvatar(media: $0, size: $1) })
         pictures = Pictures { client.loadMedia(media: $0, thumbnail: $1) }
         emoji = EmojiModel(client)
@@ -121,8 +124,21 @@ final class AppState {
     }
 
     func mayNotify(_ event: Event) -> Bool {
-        guard case .notification(_, _, let senderId, _, _, _, _, _) = event else { return true }
+        guard case .notification(_, _, let senderId, _, _, _, _, _, _) = event else { return true }
         return preferences.now.notifications && blocks.person(senderId) == nil
+    }
+
+    func answerReports(_ share: Bool) {
+        change {
+            $0.sharesReports = share
+            $0.reportsSince = share ? .now : nil
+        }
+        startReports()
+    }
+
+    func startReports() {
+        reports?.stop()
+        reports = ProblemReports.start(client, since: preferences.now.reportsSince)
     }
 
     func applyPrivacy() {
@@ -130,6 +146,13 @@ final class AppState {
             readReceipts: preferences.now.readReceipts,
             typing: preferences.now.typingNotices
         )
+        client.setHidesAddress(
+            inCalls: preferences.now.hidesAddressInCalls, inFiles: preferences.now.hidesAddress
+        )
+    }
+
+    func keepScreenOn() {
+        UIApplication.shared.isIdleTimerDisabled = call.state != nil || transfers.running
     }
 
     func addAccount() {
@@ -194,6 +217,9 @@ final class AppState {
         page = nil
         manage = nil
         rules = nil
+        transfers.reset()
+        call.elsewhere = nil
+        keepScreenOn()
         before = nil
         let fresh = SettingsModel(client, toasts)
         fresh.failed = settings.failed

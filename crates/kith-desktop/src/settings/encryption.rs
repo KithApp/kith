@@ -6,8 +6,11 @@ use crate::{files, icons};
 use super::{
     controls::{Page, button, danger_button, group, note, page, row, status},
     prompt::Ask,
+    recovery_key::KeyPlace,
     view::{SettingsEvent, SettingsView},
 };
+
+const WORKING: &str = "Working";
 
 impl SettingsView {
     pub fn set_recovery(&mut self, status: RecoveryStatus, cx: &mut Context<Self>) {
@@ -78,28 +81,46 @@ impl SettingsView {
                 None => status(icons::DOWNLOAD, "Key backup", checking, true),
             },
         ];
+        let making = self.shown_key.is_waiting();
         let mut actions = Vec::new();
         match recovery {
             RecoveryStatus::Incomplete => actions.push(row(
                 "Unlock with your recovery key",
                 "Enter the key you saved when you set up recovery. It is then kept in your keyring so this device unlocks by itself.",
-                button("open-encryption", "Unlock", true, Box::new(|_, _, _, cx| cx.emit(SettingsEvent::OpenEncryption)), cx),
+                button("unlock-messages", "Unlock", true, Box::new(|this, _, window, cx| this.ask(Ask::UnlockMessages, window, cx)), cx),
             )),
             RecoveryStatus::Disabled => actions.push(row(
                 "Set up recovery",
                 "Makes a recovery key so you can read your messages on new devices. The key is kept in your keyring.",
-                button("open-encryption", "Set up", true, Box::new(|_, _, _, cx| cx.emit(SettingsEvent::OpenEncryption)), cx),
+                button("set-up-recovery", "Set up", true, Box::new(|this, _, _, _| {
+                    this.show_key_at(KeyPlace::Actions);
+                    this.client.enable_recovery();
+                }), cx),
             )),
             RecoveryStatus::Unfinished => actions.push(row(
                 "Finish setting up recovery",
                 "This device can read your messages, but your key backup is not fully saved in recovery. This saves it again with a new recovery key.",
-                button("finish-recovery", "Finish", true, Box::new(|this, _, _, cx| {
-                    this.client.security(SecurityCommand::ChangeRecoveryKey);
-                    cx.emit(SettingsEvent::Close);
+                button("finish-recovery", if making { WORKING } else { "Finish" }, true, Box::new(|this, _, _, cx| {
+                    this.make_key(KeyPlace::Actions, SecurityCommand::ChangeRecoveryKey, cx);
                 }), cx),
             )),
             RecoveryStatus::Enabled | RecoveryStatus::Unverified | RecoveryStatus::Unknown => {}
         }
+        let missing = self.keys.is_some_and(|(saved, _)| !saved);
+        if recovery == RecoveryStatus::Enabled && missing {
+            actions.push(row(
+                "Add your recovery key",
+                "This device doesn't have it yet. Kith needs it to sync your drafts. Another device shows it in the same place.",
+                button(
+                    "add-key",
+                    "Add",
+                    true,
+                    Box::new(|this, _, window, cx| this.ask(Ask::UnlockMessages, window, cx)),
+                    cx,
+                ),
+            ));
+        }
+        actions.extend(self.render_prompt_for(|ask| matches!(ask, Ask::UnlockMessages), cx));
         if verified == Some(false) || locked {
             actions.push(row(
                 "Verify this device",
@@ -110,7 +131,8 @@ impl SettingsView {
                 }), cx),
             ));
         }
-        if self.keys.is_some_and(|(saved, _)| saved) {
+        let key_open = self.shown_key.is_open(KeyPlace::Actions);
+        if !key_open && self.keys.is_some_and(|(saved, _)| saved) {
             actions.push(row(
                 "Show recovery key",
                 "Shows the key saved in your keyring, so you can copy it somewhere safe.",
@@ -118,14 +140,15 @@ impl SettingsView {
                     "show-key",
                     "Show",
                     false,
-                    Box::new(|this, _, _, cx| {
+                    Box::new(|this, _, _, _| {
+                        this.show_key_at(KeyPlace::Actions);
                         this.client.security(SecurityCommand::ShowRecoveryKey);
-                        cx.emit(SettingsEvent::Close);
                     }),
                     cx,
                 ),
             ));
         }
+        actions.extend(self.render_key(KeyPlace::Actions, cx));
         if actions.is_empty() {
             actions.push(note("Everything is set up. There is nothing to do here."));
         }
@@ -139,11 +162,10 @@ impl SettingsView {
                 "Makes a new key and saves it in your keyring. The old key stops working.",
                 button(
                     "change-key",
-                    "Change",
+                    if making { WORKING } else { "Change" },
                     false,
                     Box::new(|this, _, _, cx| {
-                        this.client.security(SecurityCommand::ChangeRecoveryKey);
-                        cx.emit(SettingsEvent::Close);
+                        this.make_key(KeyPlace::Advanced, SecurityCommand::ChangeRecoveryKey, cx);
                     }),
                     cx,
                 ),
@@ -154,8 +176,9 @@ impl SettingsView {
             "Last resort when you have no other device and no recovery key. Messages you could not read before stay unreadable.",
             danger_button("reset-encryption", "Reset", Box::new(|this, _, window, cx| this.ask(Ask::ResetEncryption, window, cx)), cx),
         ));
+        advanced.extend(self.render_key(KeyPlace::Advanced, cx));
         let backup = self.keys.is_some_and(|(_, backup)| backup);
-        let keys = vec![
+        let mut keys = vec![
             row(
                 "Key backup",
                 "Keeps your message keys on your homeserver, encrypted, so new devices can read older messages.",
@@ -172,7 +195,8 @@ impl SettingsView {
                         "Turn on",
                         false,
                         Box::new(|this, _, _, _| {
-                            this.client.security(SecurityCommand::SetKeyBackup(true))
+                            this.show_key_at(KeyPlace::MessageKeys);
+                            this.client.security(SecurityCommand::SetKeyBackup(true));
                         }),
                         cx,
                     )
@@ -201,6 +225,7 @@ impl SettingsView {
                 ),
             ),
         ];
+        keys.extend(self.render_key(KeyPlace::MessageKeys, cx));
         page(
             "Encryption",
             "Keep your encrypted messages readable on every device you sign in to.",

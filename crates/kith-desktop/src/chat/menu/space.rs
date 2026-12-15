@@ -107,6 +107,7 @@ impl ChatView {
                 MenuAction::ServerProfile {
                     space_id: space_id.clone(),
                     name: item.name.clone(),
+                    position,
                 },
             )),
             server(

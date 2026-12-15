@@ -132,7 +132,7 @@ private fun profileRows(state: AppState, shown: Overlay.Profile): List<ProfileRo
         return@buildList
     }
     val nicknamed = userId in state.people.nicknames
-    add(ProfileRow(Icons.AccountEdit, if (nicknamed) "Change nickname" else "Set nickname") {
+    add(ProfileRow(Icons.AccountEdit, if (nicknamed) "Change nickname" else "Set nickname", steps = true) {
         state.overlay = Overlay.Nickname(userId, shown.name)
     })
     val ignored = userId in state.people.ignored
@@ -154,14 +154,14 @@ private fun profileRows(state: AppState, shown: Overlay.Profile): List<ProfileRo
         Unit
     }
     if (member?.canKick == true) {
-        add(ProfileRow(Icons.AccountRemove, "Remove from the room", true) {
+        add(ProfileRow(Icons.AccountRemove, "Remove from the room", true, steps = true) {
             moderate(Moderation.KICK)
         })
     }
     if (member?.canBan == true) {
-        add(ProfileRow(Icons.Ban, "Ban", true) { moderate(Moderation.BAN) })
+        add(ProfileRow(Icons.Ban, "Ban", true, steps = true) { moderate(Moderation.BAN) })
     }
-    add(ProfileRow(Icons.Flag, "Report", true) {
+    add(ProfileRow(Icons.Flag, "Report", true, steps = true) {
         state.overlay = Overlay.Reason(Ask.Report(ReportTarget.User(userId), name))
     })
 }
@@ -174,7 +174,7 @@ fun ChatMenu(state: AppState, chat: ChatModel, onClosed: () -> Unit) {
         MenuRow(Icons.Pin, "Pinned messages", { sheet.close { chat.show(Side.Pins) } })
         val room = chat.room
         MenuRow(Icons.BellOutline, "Notifications", {
-            sheet.close { state.overlay = Overlay.Notify(room.id, room.name, false) }
+            sheet.step { state.overlay = Overlay.Notify(room.id, room.name, false) }
         }, opens = true)
         if (!room.isDirect) {
             MenuRow(Icons.AccountPlus, "Invite people", {

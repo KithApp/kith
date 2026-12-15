@@ -7,6 +7,7 @@ import dev.alessiodam.kith.core.MediaRef
 import dev.alessiodam.kith.core.ParentSpace
 import dev.alessiodam.kith.core.RoomSummary
 import dev.alessiodam.kith.core.SpaceSummary
+import dev.alessiodam.kith.transfers.MY_DEVICES
 
 const val DIRECT_MESSAGES = "Direct messages"
 
@@ -42,6 +43,10 @@ sealed interface SidebarRow {
 
     data object Inbox : SidebarRow {
         override val key = "inbox"
+    }
+
+    data class MyDevices(val unread: Boolean) : SidebarRow {
+        override val key get() = MY_DEVICES
     }
 
     data class Invites(val count: Int) : SidebarRow {
@@ -96,6 +101,7 @@ class NavigationInput(
     val hideMuted: Boolean = false,
     val muted: Set<String> = emptySet(),
     val spaceNames: Map<String, String?> = emptyMap(),
+    val offeredByDevice: Boolean = false,
 )
 
 fun navigation(input: NavigationInput): Navigation {
@@ -103,7 +109,8 @@ fun navigation(input: NavigationInput): Navigation {
     val spaces = withCategoryRooms(input.spaces, input.rooms)
     val home = homeRooms(input.rooms, byId, spaces)
     val rail = buildList(spaces.size + 1) {
-        add(railItem(null, DIRECT_MESSAGES, null, home, input.muted))
+        val direct = railItem(null, DIRECT_MESSAGES, null, home, input.muted)
+        add(direct.copy(unread = direct.unread || input.offeredByDevice))
         spaces.forEach { space ->
             val members = space.rooms.mapNotNull(byId::get)
             add(railItem(space.id, space.name, space.avatar, members, input.muted))
@@ -120,6 +127,7 @@ fun navigation(input: NavigationInput): Navigation {
             if (input.rooms.isNotEmpty()) {
                 add(SidebarRow.Inbox)
             }
+            add(SidebarRow.MyDevices(input.offeredByDevice))
             if (invites.isNotEmpty()) {
                 add(SidebarRow.Invites(invites.size))
             }

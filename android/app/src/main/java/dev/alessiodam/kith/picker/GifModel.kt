@@ -48,6 +48,8 @@ class GifModel(
     var suggestions by mutableStateOf(emptyList<String>())
         private set
     val previews = Pictures(scope) { media, _ -> client.gifs(GifCommand.LoadPreview(media.key)) }
+    var importing by mutableStateOf<String?>(null)
+        private set
     private var added: String? = null
     private var query: String? = null
     private var page = 0u
@@ -68,10 +70,13 @@ class GifModel(
             }
             is GifEvent.Preview -> previews.finished(event.src, false, event.bytes)
             is GifEvent.ImportProgress ->
-                toasts.info("Importing ${event.done} of ${event.total}.")
+                importing = "Importing ${event.done} of ${event.total}."
             is GifEvent.Imported -> when (val answer = event.value) {
-                is ImportAnswer.Loaded -> toasts.info(importSummary(answer.value))
-                is ImportAnswer.Failed -> toasts.error(answer.problem.message)
+                is ImportAnswer.Loaded -> importing = importSummary(answer.value)
+                is ImportAnswer.Failed -> {
+                    importing = null
+                    toasts.error(answer.problem.message)
+                }
             }
             is GifEvent.Embed -> Unit
         }
@@ -140,13 +145,9 @@ class GifModel(
     private fun confirmAdded(library: GifLibrary) {
         val favorite = added?.let(library::favorite) ?: return
         added = null
-        toasts.info(
-            if (favorite.gif.encrypted?.synced == false) {
-                "Added to favorites on this phone only. It is gone when you log out."
-            } else {
-                "Added to favorites."
-            },
-        )
+        if (favorite.gif.encrypted?.synced == false) {
+            toasts.info("Added to favorites on this phone only. It is gone when you log out.")
+        }
     }
 
     fun load(gif: Gif, width: Int) = previews.load(MediaRef(gif.src, null), false, width)

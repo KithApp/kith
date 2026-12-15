@@ -1,11 +1,12 @@
+use kith_core::UpdateChannel;
 use velopack::{
-    Error, UpdateCheck, UpdateManager, VelopackApp, VelopackAsset,
-    sources::{GithubSource, HttpSource},
+    Error, UpdateCheck, UpdateManager, VelopackApp, VelopackAsset, sources::HttpSource,
 };
 
 use crate::{APP_ID, autostart};
 
-const REPOSITORY: &str = "https://github.com/alessiodam/kith";
+const DOWNLOADS: &str = "https://github.com/alessiodam/kith/releases/download";
+const ANY_TAG: &str = "";
 const HTTP_STATUS: &str = "http status: ";
 const NOT_FOUND: &str = "http status: 404";
 const TEST_SOURCE: Option<&str> = option_env!("KITH_TEST_UPDATE_SOURCE");
@@ -25,26 +26,24 @@ pub fn run_hooks() -> bool {
 
 impl Installer {
     pub fn find() -> Option<Self> {
-        let manager = match TEST_SOURCE {
-            Some(url) => UpdateManager::new(HttpSource::new(url), None, None),
-            None => UpdateManager::new(GithubSource::new(REPOSITORY, None, false), None, None),
-        }
-        .ok()?;
+        let manager = manager(ANY_TAG).ok()?;
         (!manager.get_is_portable()).then_some(Self(manager))
     }
 
-    pub fn fetch(&self) -> Result<Option<String>, String> {
-        match self.0.check_for_updates().map_err(describe)? {
+    pub fn fetch(&self, tag: &str) -> Result<Option<String>, String> {
+        let manager = manager(tag).map_err(describe)?;
+        match manager.check_for_updates().map_err(describe)? {
             UpdateCheck::UpdateAvailable(update) => {
-                self.0.download_updates(&update, None).map_err(describe)?;
+                manager.download_updates(&update, None).map_err(describe)?;
                 Ok(Some(update.TargetFullRelease.Version))
             }
             UpdateCheck::NoUpdateAvailable | UpdateCheck::RemoteIsEmpty => Ok(None),
         }
     }
 
-    pub fn install(&self, arguments: &[&str]) -> Result<bool, String> {
-        let Some(update): Option<VelopackAsset> = self.0.get_update_pending_restart() else {
+    pub fn install(&self, channel: UpdateChannel, arguments: &[&str]) -> Result<bool, String> {
+        let waiting: Option<VelopackAsset> = self.0.get_update_pending_restart();
+        let Some(update) = waiting.filter(|update| channel.offers(&update.Version)) else {
             return Ok(false);
         };
         self.0
@@ -52,6 +51,11 @@ impl Installer {
             .map(|()| true)
             .map_err(|error| error.to_string())
     }
+}
+
+fn manager(tag: &str) -> Result<UpdateManager, Error> {
+    let source = TEST_SOURCE.map_or_else(|| format!("{DOWNLOADS}/{tag}"), str::to_owned);
+    UpdateManager::new(HttpSource::new(source), None, None)
 }
 
 fn describe(error: Error) -> String {

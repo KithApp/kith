@@ -139,6 +139,7 @@ mod tests {
             encryption: MediaEncryption::Off,
             key_index: None,
             own: false,
+            sound: None,
         }
     }
 

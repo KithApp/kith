@@ -85,6 +85,7 @@ impl ChatView {
                 MenuAction::Nickname {
                     user_id: user_id.clone(),
                     name: name.clone(),
+                    position,
                 },
             )));
             if nicknamed {

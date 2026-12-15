@@ -125,7 +125,10 @@ impl ExportGif {
 }
 
 pub(super) fn parse(bytes: &[u8]) -> Result<Export, GifError> {
-    serde_json::from_slice(bytes).map_err(|error| GifError::Import(error.to_string()))
+    serde_json::from_slice(bytes).map_err(|error| {
+        crate::report_error("import GIFs", &error);
+        GifError::Import(error.to_string())
+    })
 }
 
 pub(super) fn merge(library: &mut GifLibrary, export: Export) -> ImportReport {

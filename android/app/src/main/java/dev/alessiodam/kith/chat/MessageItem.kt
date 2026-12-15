@@ -21,9 +21,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.Reply
 import dev.alessiodam.kith.core.SendState
+import dev.alessiodam.kith.state.Choices
 import dev.alessiodam.kith.state.LocalPreferences
 import dev.alessiodam.kith.state.shownName
 import dev.alessiodam.kith.theme.Icons
@@ -40,6 +40,9 @@ private val GroupGap = 14.dp
 private val CompactGap = 6.dp
 val LineGap = 1.dp
 private val StatusSize = 16.dp
+
+fun groupGap(look: Choices?) = if (look?.compact == true) CompactGap else GroupGap
+
 @Composable
 fun MessageItem(
     row: ChatRow.Text,
@@ -61,7 +64,7 @@ fun MessageItem(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = if (!first) LineGap else if (look?.compact == true) CompactGap else GroupGap)
+            .padding(top = if (first) groupGap(look) else LineGap)
             .background(background)
             .combinedClickable(
                 onLongClickLabel = MENU_LABEL,
@@ -93,7 +96,11 @@ fun MessageItem(
         CompositionLocalProvider(LocalMessageMenu provides openMenu) {
             Column(Modifier.weight(1f)) {
                 if (first) {
-                    Sender(row)
+                    SenderLine(
+                        shownName(message.senderId, message.senderName),
+                        row.time,
+                        Palette.sender(message.senderId),
+                    )
                 }
                 message.reply?.let { ReplyLine(it) }
                 message.forwarded?.let {
@@ -113,17 +120,17 @@ fun MessageItem(
 }
 
 @Composable
-private fun Sender(row: ChatRow.Text) {
+fun SenderLine(name: String, time: String, color: Color) {
     Row(horizontalArrangement = Arrangement.spacedBy(Sizes.Gap)) {
         Line(
-            shownName(row.message.senderId, row.message.senderName),
+            name,
             Modifier
                 .weight(1f, fill = false)
                 .alignByBaseline(),
             style = LocalType.current.strong,
-            color = Palette.sender(row.message.senderId),
+            color = color,
         )
-        Line(row.time, Modifier.alignByBaseline(), style = LocalType.current.small)
+        Line(time, Modifier.alignByBaseline(), style = LocalType.current.small)
     }
 }
 

@@ -79,7 +79,7 @@ private struct VoiceButton: View {
                 : "Join voice, \(count) people are in the call",
             color: count > 0 || here ? Palette.live : Palette.textSecondary
         ) {
-            if here { state.call.show(true) } else { withMicrophone(state) { state.client.joinCall(roomId: id) } }
+            state.joinCall(id)
         }
     }
 }
@@ -100,4 +100,15 @@ func withMicrophone(_ state: AppState, _ act: @escaping () -> Void) {
 
 extension AppState {
     func withMicrophone(_ act: @escaping () -> Void) { Kith.withMicrophone(self, act) }
+
+    func joinCall(_ roomId: String) {
+        if call.state?.roomId == roomId {
+            call.show(true)
+        } else if call.elsewhere?.roomId == roomId
+            || rooms.room(roomId)?.callMembers.contains(where: { $0.userId == people.userId }) == true {
+            show(.joinCall(roomId: roomId))
+        } else {
+            withMicrophone { self.client.joinCall(roomId: roomId) }
+        }
+    }
 }

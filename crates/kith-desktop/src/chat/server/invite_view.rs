@@ -6,7 +6,7 @@ use crate::{avatar::Avatars, icons, theme, ui::check_box, ui::tooltip};
 
 use super::invite::{InviteDialog, Outcome};
 use super::{
-    super::{ChatView, dialog},
+    super::{ChatView, page::Form},
     ServerDialog, form,
 };
 
@@ -108,7 +108,7 @@ fn render_rows(
 }
 
 impl InviteDialog {
-    pub fn render(&self, avatars: &Avatars, cx: &mut Context<ChatView>) -> AnyElement {
+    pub fn render(&self, avatars: &Avatars, cx: &mut Context<ChatView>) -> Form {
         let denied = self.allowed == Some(false);
         let what = if self.is_space { "space" } else { "room" };
         let count = self.row_count();
@@ -184,12 +184,11 @@ impl InviteDialog {
         } else {
             "Press Enter to pick the first match, or type a full user ID like @name:example.org."
         };
-        dialog::render(
-            format!("Invite people to {}", self.title),
+        Form {
+            title: format!("Invite people to {}", self.title).into(),
+            hint: hint.into(),
             body,
-            hint.into(),
-            cx,
-        )
+        }
     }
 
     fn list_label(&self) -> String {

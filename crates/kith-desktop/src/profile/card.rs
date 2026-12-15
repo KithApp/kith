@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui::{Div, FontWeight, Pixels, Point, SharedString, div, prelude::*, px, rgb};
 use jiff::{Timestamp, tz::TimeZone};
-use kith_core::{OwnProfile, Role, UserCard};
+use kith_core::{Role, UserCard};
 
 use crate::{
     avatar::{Avatar, Avatars},
@@ -95,19 +95,6 @@ impl CardView {
             mutual_servers: listed(&card.mutual_servers),
             mutual_direct: listed(&card.mutual_direct),
             ..Self::placeholder(&card.user_id, name, avatar)
-        }
-    }
-
-    pub fn own(own: &OwnProfile, clock_24h: bool, now: Timestamp) -> Self {
-        let name: SharedString = own.name.as_ref().unwrap_or(&own.user_id).clone().into();
-        let avatar = Avatar::new(&own.user_id, own.avatar.clone());
-        Self {
-            pronouns: own.pronouns.clone().map(SharedString::from),
-            local_time: own
-                .time_zone
-                .as_deref()
-                .and_then(|zone| time::local_time(zone, now, clock_24h)),
-            ..Self::placeholder(&own.user_id, name, avatar)
         }
     }
 }

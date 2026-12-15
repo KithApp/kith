@@ -27,7 +27,19 @@ To update, download the new version and replace the old one. To remove Kith, mov
 
 ## Linux
 
-Kith needs a 64-bit Intel or AMD processor (x86_64).
+Run this in a terminal:
+
+```sh
+curl -fsSL https://kith.alessiodam.dev/install.sh | sh
+```
+
+It first asks which Kith you want: **Stable** with finished versions, **Release candidate** to try almost finished versions early, or **Dev** with every change as soon as it is made. Press Enter for Stable. To skip the question, end the command with `sh -s -- rc`, or with `stable` or `dev`.
+
+It installs the newest version for your distribution and asks for your password to do so. On Arch Linux it adds the pacman repository of Kith once there is a stable version. Run it again to update. You can [read the script](https://github.com/alessiodam/kith/blob/main/docs/install.sh) first.
+
+The ready-made versions need a 64-bit Intel or AMD processor (x86_64) and glibc 2.39 or newer. On other systems, the script offers to build Kith from source if the [tools for that](build.md#linux) are there.
+
+You can also install Kith by hand:
 
 ### Ubuntu and Debian
 
@@ -78,7 +90,7 @@ sudo pacman -Syu kith
 You need glibc 2.39 or newer, and GStreamer with its base, good and bad plugins. On Fedora:
 
 ```sh
-sudo dnf install gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free
+sudo dnf install gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free libxkbcommon-x11
 ```
 
 Then unpack Kith into `/usr/local`, from the folder you downloaded it to:

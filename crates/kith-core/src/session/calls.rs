@@ -6,19 +6,25 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
     Event,
-    calls::{Call, CallCommand},
+    calls::{Arrival, Call, CallCommand},
 };
 
 use super::Session;
 
 impl Session {
-    pub async fn join_call(&mut self, room_id: Arc<str>, events: &UnboundedSender<Event>) {
+    pub async fn join_call(
+        &mut self,
+        room_id: Arc<str>,
+        arrival: Arrival,
+        events: &UnboundedSender<Event>,
+    ) {
         if self.legacy.rings_in(&room_id) {
             return self.answer_call().await;
         }
         self.call = Call::join(
             &self.client,
             room_id,
+            arrival,
             self.call.take(),
             &self.legacy,
             events,
@@ -33,6 +39,10 @@ impl Session {
 
     pub fn decline_call(&self) {
         self.legacy.decline();
+    }
+
+    pub fn sounds(&self, command: crate::SoundCommand) {
+        self.sounds.handle(command);
     }
 
     pub fn call_command(&mut self, command: CallCommand) {

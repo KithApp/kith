@@ -21,9 +21,9 @@ use crate::{
     auth::Authorizer,
     avatar,
     awake::{self, watch_awake},
-    calls::{Call, Legacy},
+    calls::{Call, Legacy, watch_moves},
     downloads::Downloads,
-    drafts,
+    drafts::{self, Drafts},
     emoji::Emojis,
     encryption,
     engine::Signal,
@@ -42,11 +42,13 @@ use crate::{
     secrets::{self, SecretKind},
     security::{self, CameraScan, Verifier},
     server::MemberPages,
+    soundboard::Sounds,
     spaces,
     storage::{AccountRecord, AccountStorage},
     sync,
     thread_mentions::ThreadMentions,
     timeline::OpenRoom,
+    transfers::Transfers,
 };
 
 const LOG_OUT_ACTION: &str = "log out";
@@ -65,8 +67,14 @@ pub(crate) struct Session {
     call: Option<Call>,
     legacy: Legacy,
     _legacy_handler: EventHandlerDropGuard,
+    _moves: EventHandlerDropGuard,
+    #[cfg(not(feature = "mobile"))]
+    _answers: crate::quiet::Answers,
+    drafts: Drafts,
     gifs: Gifs,
     emojis: Emojis,
+    sounds: Sounds,
+    transfers: Transfers,
     profiles: Profiles,
     _status: StatusTask,
     nicknames: Nicknames,
@@ -115,7 +123,15 @@ impl Session {
         let spaces = Arc::new(SpaceService::new(client.clone()).await);
         let own_status = OwnStatus::default();
         let thread_mentions = ThreadMentions::start(&client, events.clone());
-        let notifier = Notifier::new(own_status.clone(), thread_mentions.clone(), events.clone());
+        let notifier = Notifier::new(
+            #[cfg(feature = "mobile")]
+            &client,
+            own_status.clone(),
+            thread_mentions.clone(),
+            events.clone(),
+        );
+        #[cfg(not(feature = "mobile"))]
+        let answers = crate::quiet::Answers::start(&client, own_status.clone());
         notifications::register(&client, notifier.clone()).await;
         let verifier = Verifier::new(events.clone(), signals.clone());
         security::register(&client, &verifier);
@@ -157,11 +173,19 @@ impl Session {
             events.clone(),
         );
         let status = StatusTask::start(&client, &own_status, presence, events.clone());
+        let drafts = Drafts::start(&client, events.clone());
         let gifs = Gifs::start(&client, events.clone());
         let emojis = Emojis::start(&client, spaces.clone(), events.clone());
+        let sounds = Sounds::new(
+            client.clone(),
+            spaces.clone(),
+            events.clone(),
+            signals.clone(),
+        );
         let policies = PolicyLists::start(&client, sync.state(), events.clone());
         let nicknames = Nicknames::start(&client, events.clone());
         let (legacy, legacy_handler) = Legacy::start(&client, own_status.clone(), events.clone());
+        let moves = watch_moves(&client, signals.clone());
         let notifications = Notifications::start(&client, spaces.clone(), events.clone());
         if let Some(key) = secrets::load(SecretKind::KlipyKey, KLIPY_ACCOUNT).await {
             gifs.handle(GifCommand::SetKlipyKey(Some(key)), None);
@@ -171,8 +195,11 @@ impl Session {
             auth,
             account_id: storage.id().to_owned(),
             signals,
+            drafts,
             gifs,
             emojis,
+            sounds,
+            transfers: Transfers::start(&client, events.clone()),
             profiles,
             _status: status,
             nicknames,
@@ -188,6 +215,9 @@ impl Session {
             call: None,
             legacy,
             _legacy_handler: legacy_handler,
+            _moves: moves,
+            #[cfg(not(feature = "mobile"))]
+            _answers: answers,
             synced_members: SyncedMembers::default(),
             search: None,
             downloads: Downloads::default(),
@@ -218,9 +248,8 @@ impl Session {
         self.open_room = None;
         let parsed =
             RoomId::parse(&*room_id).map_err(|error| Error::matrix("open the room")(&error))?;
-        let room = self.client.get_room(&parsed).ok_or_else(|| Error::Matrix {
-            action: "open the room",
-            message: format!("{room_id} is not a known room"),
+        let room = self.client.get_room(&parsed).ok_or_else(|| {
+            Error::text("open the room", format!("{room_id} is not a known room"))
         })?;
         self.subscribe(Some(&room_id)).await;
         drafts::load(room.clone(), room_id.clone(), None, events);
@@ -293,6 +322,7 @@ impl Session {
         if let Some(call) = self.call.take() {
             call.finish().await;
         }
+        self.drafts.finish().await;
         self.sync.stop().await;
         inbox::remember_online(&self.client).await;
     }
@@ -301,6 +331,7 @@ impl Session {
         if let Some(call) = self.call.take() {
             call.finish().await;
         }
+        self.drafts.finish().await;
         self.sync.stop().await;
         let result = if everywhere {
             self.client

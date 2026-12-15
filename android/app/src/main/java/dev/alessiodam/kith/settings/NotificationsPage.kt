@@ -2,8 +2,6 @@ package dev.alessiodam.kith.settings
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,14 +9,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import dev.alessiodam.kith.chat.trimmed
 import dev.alessiodam.kith.core.NotificationCommand
 import dev.alessiodam.kith.core.NotificationMode
 import dev.alessiodam.kith.mayNotify
 import dev.alessiodam.kith.rooms.modeLabel
 import dev.alessiodam.kith.state.AppState
-import dev.alessiodam.kith.ui.Button
-import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.RadioRow
 import dev.alessiodam.kith.ui.SwitchRow
@@ -27,7 +22,6 @@ import dev.alessiodam.kith.ui.SwitchRow
 fun NotificationsPage(state: AppState, back: () -> Unit) {
     val rules = state.rules
     val client = state.client
-    val keyword = rememberTextFieldState()
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(mayNotify(context)) }
     LifecycleResumeEffect(Unit) {
@@ -72,6 +66,13 @@ fun NotificationsPage(state: AppState, back: () -> Unit) {
                     { it.push },
                     { now, on -> now.copy(push = on) },
                 )
+                Toggle(
+                    state,
+                    "Stay silent while I use my computer",
+                    "Messages still show up here, without sound or vibration. Calls always ring.",
+                    { it.quietBesideComputer },
+                    { now, on -> now.copy(quietBesideComputer = on) },
+                )
                 if (state.push.failed) {
                     Note("Google's push service doesn't answer on this phone. Messages and calls only arrive while Kith is open.")
                 }
@@ -103,13 +104,9 @@ fun NotificationsPage(state: AppState, back: () -> Unit) {
                     { client.notifications(NotificationCommand.RemoveKeyword(word)) },
                 )
             }
-            val add = {
-                if (keyword.trimmed().isNotEmpty()) {
-                    client.notifications(NotificationCommand.AddKeyword(keyword.trimmed()))
-                    keyword.clearText()
-                }
-            }
-            Field(keyword, "Keyword", onDone = add) { Button("Add", add) }
+            SaveField("Keyword", {
+                client.notifications(NotificationCommand.AddKeyword(it))
+            }, accept = "Add")
         }
     }
 }

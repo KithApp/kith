@@ -187,8 +187,10 @@ impl GifBrowser {
             }))
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                    this.tag_from_menu(index, window, cx)
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    this.tag_from_menu(index, event.position, window, cx)
                 }),
             )
             .when_some(note, |tile, (_, text)| tile.tooltip(tooltip(text)))

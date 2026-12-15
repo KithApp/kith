@@ -1,6 +1,12 @@
 package dev.alessiodam.kith.settings
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import dev.alessiodam.kith.chat.trimmed
 import dev.alessiodam.kith.contactLines
 import dev.alessiodam.kith.core.AccountCommand
 import dev.alessiodam.kith.core.AccountPage as BrowserPage
@@ -14,7 +20,8 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
 import dev.alessiodam.kith.ui.Button
-import dev.alessiodam.kith.ui.ButtonKind
+import dev.alessiodam.kith.ui.Field
+import dev.alessiodam.kith.ui.Keyboards
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.ListRow
 import dev.alessiodam.kith.ui.Note
@@ -190,6 +197,7 @@ fun AccountPage(state: AppState, back: () -> Unit) {
 @Composable
 private fun Contacts(state: AppState, contacts: List<Contact>, editable: Boolean) {
     val client = state.client
+    val country = rememberTextFieldState()
     Group("Email and phone") {
         if (contacts.isEmpty()) {
             Note("None yet. With an email address you can set a new password when you forget it.")
@@ -203,28 +211,23 @@ private fun Contacts(state: AppState, contacts: List<Contact>, editable: Boolean
             )
         }
         if (editable) {
-            Button("Add email address", {
-                state.overlay = Overlay.Asked(
-                    Form(
-                        "Add an email address",
-                        "Your homeserver sends a link to it. It helps you get back in when you forget your password.",
-                        "Add",
-                        listOf(Input("Email address")),
-                    ) { values, _ -> client.account(AccountCommand.AddEmail(values[0])) },
-                )
-            }, kind = ButtonKind.Quiet)
-            Button("Add phone number", {
-                state.overlay = Overlay.Asked(
-                    Form(
-                        "Add a phone number",
-                        "Your homeserver sends a code to it by text message. Use the two letter code of the country.",
-                        "Add",
-                        listOf(Input("Country, like BE"), Input("Phone number")),
-                    ) { values, _ ->
-                        client.account(AccountCommand.AddPhone(values[0], values[1]))
-                    },
-                )
-            }, kind = ButtonKind.Quiet)
+            Note("Your homeserver sends a link to a new email address, and a code to a new phone number.")
+            SaveField("Email address", {
+                client.account(AccountCommand.AddEmail(it))
+            }, accept = "Add", keyboard = Keyboards.Email)
+            Spacer(Modifier.height(Sizes.Padding))
+            Field(
+                country,
+                "Country of the number, like BE",
+                Modifier.padding(horizontal = Sizes.FieldPadding),
+                keyboard = Keyboards.Url,
+            )
+            Spacer(Modifier.height(Sizes.Gap))
+            SaveField("Phone number", {
+                client.account(AccountCommand.AddPhone(country.trimmed(), it))
+            }, accept = "Add", keyboard = Keyboards.Phone) {
+                if (country.trimmed().isEmpty()) "Enter the two letter code of the country first." else null
+            }
         }
     }
 }

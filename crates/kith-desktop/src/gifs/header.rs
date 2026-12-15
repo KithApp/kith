@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui::{AnyElement, ClickEvent, Context, SharedString, Window, div, prelude::*, px, rgb};
+use gpui::{AnyElement, ClickEvent, Context, Div, SharedString, Window, div, prelude::*, px, rgb};
 use kith_core::{Gif, GifCommand};
 use rustc_hash::FxHashMap;
 
@@ -14,15 +14,15 @@ use super::{GifBrowser, SEARCH_CONTEXT, View};
 const ROW_GAP: f32 = 8.0;
 const ROW_PADDING: f32 = 12.0;
 const DISABLED_OPACITY: f32 = 0.4;
-const HINTS: [(&str, &str); 7] = [
-    ("Enter", "send"),
-    ("Shift+Enter", "insert link"),
-    ("Ctrl+Enter", "send and keep open"),
-    ("Arrows", "move"),
-    ("Tab", "switch view"),
-    ("Ctrl+S", "favorite"),
-    ("Ctrl+T", "tag"),
-];
+pub(super) fn attribution() -> Div {
+    div()
+        .flex_none()
+        .px(px(ROW_PADDING))
+        .py(px(ROW_GAP / 2.0))
+        .text_size(px(theme::SMALL_TEXT_SIZE))
+        .text_color(rgb(theme::MUTED))
+        .child("Powered by KLIPY")
+}
 
 impl GifBrowser {
     pub(super) fn render_header(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -46,7 +46,7 @@ impl GifBrowser {
             )
             .children(controls)
             .child(
-                icon_button("gif-close", icons::CLOSE, "Close").on_click(
+                icon_button("gif-close", icons::CLOSE, "Close (Esc)").on_click(
                     cx.listener(|this, _: &ClickEvent, window, cx| this.close(window, cx)),
                 ),
             )
@@ -111,30 +111,6 @@ impl GifBrowser {
         )
     }
 
-    pub(super) fn render_footer(&self) -> AnyElement {
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(px(ROW_PADDING))
-            .px(px(ROW_PADDING))
-            .py(px(ROW_GAP))
-            .border_t_1()
-            .border_color(rgb(theme::LINE))
-            .text_size(px(theme::SMALL_TEXT_SIZE))
-            .text_color(rgb(theme::MUTED))
-            .children(HINTS.iter().map(|(key, action)| {
-                div()
-                    .flex()
-                    .gap(px(ROW_GAP / 2.0))
-                    .child(div().text_color(rgb(theme::TEXT_SECONDARY)).child(*key))
-                    .child(*action)
-            }))
-            .when(self.view == View::Klipy, |footer| {
-                footer.child(div().ml_auto().child("Powered by KLIPY"))
-            })
-            .into_any_element()
-    }
-
     fn controls(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut controls = vec![
             button("gif-random", "Random", ButtonKind::Plain)
@@ -191,7 +167,7 @@ impl GifBrowser {
             |id: &'static str,
              text: &'static str,
              cx: &mut Context<Self>,
-             action: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+             action: fn(&mut Self, &ClickEvent, &mut Window, &mut Context<Self>)| {
                 if count == 0 {
                     button(id, text, ButtonKind::Plain)
                         .opacity(DISABLED_OPACITY)
@@ -199,19 +175,19 @@ impl GifBrowser {
                         .into_any_element()
                 } else {
                     button(id, text, ButtonKind::Plain)
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                            action(this, window, cx)
+                        .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                            action(this, event, window, cx)
                         }))
                         .into_any_element()
                 }
             };
         vec![
             label,
-            when_any("gif-bulk-tag", "Tag", cx, |this, window, cx| {
+            when_any("gif-bulk-tag", "Tags", cx, |this, event, window, cx| {
                 let gifs = this.selected_gifs();
-                this.open_tagging(gifs, window, cx);
+                this.open_tagging(gifs, event.position(), window, cx);
             }),
-            when_any("gif-bulk-favorite", "Favorite", cx, |this, _, _| {
+            when_any("gif-bulk-favorite", "Favorite", cx, |this, _, _, _| {
                 let gifs = this.selected_gifs();
                 this.client.gifs(GifCommand::SetFavorite {
                     gifs,
@@ -228,7 +204,7 @@ impl GifBrowser {
                     cx.notify();
                 }))
                 .into_any_element(),
-            when_any("gif-bulk-clear", "Clear", cx, |this, _, cx| {
+            when_any("gif-bulk-clear", "Clear", cx, |this, _, _, cx| {
                 if let Some(selection) = &mut this.selection {
                     selection.clear();
                 }

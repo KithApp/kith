@@ -12,7 +12,6 @@ struct Overlay: Identifiable {
         case reason(Ask)
         case add(ComposerModel)
         case newPoll(ComposerModel, question: String = "", edited: (id: MessageId, poll: Poll)? = nil)
-        case location(ComposerModel)
         case picker(PickerTarget)
         case leave(id: String, name: String, direct: Bool)
         case roomCard(address: String)
@@ -32,20 +31,20 @@ struct Overlay: Identifiable {
         case space(String)
         case category(id: String, name: String)
         case addMenu
-        case notify(id: String, name: String, space: Bool)
-        case moveTo(spaceId: String, id: String)
         case create(CreateTarget?)
         case delete(spaceId: String, id: String, name: String, category: Bool)
-        case spaceProfile(id: String, name: String)
         case leaveSpace(id: String, name: String)
         case status
         case unlock
         case scanToLink
         case scanToLogIn
         case asked(AskedForm)
+        case joinCall(roomId: String)
+        case soundMenu(Sound, SoundPack)
+        case soundPack(SoundPack)
+        case transferMenu(Transfer)
         case sound(userId: String, name: String)
         case viewer(CoreImage)
-        case nickname(userId: String, name: String)
         case profile(userId: String, name: String, avatar: MediaRef?)
     }
 }
@@ -60,6 +59,7 @@ indirect enum Page: Equatable {
     case find
     case explore
     case inbox
+    case myDevices
     case invites
     case settings
     case roomSettings(id: String, back: Page? = nil)

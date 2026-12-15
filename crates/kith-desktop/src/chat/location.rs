@@ -5,53 +5,57 @@ use kith_core::{MapPlace, MessageCommand, ThreadCommand};
 
 use crate::input::{Submitted, TextInput};
 
-use super::{
-    ChatView,
-    dialog::{self, Status},
-    server::form,
-};
+use super::{ChatView, dock::Dock, server::form};
 
-const GAP: f32 = 16.0;
+const GAP: f32 = 8.0;
+const FIELD_WIDTH: f32 = 180.0;
+const PRIVACY: &str = "Kith never reads where you are. Copy a link from any map.";
 const INVALID: &str =
     "That is not a place. Paste a map link, or coordinates like 52.5163, 13.3777.";
 const MAX_LATITUDE: f64 = 90.0;
 const MAX_LONGITUDE: f64 = 180.0;
 
-pub struct LocationDialog {
+pub struct Location {
     place: Entity<TextInput>,
     name: Entity<TextInput>,
-    status: Status,
+    error: Option<SharedString>,
     _subscriptions: [Subscription; 2],
 }
 
 impl ChatView {
     pub fn open_location(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let place = cx.new(|cx| TextInput::new("Map link or coordinates", false, cx));
-        let name = cx.new(|cx| TextInput::new("What is there", false, cx));
+        let name = cx.new(|cx| TextInput::new("Name, if you want to give one", false, cx));
         let focus = place.focus_handle(cx);
         window.focus(&focus, cx);
-        let subscriptions = [&place, &name]
-            .map(|input| cx.subscribe(input, |this, _, _: &Submitted, cx| this.share_location(cx)));
-        self.location = Some(LocationDialog {
+        let subscriptions = [&place, &name].map(|input| {
+            cx.subscribe_in(input, window, |this, _, _: &Submitted, window, cx| {
+                this.share_location(window, cx)
+            })
+        });
+        self.refocus_composer = false;
+        self.dock = Some(Dock::Location(Location {
             place,
             name,
-            status: Status::Idle,
+            error: None,
             _subscriptions: subscriptions,
-        });
+        }));
         cx.notify();
     }
 
-    fn share_location(&mut self, cx: &mut Context<Self>) {
-        let Some(dialog) = &mut self.location else {
+    fn share_location(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Dock::Location(location)) = &mut self.dock else {
             return;
         };
-        let source = dialog.place.read(cx).text().trim().to_owned();
+        let source = location.place.read(cx).text().trim().to_owned();
         let Some(place) = parse_place(&source) else {
-            dialog.status = Status::Failed(INVALID.into());
+            location.error = Some(INVALID.into());
+            let focus = location.place.focus_handle(cx);
+            window.focus(&focus, cx);
             cx.notify();
             return;
         };
-        let name = dialog.name.read(cx).text().trim().to_owned();
+        let name = location.name.read(cx).text().trim().to_owned();
         let text = if name.is_empty() {
             format!("{}, {}", place.latitude, place.longitude)
         } else {
@@ -64,38 +68,42 @@ impl ChatView {
             self.client
                 .message(MessageCommand::ShareLocation { place, text });
         }
-        self.close_dialogs(cx);
+        self.close_dock(cx);
+    }
+}
+
+impl Location {
+    pub fn inputs(&self) -> [&Entity<TextInput>; 2] {
+        [&self.place, &self.name]
     }
 
-    pub fn render_location_dialog(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let dialog = self.location.as_ref()?;
-        let body = div()
+    pub fn render(&self, cx: &mut Context<ChatView>) -> AnyElement {
+        div()
             .flex()
             .flex_col()
             .gap(px(GAP))
-            .child(dialog::with_status(
-                form::field("Place", &dialog.place),
-                &dialog.status,
-            ))
-            .child(form::field("Name, if you want to give one", &dialog.name))
-            .child(form::actions(vec![
-                form::cancel("location-cancel", "Cancel", cx),
-                form::button(
-                    "location-share",
-                    "Share",
-                    true,
-                    true,
-                    Box::new(|this, _, cx| this.share_location(cx)),
-                    cx,
-                ),
-            ]))
-            .into_any_element();
-        Some(dialog::render(
-            "Share a location",
-            body,
-            SharedString::from("Kith never reads where you are. Copy a link from any map."),
-            cx,
-        ))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(GAP))
+                    .children(
+                        self.inputs().map(|input| {
+                            div().flex_1().min_w(px(FIELD_WIDTH)).child(input.clone())
+                        }),
+                    )
+                    .child(form::button(
+                        "location-share",
+                        "Share",
+                        true,
+                        true,
+                        Box::new(|this, window, cx| this.share_location(window, cx)),
+                        cx,
+                    )),
+            )
+            .child(form::error(self.error.as_ref()).unwrap_or_else(|| form::help(PRIVACY)))
+            .into_any_element()
     }
 }
 

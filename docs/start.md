@@ -2,6 +2,8 @@
 
 [Install Kith](install.md) first. Then you need a Matrix account, which takes a minute.
 
+The first time you open Kith, it asks if it may send [anonymous problem reports](privacy.md#problem-reports). You decide, and you can change it later under **Settings**, **Privacy**.
+
 ## Log in
 
 1. Enter your **homeserver**. That is the server your account lives on, like `matrix.org`. It is the part of your Matrix ID after the colon: `@alice:matrix.org`.

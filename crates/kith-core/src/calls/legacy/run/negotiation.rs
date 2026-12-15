@@ -51,10 +51,9 @@ impl LegacyCall {
     ) -> Result<(Self, UnboundedReceiver<PeerEvent>), Error> {
         let client = room.client();
         let own_id = client.user_id().expect("session is logged in").to_owned();
-        let other_id = other_member(&room).await.ok_or_else(|| Error::Matrix {
-            action: ACTION,
-            message: "there is nobody else in this room".into(),
-        })?;
+        let other_id = other_member(&room)
+            .await
+            .ok_or_else(|| Error::text(ACTION, "there is nobody else in this room"))?;
         for direction in [Direction::Output, Direction::Input] {
             if let Err(error) = audio.open(direction).await {
                 let _ = events.send(Event::Failed(error));

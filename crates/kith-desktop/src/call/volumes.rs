@@ -63,6 +63,10 @@ pub fn set_stream(user_id: &str, volume: u32, cx: &mut App) {
     change(user_id, |person| person.stream = volume, cx);
 }
 
+pub fn set_soundboard(user_id: &str, volume: u32, cx: &mut App) {
+    change(user_id, |person| person.soundboard = volume, cx);
+}
+
 pub fn toggle_muted(user_id: &str, cx: &mut App) {
     change(user_id, |person| person.muted = !person.muted, cx);
     save(cx);

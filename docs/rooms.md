@@ -37,7 +37,7 @@ Nobody can change people with the same role or a higher one. Make sure that a ro
 - **Remove** someone from a room or **ban** them in the member list. Banned people can't come back until you unban them.
 - **Report** a message, person or room to the admins of your homeserver.
 - **Ignore** a person to hide their messages and invites. Only you notice.
-- **Block lists** under **Settings** are shared lists of people, rooms and homeservers. Follow one, or make your own.
+- **Block lists** under **Settings** are shared lists of people, rooms and homeservers. Follow one, or make your own. If you follow none, Kith suggests one that many communities share.
 - **Homeservers** in the settings of a room chooses which homeservers can take part.
 - **Block all invites** under **Settings**, **Login and contact** stops every new invite, if your homeserver supports it.
 

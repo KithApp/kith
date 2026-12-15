@@ -43,6 +43,7 @@ pub(crate) async fn join(
     room: Room,
     url: String,
     mut audio: CallAudio,
+    quiet: bool,
 ) -> Result<(Joined, UnboundedReceiver<RoomEvent>, Option<Error>), Error> {
     let client = room.client();
     let (Some(user_id), Some(device_id)) = (client.user_id(), client.device_id()) else {
@@ -94,7 +95,7 @@ pub(crate) async fn join(
     for direction in [Direction::Output, Direction::Input] {
         warning = audio.open(direction).await.err().or(warning);
     }
-    let microphone = match publish_microphone(&livekit, &audio).await {
+    let microphone = match publish_microphone(&livekit, &audio, quiet).await {
         Ok(microphone) => microphone,
         Err(error) => {
             let _ = livekit.close().await;
@@ -187,12 +188,14 @@ async fn connect(
 async fn publish_microphone(
     livekit: &LiveKitRoom,
     audio: &CallAudio,
+    quiet: bool,
 ) -> Result<LocalTrackPublication, Error> {
     let track = LocalAudioTrack::create_audio_track(
         MICROPHONE_TRACK,
         RtcAudioSource::Native(audio.source()),
     );
-    if !audio.has_input() {
+    if quiet || !audio.has_input() {
+        audio.set_muted(true);
         track.mute();
     }
     let options = TrackPublishOptions {
@@ -220,9 +223,7 @@ async fn keep_alive(client: matrix_sdk::Client, delay_id: String) {
     }
 }
 
+#[track_caller]
 fn failure(message: &str) -> Error {
-    Error::Matrix {
-        action: ACTION,
-        message: message.to_owned(),
-    }
+    Error::text(ACTION, message)
 }

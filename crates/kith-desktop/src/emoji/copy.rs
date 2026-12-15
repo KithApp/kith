@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use gpui::{
-    App, BorrowAppContext, Context, Entity, FocusHandle, Focusable, KeyBinding, SharedString,
-    Subscription, Window, actions, prelude::*,
+    App, BorrowAppContext, Context, Entity, FocusHandle, Focusable, KeyBinding, Pixels, Point,
+    SharedString, Subscription, Window, actions, prelude::*,
 };
 use kith_core::{
     EditReport, Emoji, EmojiCommand, ExistingImage, ManagedPack, PackEdit, PackRef, PackRoom,
@@ -91,6 +91,7 @@ pub struct CopyDialog {
     pub(super) stage: Stage,
     pub(super) error: Option<SharedString>,
     pub(super) focus: FocusHandle,
+    pub(super) position: Point<Pixels>,
     came_from: Option<FocusHandle>,
     _subscriptions: [Subscription; 4],
 }
@@ -100,6 +101,7 @@ pub fn open(source: CopySource, window: &mut Window, cx: &mut App) {
         return;
     }
     let code = suggestion(&source.emoji, cx);
+    let position = window.mouse_position();
     let menu = cx.update_global::<EmojiStore, _>(|store, _| store.menu.take());
     let came_from = menu.map_or_else(|| window.focused(cx), EmojiMenu::came_from);
     let dialog = cx.new(|cx| {
@@ -127,6 +129,7 @@ pub fn open(source: CopySource, window: &mut Window, cx: &mut App) {
             stage: Stage::Choosing,
             error: None,
             focus: cx.focus_handle(),
+            position,
             came_from,
         }
     });

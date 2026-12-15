@@ -39,7 +39,7 @@ extension AppState {
     func sendGif(_ gif: Gif, _ view: GifView, _ room: RoomSummary, _ conversation: Conversation) {
         let send = {
             self.gifs.send(gif, view, threadId: conversation.rootId)
-            conversation.composer.gifSent()
+            conversation.composer.sentElsewhere()
         }
         if gif.encrypted != nil, !room.encrypted {
             show(

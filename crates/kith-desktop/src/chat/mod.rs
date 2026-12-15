@@ -5,6 +5,7 @@ mod compose;
 mod composer_bar;
 mod details;
 mod dialog;
+mod dock;
 mod draft;
 mod embed;
 mod empty;
@@ -22,6 +23,7 @@ mod members;
 mod mention;
 mod menu;
 mod navigation;
+mod page;
 mod pane;
 mod peek;
 mod picker;
@@ -44,6 +46,7 @@ mod spaces;
 mod switcher;
 mod thread;
 mod timeline;
+mod transfers;
 mod updates;
 mod user_panel;
 mod verification;
@@ -76,6 +79,7 @@ use navigation::Navigation;
 use timeline::Row;
 
 pub use join::change_for;
+pub use media::size_label;
 pub use media_cache::image_format;
 pub use timeline::format_time;
 
@@ -119,6 +123,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-c", CopySelection, Some(CONTEXT)),
     ]);
     menu::bind_keys(cx);
+    dock::bind_keys(cx);
     voice::bind_keys(cx);
 }
 
@@ -185,6 +190,8 @@ pub struct ChatView {
     recovery: RecoveryStatus,
     encryption_dialog: Option<encryption::EncryptionDialog>,
     verification: Option<verification::VerificationView>,
+    transfers_shape: u64,
+    offers: navigation::Offers,
     can_redact: bool,
     menu: Option<menu::ContextMenu>,
     pointed: Option<crate::emoji::CopySource>,
@@ -200,7 +207,8 @@ pub struct ChatView {
     downloads: FxHashMap<Arc<str>, u8>,
     draft_saving: Option<Task<()>>,
     forwarding: Option<MessageId>,
-    poll_dialog: Option<poll::PollDialog>,
+    dock: Option<dock::Dock>,
+    parked_docks: FxHashMap<Arc<str>, dock::Dock>,
     menu_focus: FocusHandle,
     idle_focus: FocusHandle,
     confirm: Option<menu::Confirm>,
@@ -209,7 +217,6 @@ pub struct ChatView {
     card: Option<card::RoomCard>,
     peek: Option<peek::Peek>,
     thread_mentions: Arc<FxHashMap<Arc<str>, u32>>,
-    location: Option<location::LocationDialog>,
     server: server::ServerState,
     pub call: Entity<CallView>,
     pub gifs: Entity<GifBrowser>,
@@ -295,6 +302,38 @@ impl ChatView {
             },
         )
         .detach();
+        cx.subscribe(&call, |this, _, _: &crate::call::ToggleSounds, cx| {
+            this.toggle_sounds(cx)
+        })
+        .detach();
+        let soundboard = call.read(cx).soundboard.clone();
+        cx.observe(&soundboard, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(
+            &soundboard,
+            window,
+            |this, _, menu: &crate::call::OpenSoundMenu, window, cx| {
+                this.open_sound_menu(menu, window, cx)
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            &soundboard,
+            window,
+            |this, _, menu: &crate::call::OpenPackMenu, window, cx| {
+                this.open_pack_menu(menu, window, cx)
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            &soundboard,
+            window,
+            |this, _, picker: &crate::call::PickSoundEmoji, window, cx| {
+                this.open_sound_picker(picker.0, window, cx)
+            },
+        )
+        .detach();
+        cx.observe_global::<crate::transfers::Transfers>(|this, cx| this.transfers_changed(cx))
+            .detach();
         cx.observe_global::<crate::call::volumes::Volumes>(|_, cx| cx.notify())
             .detach();
         let gifs = cx.new(|cx| GifBrowser::new(client.clone(), composer.clone(), cx));
@@ -426,6 +465,8 @@ impl ChatView {
             recovery: RecoveryStatus::Unknown,
             encryption_dialog: None,
             verification: None,
+            transfers_shape: 0,
+            offers: navigation::Offers::default(),
             can_redact: false,
             menu: None,
             pointed: None,
@@ -439,7 +480,8 @@ impl ChatView {
             unhidden: FxHashSet::default(),
             histories: Vec::new(),
             forwarding: None,
-            poll_dialog: None,
+            dock: None,
+            parked_docks: FxHashMap::default(),
             menu_focus: cx.focus_handle(),
             idle_focus: cx.focus_handle(),
             confirm: None,
@@ -448,7 +490,6 @@ impl ChatView {
             card: None,
             peek: None,
             thread_mentions: Arc::default(),
-            location: None,
             downloads: FxHashMap::default(),
             draft_saving: None,
             server: server::ServerState::default(),

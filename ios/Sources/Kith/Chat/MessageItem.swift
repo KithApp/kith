@@ -4,6 +4,9 @@ import SwiftUI
 private let groupGap: CGFloat = 14
 private let compactGap: CGFloat = 6
 let lineGap: CGFloat = 1
+
+func messageGap(compact: Bool) -> CGFloat { compact ? compactGap : groupGap }
+
 let statusSize: CGFloat = 16
 let menuLabel = "Message menu"
 
@@ -58,7 +61,7 @@ struct MessageItem: View {
         .background(highlighted ? Palette.selected : message.mentionsMe ? Palette.field : .clear)
         .contentShape(Rectangle())
         .onLongPressGesture { openMenu() }
-        .padding(.top, !first ? lineGap : look?.compact == true ? compactGap : groupGap)
+        .padding(.top, !first ? lineGap : messageGap(compact: look?.compact == true))
         .accessibilityAction(named: menuLabel) { openMenu() }
     }
 

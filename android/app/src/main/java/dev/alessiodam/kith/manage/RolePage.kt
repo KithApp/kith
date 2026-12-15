@@ -1,8 +1,6 @@
 package dev.alessiodam.kith.manage
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.core.CustomRole
 import dev.alessiodam.kith.core.Permission
 import dev.alessiodam.kith.core.Roles
@@ -11,9 +9,8 @@ import dev.alessiodam.kith.core.SpaceChange
 import dev.alessiodam.kith.core.canSetLevel
 import dev.alessiodam.kith.core.canSetPermission
 import dev.alessiodam.kith.settings.ActionRow
-import dev.alessiodam.kith.settings.Form
 import dev.alessiodam.kith.settings.Group
-import dev.alessiodam.kith.settings.Input
+import dev.alessiodam.kith.settings.SaveField
 import dev.alessiodam.kith.settings.SettingsPage
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Overlay
@@ -36,22 +33,11 @@ fun RolePage(state: AppState, model: ManageModel, level: Long, back: () -> Unit)
     }
     SettingsPage(title, "Power level $level", back) {
         if (custom != null && manages(roles) && level < roles.ownLevel) {
-            ActionRow("Role name", null, "Rename", {
-                state.overlay = Overlay.Asked(
-                    Form(
-                        "Rename the role",
-                        "Everyone with this role keeps it.",
-                        "Save name",
-                        listOf(Input("Role name", given = custom.name)),
-                    ) { values, _ ->
-                        save(
-                            roles.custom.map {
-                                if (it.level == level) it.copy(name = values[0]) else it
-                            },
-                        )
-                    },
-                )
-            })
+            Group("Name") {
+                SaveField("Role name", { name ->
+                    save(roles.custom.map { if (it.level == level) it.copy(name = name) else it })
+                }, given = custom.name)
+            }
             ActionRow("Delete role", "People keep their power level.", "Delete", {
                 save(roles.custom.filter { it.level != level })
                 back()

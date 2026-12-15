@@ -65,15 +65,14 @@ class PacksModel(private val client: ClientInterface, private val toasts: Toasts
 
     private fun report(found: EditReport) {
         val lines = buildList {
-            if (found.added.isNotEmpty()) {
-                val count = found.added.size
-                add(if (count == 1) "Added :${found.added[0]}:." else "Added $count emoji.")
-            }
             found.renamed.forEach { add(":${it.id}: was taken, so it is :${it.name}:.") }
             found.failed.forEach { add("${it.id} failed: ${it.name}.") }
             found.error?.let(::add)
         }
-        val text = lines.joinToString(" ").ifEmpty { "Saved." }
+        val text = lines.joinToString(" ")
+        if (text.isEmpty()) {
+            return
+        }
         if (found.failed.isEmpty() && found.error == null) toasts.info(text) else toasts.error(text)
     }
 }

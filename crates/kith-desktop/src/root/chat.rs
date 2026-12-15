@@ -1,7 +1,7 @@
 use gpui::{Context, SharedString, Window};
-use kith_core::{Error, Event, GifEvent};
+use kith_core::{Error, Event, GifEvent, SecurityCommand};
 
-use crate::{chat::ChatView, errors};
+use crate::{call::Elsewhere, chat::ChatView, errors};
 
 use super::{Root, Screen};
 
@@ -13,9 +13,39 @@ enum Notice {
 
 impl Root {
     pub(super) fn chat_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            Event::RecoveryKey(key) if self.settings.is_some() => {
+                self.with_settings(cx, |settings, cx| settings.recovery_key(key, cx));
+                return;
+            }
+            _ => {}
+        }
         match &event {
             Event::AvatarLoaded { key, size, bytes } => {
                 crate::profile::avatar_loaded(key, *size, bytes.as_deref(), window, cx);
+            }
+            Event::Gifs(event) => {
+                self.with_settings(cx, |settings, cx| settings.gif_event(event, cx));
+            }
+            Event::Relay(offered) => {
+                let offered = *offered;
+                self.with_settings(cx, |settings, cx| {
+                    settings.relay = Some(offered);
+                    cx.notify();
+                });
+            }
+            Event::Recovered(error) => {
+                let status: Option<SharedString> = error.as_ref().map(|error| {
+                    let problem = errors::sentence(error);
+                    format!("That key didn't work. Check it and try again. ({problem})").into()
+                });
+                if status.is_none() {
+                    self.client.security(SecurityCommand::LoadDevices);
+                }
+                self.with_settings(cx, |settings, cx| {
+                    settings.status = status;
+                    cx.notify();
+                });
             }
             Event::Recovery(status) => {
                 let status = *status;
@@ -81,7 +111,7 @@ fn apply(
         Event::Joined {
             room_id,
             address: Some(address),
-        } => return Some(Notice::Info(chat.join_finished(&address, &room_id, cx))),
+        } => return chat.join_finished(&address, &room_id, cx).map(Notice::Info),
         Event::Joined { room_id, .. } => chat.joined(room_id, window, cx),
         Event::MembershipFailed {
             error,
@@ -132,9 +162,25 @@ fn apply(
                 .as_ref()
                 .filter(|state| !call.read(cx).connected_to(&state.room_id))
                 .and_then(|state| chat.room_name(&state.room_id, cx));
+            let ended = state.is_none();
             call.update(cx, |call, cx| call.apply(state, name, cx));
+            if ended {
+                chat.call_ended(cx);
+            }
         }
         Event::CallDevices(devices) => chat.call_devices_loaded(devices, cx),
+        Event::CallElsewhere(elsewhere) => {
+            let elsewhere = elsewhere.map(|call| Elsewhere {
+                room_name: chat.room_name(&call.room_id, cx).unwrap_or_default(),
+                call,
+            });
+            let call = chat.call.clone();
+            call.update(cx, |call, cx| call.set_elsewhere(elsewhere, cx));
+        }
+        Event::Sounds(event) => {
+            let board = chat.soundboard(cx);
+            board.update(cx, |board, cx| board.handle(event, window, cx));
+        }
         Event::ShareOptions(options) => chat
             .call
             .clone()
@@ -179,6 +225,10 @@ fn apply(
         | Event::QrLogin(_)
         | Event::IncomingCall(_)
         | Event::CallDeclined { .. }
+        | Event::Transfers(_)
+        | Event::Relay(_)
+        | Event::Working(_)
+        | Event::Transfer(_)
         | Event::Emoji(_)
         | Event::Profiles(_)
         | Event::Failed(_)

@@ -38,7 +38,6 @@ final class CallDevice {
         if before == nil {
             routes.start(loud: state.camera)
             sound.start(microphone: AVAudioApplication.shared.recordPermission == .granted)
-            UIApplication.shared.isIdleTimerDisabled = true
         }
         if state.camera != (before?.camera == true) {
             if state.camera { camera.start(front: front) } else { camera.stop() }
@@ -77,7 +76,6 @@ final class CallDevice {
         sound.stop()
         routes.stop()
         UIDevice.current.isProximityMonitoringEnabled = false
-        UIApplication.shared.isIdleTimerDisabled = false
     }
 
     private func watchEar() {
@@ -120,6 +118,7 @@ final class DeviceEvents {
         switch event {
         case .call(let value):
             calls.update(value)
+            state.keepScreenOn()
             calls.activities.call(value, room: value.map { state.placeName($0.roomId) } ?? "", startedAt: state.call.startedAt)
         case .incomingCall(let value):
             incoming = value.map { call in
@@ -128,12 +127,16 @@ final class DeviceEvents {
                 return named
             }
             calls.ring(incoming, visible: visible)
-        case .notification(let direct, let roomId, let senderId, let senderName, let roomName, let body, _, let threadId):
+        case .notification(let direct, let roomId, let senderId, let senderName, let roomName, let body, _, let threadId, let quiet):
             guard !visible || state.chat?.room.id != roomId else { return }
             MessageNotifications.post(
                 direct: direct, roomId: roomId, threadId: threadId,
-                senderName: state.people.name(senderId, senderName), roomName: roomName, body: body
+                senderName: state.people.name(senderId, senderName), roomName: roomName, body: body,
+                quiet: quiet
             )
+        case .transfer(let value):
+            state.keepScreenOn()
+            state.announce(value, visible: visible)
         case .loggedOut, .sessionEnded: MessageNotifications.clearAll()
         default: break
         }

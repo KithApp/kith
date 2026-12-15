@@ -146,10 +146,10 @@ pub(super) async fn find_parent(
             return Ok((space, children));
         }
     }
-    Err(Error::Matrix {
+    Err(Error::text(
         action,
-        message: format!("{room_id} is not in this space"),
-    })
+        format!("{room_id} is not in this space"),
+    ))
 }
 
 fn target(ids: &[&RoomId], from: usize, place: &Place) -> Option<usize> {

@@ -9,6 +9,7 @@ use kith_core::{
 };
 
 use crate::{
+    call::SoundboardView,
     emoji::{Completion, EmojiStore, Picked, PickedSticker, insert_text, render_emoji},
     input::TextInput,
     people, theme,
@@ -32,6 +33,7 @@ pub enum PickerTarget {
     #[default]
     Composer,
     Reaction(MessageId),
+    Sound,
 }
 
 impl ChatView {
@@ -76,9 +78,29 @@ impl ChatView {
             .update(cx, |picker, cx| picker.open(position, false, window, cx));
     }
 
+    pub fn soundboard(&self, cx: &App) -> Entity<SoundboardView> {
+        self.call.read(cx).soundboard.clone()
+    }
+
+    pub fn open_sound_picker(
+        &mut self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.picker_target = PickerTarget::Sound;
+        self.refocus_composer = false;
+        self.emoji_picker
+            .update(cx, |picker, cx| picker.open(position, false, window, cx));
+    }
+
     pub fn emoji_picked(&mut self, picked: &Picked, window: &mut Window, cx: &mut Context<Self>) {
         match &self.picker_target {
             PickerTarget::Reaction(id) => self.client.react(id.clone(), picked.emoji.clone()),
+            PickerTarget::Sound => {
+                let (board, emoji) = (self.soundboard(cx), picked.emoji.clone());
+                board.update(cx, |board, cx| board.emoji_picked(Some(emoji), cx));
+            }
             PickerTarget::Composer => {
                 let text = insert_text(&picked.emoji);
                 self.composer
@@ -94,8 +116,9 @@ impl ChatView {
     }
 
     pub fn picker_closed(&mut self, cx: &mut Context<Self>) {
+        let for_sound = matches!(self.picker_target, PickerTarget::Sound);
         self.picker_target = PickerTarget::Composer;
-        self.refocus_composer = crate::emoji::dialog(cx).is_none();
+        self.refocus_composer = !for_sound && crate::emoji::dialog(cx).is_none();
         cx.notify();
     }
 

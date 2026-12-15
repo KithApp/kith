@@ -49,6 +49,7 @@ private struct Session: View {
     let state: AppState
     let device: Device
     @State private var open = false
+    @State private var name: String?
 
     var body: some View {
         let seen = device.lastSeenMs.map { "last seen " + ago($0, nowMs()) } ?? "never seen online"
@@ -65,28 +66,34 @@ private struct Session: View {
             )
             }
         )
-        if open { actions }
+        if open {
+            if name == nil { actions } else { rename }
+        }
+    }
+
+    private var rename: some View {
+        VStack(alignment: .leading, spacing: Sizes.gap) {
+            Field(text: Binding(get: { name ?? "" }, set: { name = $0 }), "Session name", focused: true, onDone: save)
+            KithText("People you talk to can see session names, so leave private details out.", style: .label)
+            HStack(spacing: Sizes.gap) {
+                KithButton("Save", kind: .primary, enabled: name?.trimmed.isEmpty == false, onClick: save)
+                KithButton("Cancel", kind: .quiet) { name = nil }
+            }
+        }
+        .padding(.horizontal, Sizes.fieldPadding)
+        .padding(.bottom, Sizes.gap)
+    }
+
+    private func save() {
+        guard let typed = name?.trimmed, !typed.isEmpty else { return }
+        name = nil
+        state.client.security(command: .renameDevice(deviceId: device.id, name: typed))
+        state.client.security(command: .loadDevices)
     }
 
     private var actions: some View {
         HStack(spacing: Sizes.gap) {
-            KithButton("Rename", kind: .quiet) {
-                state.show(
-                    .asked(
-                        AskedForm(
-                            title: "Rename this session",
-                            hint: "People you talk to can see session names, so leave private details out.",
-                            accept: "Rename",
-                            inputs: [FormInput(label: "Session name", given: device.name)]
-                        ) { values, _ in
-                            state.client.security(
-                                command: .renameDevice(deviceId: device.id, name: values[0])
-                            )
-                            state.client.security(command: .loadDevices)
-                        }
-                    )
-                )
-            }
+            KithButton("Rename", kind: .quiet) { name = device.name }
             if !device.current {
                 if !device.verified {
                     KithButton("Verify") {

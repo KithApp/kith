@@ -20,6 +20,10 @@ struct SidebarItem: View {
         switch row {
         case .inbox:
             PageRow(icon: Icons.bellOutline, label: "Inbox", bright: false, note: "") { actions.open(row) }
+        case .devices(let unread):
+            PageRow(icon: Icons.device, label: myDevices, bright: unread, note: unread ? unreadDot : "") {
+                actions.open(row)
+            }
         case .invites(let count):
             PageRow(icon: Icons.email, label: "Invites", bright: true, note: String(count)) { actions.open(row) }
         case .header(let title):

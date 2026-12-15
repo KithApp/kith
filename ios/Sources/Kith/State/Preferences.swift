@@ -4,6 +4,10 @@ struct Choices: Codable, Equatable {
     var notifications = true
     var readReceipts = true
     var typingNotices = true
+    var hidesAddress = false
+    var hidesAddressInCalls = false
+    var sharesReports: Bool?
+    var reportsSince: Date?
     var clock24h = usesClock24h
     var compact = false
     var showAvatars = true
@@ -32,6 +36,10 @@ extension Choices {
         read(.notifications, \.notifications)
         read(.readReceipts, \.readReceipts)
         read(.typingNotices, \.typingNotices)
+        read(.hidesAddress, \.hidesAddress)
+        read(.hidesAddressInCalls, \.hidesAddressInCalls)
+        sharesReports = try? saved.decodeIfPresent(Bool.self, forKey: .sharesReports)
+        reportsSince = try? saved.decodeIfPresent(Date.self, forKey: .reportsSince)
         read(.clock24h, \.clock24h)
         read(.compact, \.compact)
         read(.showAvatars, \.showAvatars)

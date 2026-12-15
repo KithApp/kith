@@ -8,7 +8,7 @@ import dev.alessiodam.kith.core.ClientInterface
 import dev.alessiodam.kith.core.PersonVolume
 
 private const val NORMAL = 100u
-private val Normal = PersonVolume(false, NORMAL, NORMAL)
+private val Normal = PersonVolume(false, NORMAL, NORMAL, NORMAL)
 
 @Stable
 class Volumes(context: Context, private val client: ClientInterface) {
@@ -34,14 +34,15 @@ class Volumes(context: Context, private val client: ClientInterface) {
 }
 
 internal fun writtenVolume(volume: PersonVolume) =
-    "${volume.muted} ${volume.voice} ${volume.stream}"
+    "${volume.muted} ${volume.voice} ${volume.stream} ${volume.soundboard}"
 
 internal fun readVolume(saved: Any?): PersonVolume? {
     val parts = (saved as? String)?.split(' ') ?: return null
-    if (parts.size != 3) return null
+    if (parts.size !in 3..4) return null
     return PersonVolume(
         parts[0].toBooleanStrictOrNull() ?: return null,
         parts[1].toUIntOrNull() ?: return null,
         parts[2].toUIntOrNull() ?: return null,
+        if (parts.size == 3) NORMAL else parts[3].toUIntOrNull() ?: return null,
     )
 }

@@ -1,3 +1,4 @@
+import KithCore
 import SwiftUI
 
 private let toastWidth: CGFloat = 480
@@ -12,6 +13,11 @@ struct Toast: Equatable {
 final class Toasts {
     private static let lifetime = Duration.seconds(5)
     private(set) var shown: Toast?
+    var working: Work? {
+        didSet {
+            if let working { UIAccessibility.post(notification: .announcement, argument: working.label) }
+        }
+    }
     private var next = 0
     private var closing: Task<Void, Never>?
 
@@ -63,5 +69,29 @@ struct ToastHost: View {
         .padding(Sizes.padding)
         .onTapGesture { toasts.close() }
         .accessibilityAction(named: "Dismiss") { toasts.close() }
+    }
+}
+
+struct WorkingLine: View {
+    let toasts: Toasts
+    let onCancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            if let working = toasts.working {
+                HStack(spacing: Sizes.gap) {
+                    Dots()
+                    Line(working.label, style: .label, color: Palette.text)
+                        .accessibilityLabel(working.label)
+                    if working.canCancel { TextLink("Cancel", onClick: onCancel) }
+                }
+                .padding(.horizontal, Sizes.fieldPadding)
+                .padding(.vertical, Sizes.gap / 2)
+                .background(Palette.surface, in: Shapes.panel)
+                .overlay { Shapes.panel.strokeBorder(Palette.popoverLine, lineWidth: Sizes.line) }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: toasts.working)
     }
 }

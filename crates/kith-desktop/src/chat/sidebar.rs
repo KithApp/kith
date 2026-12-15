@@ -140,6 +140,18 @@ fn render_row(view: &ChatView, index: usize, cx: &mut Context<ChatView>) -> AnyE
                 this.show_inbox(window, cx)
             })),
         ),
+        SidebarRow::Devices => inset(
+            page_row(
+                "devices-entry",
+                icons::SEND,
+                "My devices",
+                view.shown_page() == Some(Page::Devices),
+            )
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.set_rooms_over(false, cx);
+                this.show_devices(window, cx)
+            })),
+        ),
         SidebarRow::Invites(count) => inset(
             page_row(
                 "invites-entry",

@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import dev.alessiodam.kith.compose.rememberPicturePicker
 import dev.alessiodam.kith.core.Access
 import dev.alessiodam.kith.core.AvatarChange
 import dev.alessiodam.kith.core.History
@@ -23,7 +24,6 @@ import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.core.SettingsUpdate
 import dev.alessiodam.kith.settings.Group
 import dev.alessiodam.kith.settings.SettingsPage
-import dev.alessiodam.kith.settings.rememberPicturePicker
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar

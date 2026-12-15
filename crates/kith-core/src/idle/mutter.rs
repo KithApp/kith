@@ -1,14 +1,13 @@
 use futures_util::StreamExt;
-use tokio::sync::watch::Sender;
 use zbus::{Connection, MatchRule, MessageStream, message::Type};
 
-use super::AWAY_AFTER;
+use super::{IDLE_AFTER, Levels, set, set_all};
 
 const SERVICE: &str = "org.gnome.Mutter.IdleMonitor";
 const PATH: &str = "/org/gnome/Mutter/IdleMonitor/Core";
 const WATCH_FIRED: &str = "WatchFired";
 
-pub async fn run(away: &Sender<bool>) -> zbus::Result<()> {
+pub async fn run(levels: &Levels) -> zbus::Result<()> {
     let connection = Connection::session().await?;
     let rule = MatchRule::builder()
         .msg_type(Type::Signal)
@@ -18,21 +17,29 @@ pub async fn run(away: &Sender<bool>) -> zbus::Result<()> {
         .member(WATCH_FIRED)
         .build()?;
     let mut fired = MessageStream::for_match_rule(rule, &connection, None).await?;
-    let idle: u32 = connection
-        .call_method(
-            Some(SERVICE),
-            PATH,
-            Some(SERVICE),
-            "AddIdleWatch",
-            &(AWAY_AFTER.as_millis() as u64),
-        )
-        .await?
-        .body()
-        .deserialize()?;
+    let mut watches = [0; IDLE_AFTER.len()];
+    for (watch, after) in watches.iter_mut().zip(IDLE_AFTER) {
+        *watch = connection
+            .call_method(
+                Some(SERVICE),
+                PATH,
+                Some(SERVICE),
+                "AddIdleWatch",
+                &(after.as_millis() as u64),
+            )
+            .await?
+            .body()
+            .deserialize::<u32>()?;
+    }
+    set_all(levels, false);
     while let Some(message) = fired.next().await {
-        let is_idle = message?.body().deserialize::<u32>()? == idle;
-        away.send_replace(is_idle);
-        if is_idle {
+        let fired = message?.body().deserialize::<u32>()?;
+        let Some(level) = watches.iter().position(|watch| *watch == fired) else {
+            set_all(levels, false);
+            continue;
+        };
+        set(&levels[level], true);
+        if level == 0 {
             connection
                 .call_method(
                     Some(SERVICE),

@@ -1,9 +1,11 @@
 mod controls;
+mod elsewhere;
 pub mod incoming;
 mod layout;
 mod panel;
 mod share;
 mod sidebar;
+mod soundboard;
 mod stage;
 mod tile;
 pub mod volumes;
@@ -11,10 +13,10 @@ pub mod volumes;
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{
-    AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, KeyBinding, Pixels, Point,
-    SharedString, Stateful, actions, div, prelude::*, px, rgb,
+    AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, KeyBinding, MouseButton,
+    MouseDownEvent, Pixels, Point, SharedString, Stateful, actions, div, prelude::*, px, rgb,
 };
-use kith_core::{CallState, Client, RoomSummary};
+use kith_core::{CallState, Client, IncomingCall, RoomSummary};
 
 use crate::{
     avatar::Avatars,
@@ -24,13 +26,19 @@ use crate::{
 };
 use stage::CallStage;
 
+pub use elsewhere::{Elsewhere, ToggleSounds};
 pub use sidebar::{PARTICIPANT_AVATAR_SIZE, member_row};
+pub use soundboard::{OpenPackMenu, OpenSoundMenu, PickSoundEmoji, SoundboardView};
 pub use volumes::SavedVolumes;
 
 const BUTTON_SIZE: f32 = 28.0;
 const CHAT_PANEL_WIDTH: f32 = 380.0;
 const ICON_SIZE: f32 = 18.0;
 const GAP: f32 = 4.0;
+const BELOW_BUTTON: Point<Pixels> = Point {
+    x: px(14.0),
+    y: px(22.0),
+};
 const MUTE_SHORTCUT: &str = "Ctrl+Shift+M";
 const DEAFEN_SHORTCUT: &str = "Ctrl+Shift+D";
 
@@ -76,6 +84,12 @@ pub struct CallView {
     open_room: Option<Arc<str>>,
     video_shown: bool,
     share: Option<share::ShareDraft>,
+    avatars: Rc<Avatars>,
+    elsewhere: Option<Elsewhere>,
+    joining: Option<elsewhere::Joining>,
+    incoming: Option<IncomingCall>,
+    pub soundboard: Entity<SoundboardView>,
+    sounds_open: bool,
     clock: Option<Entity<panel::CallClock>>,
     muted: bool,
     deafened: bool,
@@ -94,7 +108,8 @@ impl EventEmitter<OpenVoiceMenu> for CallView {}
 impl CallView {
     pub fn new(client: Rc<Client>, avatars: Rc<Avatars>, cx: &mut Context<Self>) -> Self {
         let call = cx.weak_entity();
-        let stage = cx.new(|cx| CallStage::new(call, avatars, cx));
+        let soundboard = cx.new(|_| SoundboardView::new(client.clone()));
+        let stage = cx.new(|cx| CallStage::new(call, avatars.clone(), cx));
         cx.subscribe(&stage, |_, _, _: &stage::FullscreenChanged, cx| cx.notify())
             .detach();
         Self {
@@ -107,6 +122,12 @@ impl CallView {
             open_room: None,
             video_shown: true,
             share: None,
+            soundboard,
+            avatars,
+            elsewhere: None,
+            joining: None,
+            incoming: None,
+            sounds_open: false,
             clock: None,
             muted: false,
             deafened: false,
@@ -129,6 +150,8 @@ impl CallView {
         };
         self.stage
             .update(cx, |stage, cx| stage.sync(state.as_ref(), cx));
+        self.soundboard
+            .update(cx, |board, cx| board.sync(state.as_ref(), cx));
         if new_call {
             self.clock = None;
         }
@@ -168,6 +191,29 @@ impl CallView {
             .reduce(|one, other| one || other)
     }
 
+    pub fn set_incoming(&mut self, incoming: Option<IncomingCall>, cx: &mut Context<Self>) {
+        self.incoming = incoming;
+        cx.notify();
+    }
+
+    pub fn set_sounds_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.sounds_open != open {
+            self.sounds_open = open;
+            self.stage.update(cx, |stage, cx| {
+                stage.set_sounds_open(open, cx);
+            });
+            cx.notify();
+        }
+    }
+
+    pub fn toggle_sounds(&mut self, cx: &mut Context<Self>) {
+        cx.emit(ToggleSounds);
+    }
+
+    pub fn has_sounds(&self) -> bool {
+        self.state.as_ref().is_some_and(|state| state.sounds)
+    }
+
     pub fn offered_stream(&self, user_id: &str) -> Option<(Arc<str>, bool)> {
         let state = self.state.as_ref()?;
         let sharer = state.participants.iter().find(|participant| {
@@ -182,13 +228,6 @@ impl CallView {
 
     pub fn watch_stream(&self, device: Arc<str>, watch: bool) {
         self.client.watch_stream(device, watch);
-    }
-
-    pub fn join(&mut self, room_id: Arc<str>, name: SharedString, cx: &mut Context<Self>) {
-        self.room_name = name;
-        self.stage_open = true;
-        self.client.join_call(room_id);
-        cx.notify();
     }
 
     pub fn leave(&mut self) {
@@ -261,6 +300,12 @@ impl CallView {
         self.stage_open = !self.stage_open;
         self.sync_video();
         cx.notify();
+    }
+
+    pub fn show_chat(&mut self, room_id: &str, cx: &mut Context<Self>) {
+        if self.connected_to(room_id) && !self.chat_open {
+            self.toggle_chat(cx);
+        }
     }
 
     fn toggle_chat(&mut self, cx: &mut Context<Self>) {
@@ -369,6 +414,7 @@ pub fn header_actions(
         let call = call.clone();
         let room_id = room.id.clone();
         let room_name = room_name.clone();
+        let members = room.call_members.clone();
         let count = room.call_members.len();
         let label: SharedString = match count {
             0 => "Join voice".into(),
@@ -392,11 +438,21 @@ pub fn header_actions(
                     },
                     label,
                 )
-                .on_click(move |_, _, cx| {
-                    call.update(cx, |call, cx| {
-                        call.join(room_id.clone(), room_name.clone(), cx)
-                    })
-                }),
+                .on_mouse_down(
+                    MouseButton::Left,
+                    move |event: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        call.update(cx, |call, cx| {
+                            call.join(
+                                room_id.clone(),
+                                room_name.clone(),
+                                members.clone(),
+                                event.position + BELOW_BUTTON,
+                                cx,
+                            )
+                        })
+                    },
+                ),
             )
             .into_any_element();
     }

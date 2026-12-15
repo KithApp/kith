@@ -19,10 +19,12 @@ const HEADER_HEIGHT: f32 = 32.0;
 pub enum Page {
     Invites,
     Inbox,
+    Devices,
 }
 
 impl ChatView {
     pub fn show_invites(&mut self, cx: &mut Context<Self>) {
+        self.leave_pages();
         self.close_room();
         self.page = Some(Page::Invites);
         cx.notify();

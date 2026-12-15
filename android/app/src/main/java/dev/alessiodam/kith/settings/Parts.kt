@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +42,7 @@ fun SettingsPage(
     title: String,
     hint: String?,
     onBack: () -> Unit,
+    bottom: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -51,7 +54,8 @@ fun SettingsPage(
         Header(title, back = onBack)
         Box(
             Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.TopCenter,
         ) {
@@ -66,6 +70,7 @@ fun SettingsPage(
                 content()
             }
         }
+        bottom()
     }
 }
 
@@ -83,6 +88,7 @@ fun ActionRow(
     onClick: () -> Unit,
     danger: Boolean = false,
     primary: Boolean = false,
+    enabled: Boolean = true,
 ) {
     ListRow(title, detail = detail, titleLines = 2) {
         Button(
@@ -93,8 +99,40 @@ fun ActionRow(
                 primary -> ButtonKind.Primary
                 else -> ButtonKind.Plain
             },
+            enabled = enabled,
         )
     }
+}
+
+@Composable
+fun SaveField(
+    label: String,
+    onSave: (String) -> Unit,
+    given: String = "",
+    accept: String = "Save",
+    keyboard: KeyboardOptions = Keyboards.Sentences,
+    problemOf: (String) -> String? = { null },
+) {
+    val input = remember(given) { TextFieldState(given) }
+    var problem by remember(given) { mutableStateOf<String?>(null) }
+    val save = {
+        val typed = input.trimmed()
+        problem = if (typed.isEmpty()) null else problemOf(typed)
+        if (typed.isNotEmpty() && problem == null) {
+            onSave(typed)
+            if (given.isEmpty()) {
+                input.clearText()
+            }
+        }
+    }
+    Field(
+        input,
+        label,
+        Modifier.padding(horizontal = Sizes.FieldPadding),
+        keyboard = keyboard,
+        onDone = save,
+    ) { Button(accept, save) }
+    problem?.let { Note(it, color = Palette.Error) }
 }
 
 class Input(val label: String, val secret: Boolean = false, val given: String = "")

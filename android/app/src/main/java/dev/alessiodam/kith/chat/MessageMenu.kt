@@ -58,6 +58,16 @@ enum class MessageAction(val icon: Icon, val label: String, val danger: Boolean 
     Delete(Icons.Delete, "Delete message", danger = true),
 }
 
+private val SheetActions = setOf(
+    MessageAction.SelectText,
+    MessageAction.CopyEmoji,
+    MessageAction.Forward,
+    MessageAction.Readers,
+    MessageAction.Source,
+    MessageAction.Report,
+    MessageAction.Delete,
+)
+
 @Immutable
 data class MenuRights(
     val canRedact: Boolean = false,
@@ -156,15 +166,16 @@ fun MessageMenu(
                         QuickEmoji(emoji)
                     }
                 }
-                QuickTile("Another reaction", { sheet.close(onMoreEmoji) }) { Glyph(Icons.Add) }
+                QuickTile("Another reaction", { sheet.step(onMoreEmoji) }) { Glyph(Icons.Add) }
             }
             Separator(Modifier.padding(bottom = Sizes.Gap / 2))
         }
         messageActions(row, rights).forEach { action ->
+            val leave = if (action in SheetActions) sheet.step else sheet.close
             MenuRow(
                 action.icon,
                 action.label,
-                { sheet.close { onAction(action) } },
+                { leave { onAction(action) } },
                 danger = action.danger,
             )
         }

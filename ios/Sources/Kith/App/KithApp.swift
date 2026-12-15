@@ -39,7 +39,7 @@ final class KithDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCen
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        MessageNotifications.presentation(notification)
     }
 
     func userNotificationCenter(

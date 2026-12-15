@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 manifest=$(mktemp)
-trap 'rm "$manifest"' EXIT
+folder=$(mktemp -d)
+trap 'rm -r "$manifest" "$folder"' EXIT
 
 result() {
     echo "version = \"${1#v}\"" > "$manifest"
@@ -28,3 +29,15 @@ if ./version.sh v1.0.0 "$manifest" 2>/dev/null; then
     echo "a tag that differs from Cargo.toml was accepted" >&2
     exit 1
 fi
+for versions in "1.0.0-rc.2 1.0.0-rc.2.dev.7" "1.2.9 1.2.10-dev.7"; do
+    read -r version wanted <<< "$versions"
+    printf '[workspace.package]\nversion = "%s"\n' "$version" > "$folder/Cargo.toml"
+    printf 'name = "other"\nversion = "%s"\nname = "kith-core"\nversion = "%s"\n' "$version" "$version" > "$folder/Cargo.lock"
+    ./dev-version.sh 7 "$folder" > /dev/null
+    if ! grep -q "^version = \"$wanted\"$" "$folder/Cargo.toml" ||
+        [ "$(tail -1 "$folder/Cargo.lock")" != "version = \"$wanted\"" ] ||
+        [ "$(sed -n 2p "$folder/Cargo.lock")" != "version = \"$version\"" ]; then
+        echo "the dev version of $version is wrong" >&2
+        exit 1
+    fi
+done

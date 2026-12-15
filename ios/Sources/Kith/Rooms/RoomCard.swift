@@ -52,34 +52,29 @@ struct RoomCard: View {
         let answer = state.card
         let preview: RoomPreview? = if case .loaded(let value) = answer { value } else { nil }
         let step = preview.map(stepFor)
-        let accept = step?.accept
-        Prompt(
-            title(answer),
-            accept: accept ?? "Close",
-            hint: problem(answer),
-            danger: step == .withdraw,
-            cancel: accept == nil ? nil : "Cancel",
-            onAccept: {
-                if let preview, let step, accept != nil {
-                    let typed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-                    take(preview, step, typed.isEmpty ? nil : typed)
+        Sheet(title: title(answer), onClosed: onClosed) { sheet in
+            VStack(alignment: .leading, spacing: Sizes.fieldPadding) {
+                if answer == nil { Dots() }
+                if let problem = problem(answer) { KithText(problem, style: .label) }
+                if let preview { PreviewCard(preview: preview) }
+                if let note = step?.note { KithText(note, style: .label) }
+                if let preview, preview.canPeek, step != .open {
+                    KithButton("Look inside") {
+                        sheet.close {
+                            state.show(.peek(name: preview.name, PeekModel(state.client, roomId: preview.id, failed: { state.failed($0) })))
+                        }
+                    }
                 }
-                onClosed()
-            },
-            onClose: onClosed
-        ) {
-            if answer == nil {
-                Dots().padding(.vertical, Sizes.padding)
-            } else if let preview {
-                PreviewCard(preview: preview)
-            }
-            if let note = step?.note { KithText(note, style: .label) }
-            if let preview, preview.canPeek, step != .open {
-                KithButton("Look inside") {
-                    state.show(.peek(name: preview.name, PeekModel(state.client, roomId: preview.id, failed: { state.failed($0) })))
+                if step == .ask { Field(text: $reason, "Say who you are, if you want to") }
+                if let preview, let step, let accept = step.accept {
+                    KithButton(accept, kind: step == .withdraw ? .danger : .primary, wide: true) {
+                        let typed = reason.trimmed
+                        sheet.close { take(preview, step, typed.isEmpty ? nil : typed) }
+                    }
                 }
             }
-            if step == .ask { Field(text: $reason, "Say who you are, if you want to") }
+            .padding(.horizontal, Sizes.gap)
+            .padding(.vertical, Sizes.fieldPadding)
         }
     }
 

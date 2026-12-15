@@ -56,6 +56,7 @@ pub struct CallStage {
     area: Rc<Cell<(f32, f32)>>,
     layout: Option<(usize, (f32, f32), Grid)>,
     controls: Option<Controls>,
+    sounds_open: bool,
 }
 
 impl CallStage {
@@ -73,6 +74,7 @@ impl CallStage {
             area: Rc::default(),
             layout: None,
             controls: None,
+            sounds_open: false,
         }
     }
 
@@ -80,8 +82,16 @@ impl CallStage {
         self.fullscreen
     }
 
+    pub fn set_sounds_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.sounds_open = open;
+        if let Some(controls) = &mut self.controls {
+            controls.sounds_open = open;
+        }
+        cx.notify();
+    }
+
     pub fn sync(&mut self, state: Option<&CallState>, cx: &mut Context<Self>) {
-        let controls = state.map(Controls::of);
+        let controls = state.map(|state| Controls::of(state, self.sounds_open));
         if controls != self.controls {
             self.controls = controls;
             cx.notify();
@@ -356,8 +366,14 @@ impl CallStage {
             .items_center()
             .justify_center()
             .gap(px(BAR_GAP))
-            .h(px(BAR_HEIGHT))
-            .child(controls(&self.call, state, BAR_BUTTON_SIZE, BAR_ICON_SIZE).gap(px(BAR_GAP)))
+            .min_h(px(BAR_HEIGHT))
+            .child(
+                controls(&self.call, state, BAR_BUTTON_SIZE, BAR_ICON_SIZE)
+                    .min_w_0()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap(px(BAR_GAP)),
+            )
             .when(self.focused.is_some(), |this| {
                 this.child(
                     square(

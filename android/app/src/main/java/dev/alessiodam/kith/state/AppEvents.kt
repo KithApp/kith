@@ -1,7 +1,5 @@
 package dev.alessiodam.kith.state
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.chat.localPart
 import dev.alessiodam.kith.core.AccountCommand
 import dev.alessiodam.kith.core.AccountEvent
@@ -50,19 +48,28 @@ class AppEvents(private val state: AppState) {
                 state.settings.active = event.active
             }
             is Event.Call -> state.call.update(event.value)
+            is Event.CallElsewhere -> state.call.elsewhere = event.value
+            is Event.Sounds -> state.call.sounds.handle(event.value)
+            is Event.Working -> state.working = event.value
+            is Event.Relay -> state.settings.hasRelay = event.value
+            is Event.Transfers -> state.transfers.remembered(event.value)
+            is Event.Transfer -> state.transfers.changed(event.value)
             is Event.Security -> state.settings.security(event.value)
             is Event.Recovery -> {
                 state.settings.recovery = event.value
+                if (state.settings.encryptionOpen) {
+                    client.security(SecurityCommand.LoadDevices)
+                }
                 state.rooms.update { it.copy(recovery = event.value) }
             }
             is Event.RecoveryKey -> {
-                state.settings.recoveryKey = event.value
+                state.settings.keyArrived(event.value)
                 client.security(SecurityCommand.LoadDevices)
             }
             is Event.Recovered -> {
                 state.settings.recovered(event.value)
-                if (event.value == null && state.overlay == Overlay.Unlock) {
-                    state.overlay = null
+                if (event.value == null) {
+                    client.security(SecurityCommand.LoadDevices)
                 }
             }
             is Event.StorageProtection -> state.settings.protection = event.value
@@ -79,6 +86,7 @@ class AppEvents(private val state: AppState) {
             Event.LoginRequired -> if (!showsEndedNotice()) showLogin()
             Event.LoggedOut -> {
                 state.push.stop()
+                state.transfers.forgetFiles()
                 showLogin()
             }
             is Event.SessionEnded -> sessionEnded(event)

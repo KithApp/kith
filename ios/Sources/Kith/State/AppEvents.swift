@@ -45,9 +45,11 @@ final class AppEvents {
             state.rooms.update { $0.recovery = value }
         case .recoveryKey(let value):
             settings.recoveryKey = value
+            settings.makingKey = false
             client.security(command: .loadDevices)
         case .recovered(let problem):
             settings.recovered(problem)
+            if problem == nil { client.security(command: .loadDevices) }
             if problem == nil, case .unlock = state.overlay?.kind { state.overlay = nil }
         case .storageProtection(let value): settings.protection = value
         case .admin(let value): settings.admin(value)
@@ -98,6 +100,12 @@ final class AppEvents {
     private func contentEvent(_ event: Event) -> Bool {
         switch event {
         case .call(let value): state.call.update(value)
+        case .callElsewhere(let value): state.call.elsewhere = value
+        case .sounds(let value): state.call.sounds.handle(value)
+        case .transfers(let value): state.transfers.load(value)
+        case .transfer(let value): state.transferChanged(value)
+        case .relay(let value): state.settings.relay = value
+        case .working(let value): state.toasts.working = value
         case .avatarLoaded(let key, let size, let bytes): state.avatars.finished(key, size, bytes)
         case .mediaLoaded(let key, let thumbnail, let bytes):
             state.pictures.finished(key, thumbnail, bytes)

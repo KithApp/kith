@@ -18,7 +18,7 @@ use matrix_sdk::{Client, Room, ruma::RoomId};
 use matrix_sdk_ui::spaces::SpaceService;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{ChannelKind, Error, Event};
+use crate::{ChannelKind, Error, Event, working};
 
 pub(crate) use directory::MemberPages;
 pub use directory::{Membership, ServerMember};
@@ -206,7 +206,9 @@ pub(crate) fn spawn(
     command: ServerCommand,
     events: UnboundedSender<Event>,
 ) {
+    let working = working::start(&command, &events);
     tokio::spawn(async move {
+        let _working = working;
         let result = match command {
             ServerCommand::LoadMemberList(room_id) => directory::stream(&client, room_id, &events)
                 .await
@@ -406,8 +408,7 @@ pub(crate) fn joined_room(
     action: &'static str,
 ) -> Result<Room, Error> {
     let parsed = RoomId::parse(room_id).map_err(|error| Error::matrix(action)(&error))?;
-    client.get_room(&parsed).ok_or_else(|| Error::Matrix {
-        action,
-        message: format!("{room_id} is not a known room"),
-    })
+    client
+        .get_room(&parsed)
+        .ok_or_else(|| Error::text(action, format!("{room_id} is not a known room")))
 }

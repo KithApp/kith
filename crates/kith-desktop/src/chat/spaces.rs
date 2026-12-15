@@ -108,6 +108,9 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.leave_pages() {
+            cx.notify();
+        }
         self.switch_space(space, true, window, cx);
     }
 
@@ -203,6 +206,8 @@ impl ChatView {
             &self.notification_rules,
             &self.space_names,
         );
+        let open = self.open_room.as_ref().map(|room| &room.id);
+        self.navigation.mark_offers(&self.offers, open);
         if self.hide_muted_rooms {
             navigation::hide_muted(&mut self.navigation.sidebar);
         }

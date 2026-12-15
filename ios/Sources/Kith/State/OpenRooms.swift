@@ -7,6 +7,7 @@ extension AppState {
         case .room(let room): openRoom(room.id)
         case .caller(let caller): openRoom(caller.roomId)
         case .inbox: page = .inbox
+        case .devices: page = .myDevices
         case .invites: page = .invites
         case .parent(let space, _):
             let via = space.via.map { "via=\($0)" }.joined(separator: "&")
@@ -101,6 +102,7 @@ extension AppState {
         emoji.setRoom(id)
         client.openRoom(roomId: id)
         client.loadMembers(roomId: id)
+        if let partner = room.partner { transfersSeen(partner) }
     }
 
     func closeRoom() {

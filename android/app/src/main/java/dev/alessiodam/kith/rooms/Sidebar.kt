@@ -6,7 +6,7 @@ import dev.alessiodam.kith.core.ParentSpace
 import dev.alessiodam.kith.core.RoomPlace
 import dev.alessiodam.kith.core.RoomSummary
 
-private const val UNREAD_DOT = "•"
+const val UNREAD_DOT = "•"
 private const val FAVORITES = "Favorites"
 private const val LOW_PRIORITY = "Low priority"
 private const val ROOMS = "Rooms"

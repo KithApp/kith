@@ -14,6 +14,7 @@ class NavigationTest {
     private fun names(navigation: Navigation) = navigation.sidebar.map { row ->
         when (row) {
             SidebarRow.Inbox -> "Inbox"
+            is SidebarRow.MyDevices -> "Devices"
             is SidebarRow.Invites -> row.count.toString()
             is SidebarRow.Header -> row.title
             is SidebarRow.Category -> row.name
@@ -31,7 +32,7 @@ class NavigationTest {
             sampleRoom("dm-invite", direct = true).copy(invited = true),
         )
         val navigation = navigation(NavigationInput(rooms, emptyList()))
-        assertEquals(listOf("Inbox", "2", "Rooms", "joined"), names(navigation))
+        assertEquals(listOf("Inbox", "Devices", "2", "Rooms", "joined"), names(navigation))
         assertEquals(listOf("dm-invite", "room-invite"), navigation.invites.map { it.room.id })
     }
 
@@ -47,7 +48,7 @@ class NavigationTest {
         val spaces = listOf(SpaceSummary("space", "S", null, listOf("channel", "category")))
         val navigation = navigation(NavigationInput(rooms, spaces))
         assertEquals(
-            listOf("Inbox", DIRECT_MESSAGES, "dm", "Rooms", "loose"),
+            listOf("Inbox", "Devices", DIRECT_MESSAGES, "dm", "Rooms", "loose"),
             names(navigation),
         )
         assertEquals(listOf(false, true), navigation.rail.map { it.unread })
@@ -65,7 +66,7 @@ class NavigationTest {
             muted = setOf("quiet"),
             hideMuted = true,
         )
-        assertEquals(listOf("Inbox"), names(navigation(hidden)))
+        assertEquals(listOf("Inbox", "Devices"), names(navigation(hidden)))
     }
 
     @Test
@@ -114,6 +115,6 @@ class NavigationTest {
         assertEquals(listOf(outside), unnamed.unnamed)
         val names = mapOf<String, String?>("outside" to "Outside")
         val named = navigation(NavigationInput(rooms, emptyList(), spaceNames = names))
-        assertEquals(listOf("Inbox", "Rooms", "loose", "Outside", "first"), names(named))
+        assertEquals(listOf("Inbox", "Devices", "Rooms", "loose", "Outside", "first"), names(named))
     }
 }

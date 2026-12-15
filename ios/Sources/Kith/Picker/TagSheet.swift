@@ -1,10 +1,9 @@
 import KithCore
 import SwiftUI
 
-struct TagSheet: View {
+struct TagRows: View {
     let model: GifModel
     let gif: Gif
-    let onClosed: () -> Void
     @State private var input = ""
 
     var body: some View {
@@ -14,7 +13,7 @@ struct TagSheet: View {
             Int(tag) < names.count ? names[Int(tag)] : nil
         })
         let typed = input.trimmed
-        Sheet(title: "Tag GIF", onClosed: onClosed) { _ in
+        VStack(alignment: .leading, spacing: 0) {
             Field(text: $input, "Find or create a tag", onDone: { create(names) }) {
                 KithButton("Add") { create(names) }
             }

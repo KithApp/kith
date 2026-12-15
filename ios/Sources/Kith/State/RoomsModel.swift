@@ -13,6 +13,7 @@ final class RoomsModel {
     @ObservationIgnored private var spaceNames: [String: String?] = [:]
     @ObservationIgnored private var namesAsked: Set<String> = []
     @ObservationIgnored private var muted: Set<String> = []
+    @ObservationIgnored private var offers: Set<String> = []
     @ObservationIgnored private var building: Task<Void, Never>?
     @ObservationIgnored private var stale = false
 
@@ -34,6 +35,16 @@ final class RoomsModel {
             }
             building = nil
         }
+    }
+
+    func isMuted(_ id: String) -> Bool { muted.contains(id) }
+
+    func direct(with userId: String) -> RoomSummary? { all.first { $0.partner == userId && !$0.invited } }
+
+    func offersChanged(_ people: Set<String>) {
+        guard people != offers else { return }
+        offers = people
+        refresh()
     }
 
     func channelsOf(_ spaceId: String) -> [Channel] { channels[spaceId] ?? [] }
@@ -109,6 +120,8 @@ final class RoomsModel {
             showUnjoined: preferences.now.showUnjoinedRooms,
             hideMuted: preferences.now.hideMutedRooms,
             muted: muted,
+            offers: offers,
+            userId: people.userId,
             spaceNames: spaceNames
         )
         let built = await Task.detached(priority: .userInitiated) { navigation(input) }.value

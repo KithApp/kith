@@ -1,22 +1,18 @@
 use std::{thread, time::Duration};
 
-use tokio::sync::watch::Sender;
-
-use super::AWAY_AFTER;
+use super::{IDLE_AFTER, Levels, set};
 
 const RETURN_CHECK: Duration = Duration::from_secs(5);
 
-pub fn run(away: &Sender<bool>) {
+pub fn run(levels: &Levels) {
     while let Some(idle) = since_last_input() {
-        let left = AWAY_AFTER.saturating_sub(idle);
-        away.send_if_modified(|away| {
-            let changed = *away != left.is_zero();
-            *away = left.is_zero();
-            changed
-        });
-        thread::sleep(left.max(RETURN_CHECK));
+        let mut wait = None;
+        for (level, after) in levels.iter().zip(IDLE_AFTER) {
+            set(level, idle >= after);
+            wait = wait.or(after.checked_sub(idle));
+        }
+        thread::sleep(wait.unwrap_or_default().max(RETURN_CHECK));
     }
-    away.send_replace(false);
 }
 
 #[cfg(target_os = "windows")]

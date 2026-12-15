@@ -45,6 +45,7 @@ pub(crate) struct CallEncryption {
     own_identity: ParticipantIdentity,
     outbound: OutboundKey,
     in_use: u8,
+    key_in_use: Vec<u8>,
     received: FxHashMap<String, u8>,
     _handler: EventHandlerDropGuard,
 }
@@ -82,6 +83,7 @@ impl CallEncryption {
                 room_id: room.room_id().to_string(),
                 own,
                 own_identity,
+                key_in_use: outbound.key.to_vec(),
                 outbound,
                 in_use: 0,
                 received: FxHashMap::default(),
@@ -121,6 +123,7 @@ impl CallEncryption {
             return false;
         }
         self.received.insert(identity, key.index);
+        self.select_own_key_for_data();
         true
     }
 
@@ -147,6 +150,7 @@ impl CallEncryption {
                 self.outbound.index.into(),
                 self.outbound.key.to_vec(),
             );
+            self.select_own_key_for_data();
         }
         if rollout.targets.is_empty() {
             return Ok(Distributed {
@@ -206,8 +210,18 @@ impl CallEncryption {
     pub fn use_key(&mut self, livekit: &LiveKitRoom, index: u8) {
         if index == self.outbound.index {
             self.in_use = index;
+            self.key_in_use = self.outbound.key.to_vec();
+            self.select_own_key_for_data();
             self.apply(livekit);
         }
+    }
+
+    fn select_own_key_for_data(&self) {
+        self.provider.set_key(
+            &self.own_identity,
+            self.in_use.into(),
+            self.key_in_use.clone(),
+        );
     }
 
     pub fn apply(&self, livekit: &LiveKitRoom) {

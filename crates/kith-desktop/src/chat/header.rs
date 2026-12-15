@@ -12,8 +12,8 @@ const PADDING: f32 = 20.0;
 const GAP: f32 = 4.0;
 const TITLE_GAP: f32 = 14.0;
 
-pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> Div {
-    let bar = div()
+pub fn bar(view: &ChatView, cx: &mut Context<ChatView>) -> Div {
+    div()
         .flex()
         .flex_none()
         .items_center()
@@ -28,12 +28,17 @@ pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> Div {
                 icon_button("header-rooms", icons::MENU, "Rooms")
                     .on_click(cx.listener(|this, _, _, cx| this.set_rooms_over(true, cx))),
             )
-        });
+        })
+}
+
+pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> Div {
+    let bar = bar(view, cx);
     let Some(room) = &view.open_room else {
         return bar.children(view.shown_page().map(|page| {
             title(match page {
                 Page::Invites => "Invites".into(),
                 Page::Inbox => "Inbox".into(),
+                Page::Devices => "My devices".into(),
             })
         }));
     };
@@ -106,7 +111,7 @@ pub fn closes(
         }))
 }
 
-fn title(text: SharedString) -> Div {
+pub fn title(text: SharedString) -> Div {
     div()
         .flex_none()
         .max_w_1_2()

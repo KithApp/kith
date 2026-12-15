@@ -23,7 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val FOLDER = "uploads"
+const val UPLOADS = "uploads"
 private const val PREVIEW_SIZE = 160
 private const val THUMBNAIL_WIDTH = 800
 private const val THUMBNAIL_HEIGHT = 600
@@ -97,7 +97,7 @@ class PendingFiles(
 
     companion object {
         fun clear(context: Context) {
-            File(context.cacheDir, FOLDER).deleteRecursively()
+            File(context.cacheDir, UPLOADS).deleteRecursively()
         }
     }
 }
@@ -147,15 +147,33 @@ suspend fun copyForUpload(context: Context, address: Uri): String? = withContext
     }
 }
 
+fun uploadFolder(context: Context, id: Long = System.nanoTime()): File =
+    File(context.cacheDir, "$UPLOADS/$id").apply { mkdirs() }
+
 private fun copyTo(context: Context, id: Long, address: Uri): File {
-    val folder = File(context.cacheDir, "$FOLDER/$id").apply { mkdirs() }
-    val file = File(folder, safeName(nameOf(context, address)))
-    val input = context.contentResolver.openInputStream(address) ?: throw IOException("no input")
-    input.use { source -> file.outputStream().use { source.copyTo(it) } }
-    return file
+    val folder = uploadFolder(context, id)
+    try {
+        val file = File(folder, safeName(nameOf(context, address)))
+        val input = context.contentResolver.openInputStream(address) ?: throw IOException("no input")
+        input.use { source -> file.outputStream().use { source.copyTo(it) } }
+        return file
+    } catch (problem: IOException) {
+        folder.deleteRecursively()
+        throw problem
+    }
 }
 
-private fun nameOf(context: Context, address: Uri): String {
+suspend fun sizeOf(context: Context, address: Uri): Long = withContext(Dispatchers.IO) {
+    try {
+        context.contentResolver.openAssetFileDescriptor(address, "r")?.use { it.length } ?: 0
+    } catch (_: IOException) {
+        0
+    } catch (_: SecurityException) {
+        0
+    }
+}
+
+fun nameOf(context: Context, address: Uri): String {
     val columns = arrayOf(OpenableColumns.DISPLAY_NAME)
     val shown = context.contentResolver.query(address, columns, null, null, null)
         ?.use { if (it.moveToFirst()) it.getString(0) else null }

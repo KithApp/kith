@@ -1,5 +1,6 @@
 use std::{collections::VecDeque, sync::Arc, time::Duration};
 
+use futures_util::future;
 use matrix_sdk::{
     Client, Room,
     deserialized_responses::RawAnySyncOrStrippedTimelineEvent,
@@ -22,6 +23,8 @@ use matrix_sdk::{
 };
 use tokio::sync::{Mutex, mpsc::UnboundedSender};
 
+#[cfg(feature = "mobile")]
+use crate::quiet::Computers;
 use crate::{
     Event, avatar,
     one_line::{member_name, name_or, room_name},
@@ -46,6 +49,8 @@ pub(crate) struct Notifier {
     seen: Seen,
     started: MilliSecondsSinceUnixEpoch,
     events: UnboundedSender<Event>,
+    #[cfg(feature = "mobile")]
+    computers: Computers,
 }
 
 pub(crate) async fn register(client: &Client, notifier: Notifier) {
@@ -83,6 +88,7 @@ pub(crate) async fn register(client: &Client, notifier: Notifier) {
 
 impl Notifier {
     pub fn new(
+        #[cfg(feature = "mobile")] client: &Client,
         status: OwnStatus,
         mentions: ThreadMentions,
         events: UnboundedSender<Event>,
@@ -93,7 +99,19 @@ impl Notifier {
             seen: Arc::new(Mutex::new(VecDeque::with_capacity(REMEMBERED_EVENTS))),
             started: MilliSecondsSinceUnixEpoch::now(),
             events,
+            #[cfg(feature = "mobile")]
+            computers: Computers::start(client),
         }
+    }
+
+    #[cfg(feature = "mobile")]
+    async fn is_quiet(&self) -> bool {
+        self.computers.are_in_use().await
+    }
+
+    #[cfg(not(feature = "mobile"))]
+    async fn is_quiet(&self) -> bool {
+        false
     }
 
     #[cfg(feature = "mobile")]
@@ -177,7 +195,8 @@ impl Notifier {
         if self.status.do_not_disturb() {
             return;
         }
-        let (sender_name, sender_avatar) = sender_profile(&room, &sender).await;
+        let (quiet, (sender_name, sender_avatar)) =
+            future::join(self.is_quiet(), sender_profile(&room, &sender)).await;
         let direct = room.is_direct().await.unwrap_or(false);
         let picture = room.avatar_url().filter(|_| !direct).or(sender_avatar);
         let _ = self.events.send(Event::Notification {
@@ -189,6 +208,7 @@ impl Notifier {
             body,
             avatar: load_avatar(&client, picture).await,
             thread_id,
+            quiet,
         });
     }
 }

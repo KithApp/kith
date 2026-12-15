@@ -7,10 +7,12 @@ mod block_lists;
 pub mod controls;
 mod emoji;
 mod encryption;
+mod gifs;
 mod identity;
 mod notifications;
 mod pages;
 mod prompt;
+mod recovery_key;
 mod sessions;
 mod updates;
 mod view;
@@ -19,7 +21,7 @@ mod voice;
 use std::{fs, path::PathBuf};
 
 use gpui::{App, Global, KeyBinding, actions};
-use kith_core::{CameraResolution, DEFAULT_VOLUME, MAX_VOLUME};
+use kith_core::{CameraResolution, DEFAULT_VOLUME, MAX_VOLUME, UpdateChannel};
 use serde::{Deserialize, Serialize};
 
 use crate::theme;
@@ -41,7 +43,8 @@ actions!(
         CloseSettings,
         EditProfile,
         AddAccount,
-        VoiceSettings
+        VoiceSettings,
+        GifSettings
     ]
 );
 
@@ -53,6 +56,8 @@ pub struct Settings {
     pub notifications: bool,
     pub read_receipts: bool,
     pub typing_notices: bool,
+    pub hide_address: bool,
+    pub hide_address_in_calls: bool,
     pub integrated_gpu: bool,
     pub hardware_encoding: bool,
     pub clock_24h: bool,
@@ -73,6 +78,9 @@ pub struct Settings {
     pub call_noise_suppression: bool,
     pub emoji_pack: Option<(String, String)>,
     pub version_notices: bool,
+    pub update_channel: UpdateChannel,
+    pub hide_gif_import: bool,
+    pub problem_reports: Option<bool>,
     pub dismissed_version: Option<String>,
     pub call_volumes: crate::call::SavedVolumes,
 }
@@ -85,6 +93,8 @@ impl Default for Settings {
             notifications: true,
             read_receipts: true,
             typing_notices: true,
+            hide_address: false,
+            hide_address_in_calls: false,
             integrated_gpu: true,
             hardware_encoding: false,
             clock_24h: true,
@@ -105,10 +115,18 @@ impl Default for Settings {
             call_noise_suppression: true,
             emoji_pack: None,
             version_notices: true,
+            update_channel: UpdateChannel::default(),
+            hide_gif_import: false,
+            problem_reports: None,
             dismissed_version: None,
             call_volumes: Default::default(),
         }
     }
+}
+
+pub fn apply_problem_reports(client: &kith_core::Client, allowed: bool) {
+    crate::reports::allow(allowed);
+    crate::reports::send_waiting(client, allowed);
 }
 
 impl Global for Settings {}
@@ -135,12 +153,16 @@ impl Settings {
     }
 
     pub fn save(&self) -> Result<(), String> {
+        let failed = |error: &(dyn std::error::Error + 'static)| {
+            kith_core::report_error("save the settings", error);
+            error.to_string()
+        };
         let path = path().ok_or_else(|| "no config directory".to_string())?;
-        let text = toml::to_string(self).map_err(|error| error.to_string())?;
+        let text = toml::to_string(self).map_err(|error| failed(&error))?;
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            fs::create_dir_all(parent).map_err(|error| failed(&error))?;
         }
-        fs::write(path, text).map_err(|error| error.to_string())
+        fs::write(path, text).map_err(|error| failed(&error))
     }
 
     fn clamped(mut self) -> Self {

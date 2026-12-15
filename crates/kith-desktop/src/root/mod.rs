@@ -1,5 +1,7 @@
 mod chat;
+mod consent;
 mod events;
+pub mod title_bar;
 
 use std::{rc::Rc, sync::Arc};
 
@@ -19,12 +21,13 @@ use crate::{
     login::{Answered, AuthDialog, LockedView, LoginView, QrClosed, QrDialog, UnlockView},
     logo,
     settings::{
-        AddAccount, EditProfile, OpenSettings, Section, Settings, SettingsEvent, SettingsView,
-        VoiceSettings,
+        AddAccount, EditProfile, GifSettings, OpenSettings, Section, Settings, SettingsEvent,
+        SettingsView, VoiceSettings,
     },
     skeleton, theme,
     toast::{HasToasts, Toasts},
 };
+use title_bar::{CancelWork, TitleBar};
 
 const BANNER_PADDING: f32 = 8.0;
 const LOADING_GAP: f32 = 16.0;
@@ -53,6 +56,7 @@ enum Screen {
 
 pub struct Root {
     client: Rc<Client>,
+    pub title_bar: Entity<TitleBar>,
     screen: Screen,
     toasts: Toasts,
     incoming: Option<IncomingCall>,
@@ -82,10 +86,19 @@ impl Root {
             this.emoji_dialog = open;
         })
         .detach();
+        let title_bar = cx.new(|_| TitleBar::default());
+        cx.subscribe(&title_bar, |this, _, _: &CancelWork, _| {
+            this.client.cancel_work()
+        })
+        .detach();
         let focus_handle = cx.focus_handle();
         let focus_lost = cx.on_focus_lost(window, |this, window, cx| {
-            let focus = match &this.screen {
-                Screen::Chat(chat) => chat.focus_handle(cx),
+            let focus = match (&this.settings, &this.screen) {
+                (Some(settings), _) => settings.focus_handle(cx),
+                (None, Screen::Chat(chat)) => {
+                    chat.update(cx, |chat, cx| chat.return_to_composer(cx));
+                    chat.focus_handle(cx)
+                }
                 _ => this.focus_handle.clone(),
             };
             window.focus(&focus, cx);
@@ -95,6 +108,7 @@ impl Root {
             focus_handle,
             _focus_lost: focus_lost,
             client,
+            title_bar,
             screen: Screen::Loading,
             toasts: Toasts::default(),
             incoming: None,
@@ -117,6 +131,10 @@ impl Root {
     ) {
         if let Screen::Chat(chat) = &self.screen {
             chat.update(cx, |chat, cx| {
+                if &*room_id == crate::notifications::DEVICES {
+                    chat.show_devices(window, cx);
+                    return;
+                }
                 if &*room_id == crate::notifications::INBOX {
                     chat.show_missed(window, cx);
                     return;
@@ -133,6 +151,15 @@ impl Root {
         self.client.answer_call();
         if let Some(call) = &self.incoming {
             self.open_room(call.room_id.clone(), None, window, cx);
+        }
+    }
+
+    fn shows_rooms(&self, cx: &App) -> bool {
+        match &self.screen {
+            Screen::Chat(chat) => {
+                self.settings.is_none() && self.locked.is_none() && chat.read(cx).shows_rooms()
+            }
+            _ => false,
         }
     }
 
@@ -177,12 +204,6 @@ impl Root {
                     SettingsEvent::AddAccount => {
                         this.close_settings(cx);
                         this.add_account(window, cx);
-                    }
-                    SettingsEvent::OpenEncryption => {
-                        this.close_settings(cx);
-                        if let Screen::Chat(chat) = &this.screen {
-                            chat.update(cx, |chat, cx| chat.open_encryption(window, cx));
-                        }
                     }
                 }),
             );
@@ -274,7 +295,7 @@ impl Root {
 }
 
 impl Render for Root {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let settings = cx.global::<Settings>();
         let (font_family, text_size) = (settings.font_family.clone(), settings.text_size);
         let screen = match &self.screen {
@@ -295,55 +316,12 @@ impl Render for Root {
             Screen::Login(login) => login.clone().into_any_element(),
             Screen::Chat(chat) => chat.clone().into_any_element(),
         };
-        div()
+        let body = div()
             .relative()
-            .flex()
-            .flex_col()
-            .size_full()
-            .child(crate::ui::track_presses())
-            .key_context(CONTEXT)
-            .track_focus(&self.focus_handle)
-            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
-                this.open_settings(None, window, cx)
-            }))
-            .on_action(cx.listener(|this, _: &EditProfile, window, cx| {
-                this.open_settings(Some(Section::Profile), window, cx)
-            }))
-            .on_action(cx.listener(|this, _: &VoiceSettings, window, cx| {
-                this.open_settings(Some(Section::Voice), window, cx)
-            }))
-            .on_action(cx.listener(|this, _: &AddAccount, window, cx| this.add_account(window, cx)))
-            .on_action(cx.listener(|this, _: &ToggleMute, _, cx| {
-                this.with_call(cx, |call, cx| call.toggle_mute(cx))
-            }))
-            .on_action(cx.listener(|this, _: &ToggleDeafen, _, cx| {
-                this.with_call(cx, |call, cx| call.toggle_deafen(cx))
-            }))
-            .on_action(cx.listener(|this, _: &ToggleCamera, _, cx| {
-                this.with_call(cx, |call, _| call.toggle_camera())
-            }))
-            .on_action(cx.listener(|this, _: &ToggleScreenShare, _, cx| {
-                this.with_call(cx, CallView::toggle_screen_share)
-            }))
-            .on_action(
-                cx.listener(|this, _: &LeaveCall, _, cx| {
-                    this.with_call(cx, |call, _| call.leave())
-                }),
-            )
-            .on_action(cx.listener(|this, _: &CloseShareDialog, _, cx| {
-                this.with_call(cx, |call, cx| {
-                    call.close_share(cx);
-                })
-            }))
-            .bg(rgb(theme::BACKGROUND))
-            .text_color(rgb(theme::TEXT))
-            .font(Font {
-                fallbacks: self.font_fallbacks.clone(),
-                ..font(font_family)
-            })
-            .text_size(px(text_size))
-            .line_height(relative(theme::LINE_HEIGHT))
-            .child(div().flex_1().min_h_0().child(screen))
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(div().size_full().child(screen))
             .when(self.previous_chat.is_some(), |this| {
                 this.child(
                     div()
@@ -371,9 +349,65 @@ impl Render for Root {
             .children(
                 self.incoming
                     .as_ref()
+                    .filter(|_| !self.shows_rooms(cx))
                     .map(|call| call::incoming::render(call, cx)),
             )
-            .children(self.toasts.render(cx))
+            .children(self.render_consent(cx))
+            .children(self.toasts.render(cx));
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(crate::ui::track_presses())
+            .key_context(CONTEXT)
+            .track_focus(&self.focus_handle)
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
+                this.open_settings(None, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &EditProfile, window, cx| {
+                this.open_settings(Some(Section::Profile), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &VoiceSettings, window, cx| {
+                this.open_settings(Some(Section::Voice), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &GifSettings, window, cx| {
+                this.open_settings(Some(Section::Gifs), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &AddAccount, window, cx| this.add_account(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleMute, _, cx| {
+                this.with_call(cx, |call, cx| call.toggle_mute(cx))
+            }))
+            .on_action(cx.listener(|this, _: &ToggleDeafen, _, cx| {
+                this.with_call(cx, |call, cx| call.toggle_deafen(cx))
+            }))
+            .on_action(cx.listener(|this, _: &ToggleCamera, _, cx| {
+                this.with_call(cx, |call, _| call.toggle_camera())
+            }))
+            .on_action(cx.listener(|this, _: &ToggleScreenShare, _, cx| {
+                this.with_call(cx, CallView::toggle_screen_share)
+            }))
+            .on_action(
+                cx.listener(|this, _: &LeaveCall, _, cx| {
+                    this.with_call(cx, |call, _| call.leave())
+                }),
+            )
+            .on_action(cx.listener(|this, _: &CloseShareDialog, _, cx| {
+                this.with_call(cx, |call, cx| {
+                    call.close_dialog(cx);
+                })
+            }))
+            .bg(rgb(theme::BACKGROUND))
+            .text_color(rgb(theme::TEXT))
+            .font(Font {
+                fallbacks: self.font_fallbacks.clone(),
+                ..font(font_family)
+            })
+            .text_size(px(text_size))
+            .line_height(relative(theme::LINE_HEIGHT))
+            .child(self.title_bar.clone())
+            .child(body)
+            .children(title_bar::resize_edges(window))
     }
 }
 

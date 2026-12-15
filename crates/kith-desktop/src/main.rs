@@ -23,6 +23,7 @@ mod notifications;
 mod people;
 mod placement;
 mod profile;
+mod reports;
 mod root;
 mod settings;
 mod skeleton;
@@ -30,6 +31,7 @@ mod snapshot;
 mod switcher;
 mod theme;
 mod toast;
+mod transfers;
 mod tray;
 mod ui;
 mod updates;
@@ -51,6 +53,7 @@ actions!(app, [Quit]);
 
 fn main() -> ExitCode {
     log_output::start();
+    kith_core::watch_for_crashes();
     let updated = updates::run_hooks();
     let background = std::env::args()
         .skip(1)
@@ -74,9 +77,10 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if !updated && updates::install_waiting(background) {
+    if !updated && updates::install_waiting(settings::Settings::load().update_channel, background) {
         return ExitCode::SUCCESS;
     }
+    reports::allow(settings::Settings::load().problem_reports == Some(true));
     let (client, events) = match Client::start() {
         Ok(started) => started,
         Err(error) => {
@@ -98,7 +102,10 @@ fn main() -> ExitCode {
             eprintln!("failed to load the bundled fonts: {error}");
         }
         let settings = settings::Settings::load();
+        reports::send_waiting(&client, settings.problem_reports == Some(true));
         client.set_privacy(settings.read_receipts, settings.typing_notices);
+        client.set_shows_notifications(settings.notifications);
+        client.set_hides_address(settings.hide_address_in_calls, settings.hide_address);
         client.set_call_devices(settings.device_choice());
         cx.set_global(settings);
         call::volumes::start(client.clone(), cx);

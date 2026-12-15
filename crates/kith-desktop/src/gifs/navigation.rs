@@ -90,7 +90,7 @@ impl GifBrowser {
         };
         cx.emit(ChosenGif { gif, query });
         if keep_open {
-            self.status = Some("Sent.".into());
+            self.status = None;
             cx.notify();
         } else {
             self.close(window, cx);
@@ -107,7 +107,7 @@ impl GifBrowser {
     pub(super) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tagging.take().is_some()
             || self.tag_editor.take().is_some()
-            || self.panel.take().is_some()
+            || std::mem::take(&mut self.tags_shown)
         {
             self.focus_search(window, cx);
             cx.notify();

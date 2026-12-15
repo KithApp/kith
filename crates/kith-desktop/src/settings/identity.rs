@@ -101,7 +101,11 @@ impl SettingsView {
         }
         let rows = contacts.iter().enumerate().map(|(index, contact)| {
             let (publish, take_back) = (contact.clone(), contact.clone());
-            row(
+            let form = self.render_prompt_for(
+                |ask| matches!(ask, Ask::PublishPhone(asked) if asked == contact),
+                cx,
+            );
+            let row = row(
                 shown(contact),
                 "",
                 div()
@@ -132,7 +136,13 @@ impl SettingsView {
                         cx,
                     ))
                     .into_any_element(),
-            )
+            );
+            div()
+                .flex()
+                .flex_col()
+                .child(row)
+                .children(form)
+                .into_any_element()
         });
         std::iter::once(note(SENT_ITSELF)).chain(rows).collect()
     }

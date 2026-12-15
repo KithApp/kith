@@ -1,6 +1,5 @@
 use std::io;
 
-use tokio::sync::watch::Sender;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
@@ -11,20 +10,23 @@ use wayland_protocols::ext::idle_notify::v1::client::{
     ext_idle_notifier_v1::ExtIdleNotifierV1,
 };
 
-use super::AWAY_AFTER;
+use super::{IDLE_AFTER, Levels, set, set_all};
 
 struct State {
-    away: Sender<bool>,
+    levels: Levels,
 }
 
-pub fn run(connection: &Connection, away: Sender<bool>) -> io::Result<()> {
+pub fn run(connection: &Connection, levels: Levels) -> io::Result<()> {
     let (globals, mut queue) =
         registry_queue_init::<State>(connection).map_err(io::Error::other)?;
     let handle = queue.handle();
     let seat: WlSeat = globals.bind(&handle, 1..=1, ()).map_err(io::Error::other)?;
     let notifier: ExtIdleNotifierV1 = globals.bind(&handle, 1..=1, ()).map_err(io::Error::other)?;
-    notifier.get_idle_notification(AWAY_AFTER.as_millis() as u32, &seat, &handle, ());
-    let mut state = State { away };
+    for (level, after) in IDLE_AFTER.iter().enumerate() {
+        notifier.get_idle_notification(after.as_millis() as u32, &seat, &handle, level);
+    }
+    set_all(&levels, false);
+    let mut state = State { levels };
     loop {
         queue
             .blocking_dispatch(&mut state)
@@ -32,20 +34,20 @@ pub fn run(connection: &Connection, away: Sender<bool>) -> io::Result<()> {
     }
 }
 
-impl Dispatch<ExtIdleNotificationV1, ()> for State {
+impl Dispatch<ExtIdleNotificationV1, usize> for State {
     fn event(
         state: &mut Self,
         _: &ExtIdleNotificationV1,
         event: Event,
-        (): &(),
+        level: &usize,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
         match event {
-            Event::Idled => state.away.send_replace(true),
-            Event::Resumed => state.away.send_replace(false),
-            _ => return,
-        };
+            Event::Idled => set(&state.levels[*level], true),
+            Event::Resumed => set(&state.levels[*level], false),
+            _ => {}
+        }
     }
 }
 

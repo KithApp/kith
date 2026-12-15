@@ -6,11 +6,13 @@ use matrix_sdk::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, MediaRef, clock};
+use crate::{Error, MediaRef, clock, vault};
 
 use super::{Gif, library::GifLibrary};
 
 const STORE_KEY: &[u8] = b"dev.kith.gifs.encrypted";
+pub(super) const VAULT_PREFIX: &str = "dev.kith.gifs.encrypted.";
+pub(super) const SYNC_ACTION: &str = "sync your GIFs";
 const SAVE_ACTION: &str = "save your GIFs";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -144,6 +146,17 @@ impl PrivateGifs {
                 }
             }
         }
+    }
+}
+
+impl vault::Contents for PrivateGifs {
+    fn merge(&mut self, json: &str) -> bool {
+        Self::merge(self, serde_json::from_str(json).unwrap_or_default())
+    }
+
+    fn bucket(&self, bucket: u8) -> String {
+        let entries = self.entries(|url| vault::bucket_of(url) == bucket);
+        serde_json::to_string(&entries).expect("entries serialize")
     }
 }
 

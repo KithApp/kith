@@ -28,6 +28,7 @@ import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.SlidingPane
 
 private const val SHOWN_RULES = 100
+private const val SUGGESTED = "#community-moderation-effort-bl:neko.dev"
 
 @Composable
 fun BlockListsPage(state: AppState, back: () -> Unit) {
@@ -44,8 +45,6 @@ fun BlockListsPage(state: AppState, back: () -> Unit) {
 @Composable
 private fun BlockLists(state: AppState, back: () -> Unit, onOpen: (String) -> Unit) {
     val policies = state.settings.policies
-    val address = rememberTextFieldState()
-    val name = rememberTextFieldState()
     SettingsPage(
         "Block lists",
         "Shared lists of people, rooms and homeservers. Messages and invites of blocked people are hidden.",
@@ -75,30 +74,28 @@ private fun BlockLists(state: AppState, back: () -> Unit, onOpen: (String) -> Un
                 )
             }
         }
+        if (policies?.lists.orEmpty().isEmpty()) {
+            Group("Suggested") {
+                ActionRow(
+                    "Community Moderation Effort",
+                    "A list that many communities share, at $SUGGESTED.",
+                    "Follow",
+                    { state.followList(SUGGESTED) },
+                )
+            }
+        }
         Group("Follow a list") {
             Note("Joins the room of the list, so its rules stay up to date.")
-            val follow = {
-                val wanted = address.trimmed()
-                if (wanted.startsWith('#') || wanted.startsWith('!') || "matrix.to/" in wanted) {
-                    state.followList(wanted)
-                    address.clearText()
-                } else {
-                    state.toasts.error("Enter the address of a list, like #list:example.org.")
-                }
-            }
-            Field(address, "#list:example.org", keyboard = Keyboards.Url, onDone = follow) {
-                Button("Follow", follow)
+            SaveField("#list:example.org", state::followList, accept = "Follow", keyboard = Keyboards.Url) {
+                val known = it.startsWith('#') || it.startsWith('!') || "matrix.to/" in it
+                if (known) null else "Enter the address of a list, like #list:example.org."
             }
         }
         Group("Make your own") {
             Note("Only you can change it, until you invite others to its room.")
-            val create = {
-                if (name.trimmed().isNotEmpty()) {
-                    state.client.policy(PolicyCommand.Create(name.trimmed()))
-                    name.clearText()
-                }
-            }
-            Field(name, "Name of the list", onDone = create) { Button("Create", create) }
+            SaveField("Name of the list", {
+                state.client.policy(PolicyCommand.Create(it))
+            }, accept = "Create")
         }
     }
 }

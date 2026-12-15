@@ -12,12 +12,11 @@ func modeLabel(_ mode: NotificationMode) -> String {
     }
 }
 
-struct NotifySheet: View {
+struct NotifyRows: View {
     let state: AppState
     let id: String
-    let name: String
     let space: Bool
-    let onClosed: () -> Void
+    let sheet: SheetScope
 
     var body: some View {
         let rules = state.rules
@@ -30,8 +29,7 @@ struct NotifySheet: View {
                     : .setRooms(roomIds: [id], mode: choice)
             )
         }
-        Sheet(title: name, onClosed: onClosed) { sheet in
-            Note("Notifications")
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(modes, id: \.self) { choice in
                 RadioRow(modeLabel(choice), selected: mode == choice) { set(choice) }
             }
@@ -61,30 +59,42 @@ struct NotifySheet: View {
 struct AddMenu: View {
     let state: AppState
     let onClosed: () -> Void
+    @State private var creating = false
 
     var body: some View {
-        Sheet(onClosed: onClosed) { sheet in
-            MenuRow(
-                Icons.add,
-                "Create a space",
-                detail: "Your own group of rooms, with roles and invites."
-            ) {
-                sheet.close { state.show(.create(nil)) }
+        Sheet(
+            title: creating ? CreateTarget?.none.title : nil,
+            onBack: creating ? { creating = false } : nil,
+            onClosed: onClosed
+        ) { sheet in
+            if creating {
+                CreateForm(state: state, target: nil) { sheet.close() }
+            } else {
+                choices(sheet)
             }
-            MenuRow(
-                Icons.compass,
-                "Explore public spaces",
-                detail: "Browse public rooms and spaces on your homeserver or another one."
-            ) {
-                sheet.close { state.page = .explore }
-            }
-            MenuRow(
-                Icons.logIn,
-                "Join with an address",
-                detail: "Join a space or room, or message someone."
-            ) {
-                sheet.close { state.page = .find }
-            }
+        }
+    }
+
+    @ViewBuilder private func choices(_ sheet: SheetScope) -> some View {
+        MenuRow(
+            Icons.add,
+            "Create a space",
+            detail: "Your own group of rooms, with roles and invites.",
+            opens: true
+        ) { creating = true }
+        MenuRow(
+            Icons.compass,
+            "Explore public spaces",
+            detail: "Browse public rooms and spaces on your homeserver or another one."
+        ) {
+            sheet.close { state.page = .explore }
+        }
+        MenuRow(
+            Icons.logIn,
+            "Join with an address",
+            detail: "Join a space or room, or message someone."
+        ) {
+            sheet.close { state.page = .find }
         }
     }
 }

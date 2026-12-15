@@ -22,7 +22,7 @@ use tokio::{
 };
 
 use crate::one_line::{line, room_name};
-use crate::{Error, Event, account_data, room_state};
+use crate::{Error, Event, account_data, room_state, working};
 
 pub use rules::{Policies, PolicyKind, PolicyList, PolicyRule};
 
@@ -135,6 +135,7 @@ async fn run(
     {
         return;
     }
+    let mut working = None;
     loop {
         let (policies, complete) = load(&client, &rooms, &sent).await;
         if policies != sent {
@@ -144,6 +145,7 @@ async fn run(
                 return;
             }
         }
+        drop(working.take());
         loop {
             let message = tokio::select! {
                 message = inbox.recv() => message,
@@ -169,6 +171,7 @@ async fn run(
                     watched
                 }
                 Some(Message::Command(command)) => {
+                    working = working::start(&command, &events);
                     if let Err(error) = apply(&client, &mut rooms, command).await {
                         let _ = events.send(Event::Failed(error));
                     }

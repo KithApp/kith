@@ -17,6 +17,7 @@ use crate::{
 use super::{
     ChatView,
     dialog::{self, Status},
+    page::Form,
     server::ServerAction,
 };
 
@@ -57,6 +58,8 @@ pub fn change_for(address: &str) -> Option<MembershipChange> {
 
 impl ChatView {
     pub fn open_join(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_pages();
+        self.refocus_composer = false;
         let input =
             cx.new(|cx| TextInput::new("#room:example.org, or the name of a person", false, cx));
         let subscriptions = [
@@ -224,17 +227,20 @@ impl ChatView {
         address: &Arc<str>,
         room_id: &Arc<str>,
         cx: &mut Context<Self>,
-    ) -> SharedString {
+    ) -> Option<SharedString> {
         self.joining.retain(|pending| pending != address);
         self.save_places(cx);
         cx.notify();
+        if self.explore.is_some() {
+            return None;
+        }
         let name = self
             .rooms
             .iter()
             .find(|room| &room.id == room_id)
             .map(|room| room.name.clone())
             .unwrap_or_else(|| address.clone());
-        format!("Joined {name}").into()
+        Some(format!("Joined {name}").into())
     }
 
     pub fn join_dropped(&mut self, address: &Arc<str>, cx: &mut Context<Self>) {
@@ -260,7 +266,7 @@ impl ChatView {
         true
     }
 
-    pub fn render_join(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub fn render_join(&self, cx: &mut Context<Self>) -> Option<Form> {
         let dialog = self.join_dialog.as_ref()?;
         let create = option(
             "create-server-option",
@@ -295,9 +301,10 @@ impl ChatView {
             .when(!dialog.people.is_empty(), |this| {
                 this.child(self.render_found_people(&dialog.people, cx))
             });
-        Some(dialog::render(
-            "Add a space, room or person",
-            div()
+        Some(Form {
+            title: "Add a space, room or person".into(),
+            hint: SharedString::default(),
+            body: div()
                 .flex()
                 .flex_col()
                 .gap(px(GAP * 1.5))
@@ -305,9 +312,7 @@ impl ChatView {
                 .child(explore)
                 .child(join)
                 .into_any_element(),
-            "Press Enter to go, Escape to close.".into(),
-            cx,
-        ))
+        })
     }
 }
 

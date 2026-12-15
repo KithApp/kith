@@ -5,12 +5,15 @@ use kith_core::{Draft, Mention};
 
 use crate::{emoji::Completion, input::TextInput};
 
-use super::super::{ChatView, attachments::Pending, compose::Compose, mention::Suggestion};
+use super::super::{
+    ChatView, attachments::Pending, compose::Compose, dock::Dock, mention::Suggestion,
+};
 
 pub struct Slot {
     composer: Entity<TextInput>,
     compose: Compose,
     pending: Vec<Pending>,
+    dock: Option<Dock>,
     completion: Option<Completion<Suggestion>>,
     mentions: Vec<Mention>,
     saved_draft: Draft,
@@ -26,6 +29,7 @@ impl Slot {
             composer,
             compose: Compose::New,
             pending: Vec::new(),
+            dock: None,
             completion: None,
             mentions: Vec::new(),
             saved_draft: Draft::default(),
@@ -43,11 +47,19 @@ impl ChatView {
             self.store_draft(cx);
             self.add_menu = false;
             self.toggle_active_composer();
+            let composer = self.composer.clone();
+            self.gifs.update(cx, |gifs, _| gifs.follow(composer));
             cx.notify();
         }
     }
 
-    fn toggle_active_composer(&mut self) {
+    pub fn has_inactive_composer(&self, thread_id: Option<&str>) -> bool {
+        self.thread
+            .as_ref()
+            .is_some_and(|thread| thread_id.is_none_or(|id| *thread.root_id == *id))
+    }
+
+    pub fn toggle_active_composer(&mut self) {
         let Some(thread) = &mut self.thread else {
             return;
         };
@@ -56,6 +68,7 @@ impl ChatView {
         swap(&mut self.composer, &mut slot.composer);
         swap(&mut self.compose, &mut slot.compose);
         swap(&mut self.pending, &mut slot.pending);
+        swap(&mut self.dock, &mut slot.dock);
         swap(&mut self.completion, &mut slot.completion);
         swap(&mut self.saved_draft, &mut slot.saved_draft);
         let stashed = std::mem::take(&mut slot.mentions);

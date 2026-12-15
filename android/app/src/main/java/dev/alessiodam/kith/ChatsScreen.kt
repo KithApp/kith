@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.chat.ChatScreen
 import dev.alessiodam.kith.core.RecoveryStatus
 import dev.alessiodam.kith.core.SecurityCommand
+import dev.alessiodam.kith.login.AskForNetwork
 import dev.alessiodam.kith.login.AuthPage
 import dev.alessiodam.kith.login.PageIntro
 import dev.alessiodam.kith.manage.InvitePage
@@ -18,13 +19,16 @@ import dev.alessiodam.kith.pages.InboxPage
 import dev.alessiodam.kith.pages.InvitesPage
 import dev.alessiodam.kith.rooms.RoomsActions
 import dev.alessiodam.kith.rooms.RoomsScreen
+import dev.alessiodam.kith.settings.Section
 import dev.alessiodam.kith.settings.SettingsScreen
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Overlay
-import dev.alessiodam.kith.state.openLink
 import dev.alessiodam.kith.state.Page
 import dev.alessiodam.kith.state.closeRoom
+import dev.alessiodam.kith.state.devicesOpen
 import dev.alessiodam.kith.state.open
+import dev.alessiodam.kith.state.openLink
+import dev.alessiodam.kith.transfers.DevicesScreen
 import dev.alessiodam.kith.ui.Panes
 import dev.alessiodam.kith.ui.SlidingPane
 
@@ -46,7 +50,7 @@ fun ChatsScreen(state: AppState) {
             Page.Find -> FindPage(state, close)
             Page.Explore -> ExplorePage(state, close)
             Page.Inbox -> InboxPage(state, close)
-            Page.Settings -> SettingsScreen(state, close)
+            is Page.Settings -> SettingsScreen(state, page.section, close)
             Page.Invites -> InvitesPage(state, close)
             is Page.RoomSettings -> {
                 val model = remember(page.id) { state.manage(page.id) }
@@ -81,10 +85,10 @@ private fun Chats(state: AppState) {
             switcher = { state.page = Page.Find },
             newMessage = { state.page = Page.Find },
             profile = { state.overlay = Overlay.Status },
-            settings = { state.page = Page.Settings },
+            settings = { state.page = Page.Settings() },
             encryption = { recovery ->
                 when (recovery) {
-                    RecoveryStatus.INCOMPLETE -> state.overlay = Overlay.Unlock
+                    RecoveryStatus.INCOMPLETE -> state.page = Page.Settings(Section.Encryption)
                     RecoveryStatus.DISABLED -> state.client.enableRecovery()
                     else -> state.client.security(SecurityCommand.VerifyOwnDevice(null))
                 }
@@ -95,16 +99,26 @@ private fun Chats(state: AppState) {
     }
     val chat = state.chat
     var lastChat by remember { mutableStateOf(chat) }
-    if (chat != null && chat !== lastChat) {
+    if ((chat != null || state.devicesOpen) && chat !== lastChat) {
         lastChat = chat
     }
     Panes(
-        open = chat != null,
+        open = chat != null || state.devicesOpen,
         onClose = state::closeRoom,
-        below = { RoomsScreen(state.rooms.view, state.newVersion.offered, actions) },
+        below = {
+            RoomsScreen(state.rooms.view, state.newVersion.offered, actions) {
+                AskToNotify(state)
+                AskForNetwork(state)
+            }
+        },
         empty = {
             AuthPage { PageIntro("No room is open", "Pick a room or a person on the left.") }
         },
-        above = { lastChat?.let { ChatScreen(state, it) } },
+        above = {
+            when (val shown = lastChat) {
+                null -> DevicesScreen(state)
+                else -> ChatScreen(state, shown)
+            }
+        },
     )
 }

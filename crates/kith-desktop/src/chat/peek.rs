@@ -6,12 +6,12 @@ use kith_core::{Error, PeekPage, RoomCommand, TimelineItem};
 use crate::{
     errors,
     settings::Settings,
-    skeleton, theme, toast,
-    ui::{ButtonKind, button},
+    skeleton, theme,
+    ui::{ButtonKind, button, section_label},
 };
 
 use super::{
-    ChatView, dialog,
+    ChatView,
     timeline::{Row, preview},
 };
 
@@ -21,10 +21,10 @@ const TIME_WIDTH: f32 = 44.0;
 
 pub struct Peek {
     room_id: Arc<str>,
-    name: SharedString,
     lines: Vec<Line>,
     older: Option<Arc<str>>,
     loading: bool,
+    error: Option<SharedString>,
 }
 
 struct Line {
@@ -35,17 +35,17 @@ struct Line {
 }
 
 impl ChatView {
-    pub fn open_peek(&mut self, room_id: Arc<str>, name: SharedString, cx: &mut Context<Self>) {
+    pub fn open_peek(&mut self, room_id: Arc<str>, cx: &mut Context<Self>) {
         self.client.room(RoomCommand::Peek {
             room_id: room_id.clone(),
             from: None,
         });
         self.peek = Some(Peek {
             room_id,
-            name,
             lines: Vec::new(),
             older: None,
             loading: true,
+            error: None,
         });
         cx.notify();
     }
@@ -69,9 +69,11 @@ impl ChatView {
         let page = match page {
             Ok(page) => page,
             Err(error) => {
-                self.peek = None;
-                toast::report(errors::sentence(&error), cx);
-                cx.notify();
+                if let Some(peek) = self.peek.as_mut().filter(|peek| &*peek.room_id == room_id) {
+                    peek.loading = false;
+                    peek.error = Some(errors::sentence(&error));
+                    cx.notify();
+                }
                 return;
             }
         };
@@ -115,7 +117,7 @@ impl ChatView {
             .flex()
             .flex_col()
             .gap(px(GAP / 2.0))
-            .h(px(HEIGHT))
+            .max_h(px(HEIGHT))
             .overflow_y_scroll()
             .when(peek.older.is_some(), |this| {
                 this.child(
@@ -124,34 +126,31 @@ impl ChatView {
                 )
             })
             .when(peek.loading, |this| this.child(skeleton::dots()))
-            .when(!peek.loading && peek.lines.is_empty(), |this| {
-                this.child(
-                    div()
-                        .text_color(rgb(theme::MUTED))
-                        .child("There are no messages to show."),
-                )
-            })
+            .children(
+                peek.error
+                    .clone()
+                    .map(|error| div().text_color(rgb(theme::ERROR)).child(error)),
+            )
+            .when(
+                !peek.loading && peek.error.is_none() && peek.lines.is_empty(),
+                |this| {
+                    this.child(
+                        div()
+                            .text_color(rgb(theme::MUTED))
+                            .child("There are no messages to show."),
+                    )
+                },
+            )
             .children(peek.lines.iter().map(render_line));
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(px(GAP * 2.0))
-            .child(list)
-            .child(div().flex().justify_end().child(
-                button("peek-close", "Back", ButtonKind::Quiet).on_click(cx.listener(
-                    |this, _, _, cx| {
-                        this.peek = None;
-                        cx.notify();
-                    },
-                )),
-            ))
-            .into_any_element();
-        Some(dialog::render(
-            peek.name.clone(),
-            body,
-            "The latest messages. You can read them without joining.".into(),
-            cx,
-        ))
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(GAP))
+                .child(section_label().child("Latest messages"))
+                .child(list)
+                .into_any_element(),
+        )
     }
 }
 

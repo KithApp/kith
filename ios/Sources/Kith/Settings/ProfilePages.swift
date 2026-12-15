@@ -8,6 +8,10 @@ private let presences: [(Presence, String)] = [
     (.offline, "Invisible"),
 ]
 
+private let pictureSize: CGFloat = 88
+private let badgeIcon: CGFloat = 16
+private let dotSize: CGFloat = 10
+
 struct ProfilePage: View {
     let state: AppState
     let back: () -> Void
@@ -33,7 +37,9 @@ private struct ProfileForm: View {
     let support: ProfileSupport?
     @State private var name: String
     @State private var pronouns: String
+    @State private var status: String
     @State private var zone: String
+    @State private var showsTime: Bool
     @State private var picking = false
 
     init(state: AppState, own: OwnProfile, support: ProfileSupport?) {
@@ -42,82 +48,150 @@ private struct ProfileForm: View {
         self.support = support
         _name = State(initialValue: own.name ?? "")
         _pronouns = State(initialValue: own.pronouns ?? "")
+        _status = State(initialValue: own.status ?? "")
         _zone = State(initialValue: own.timeZone ?? TimeZone.current.identifier)
+        _showsTime = State(initialValue: own.timeZone != nil)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) { parts }
-            .onChange(of: own.name) { _, now in name = now ?? "" }
+        VStack(alignment: .leading, spacing: Sizes.padding) {
+            identity
+            if support?.presence == true {
+                Separator()
+                presence
+            }
+            if support?.timeZone == true {
+                Separator()
+                time
+            }
+            if !changes.isEmpty {
+                Separator()
+                footer
+            }
+        }
+        .padding(Sizes.padding)
+        .background(Palette.surface, in: Shapes.panel)
+        .onChange(of: own.name) { old, now in if name.trimmed == old ?? "" { name = now ?? "" } }
+        .onChange(of: own.pronouns) { old, now in if pronouns.trimmed == old ?? "" { pronouns = now ?? "" } }
+        .onChange(of: own.status) { old, now in if status.trimmed == old ?? "" { status = now ?? "" } }
+        .onChange(of: own.timeZone) { old, now in
+            guard showsTime == (old != nil), old == nil || zone.trimmed == old else { return }
+            showsTime = now != nil
+            if let now { zone = now }
+        }
+        .picturePicker($picking, toasts: state.toasts) { send(.setAvatar(value: .set(value: $0))) }
     }
 
-    @ViewBuilder private var parts: some View {
-        if support?.avatar != false {
-            SettingsGroup("Picture") {
-                HStack(spacing: Sizes.fieldPadding) {
-                    Avatar(own.userId, own.avatar, size: Sizes.avatarCard)
-                    KithButton("Change") { picking = true }
+    private var identity: some View {
+        HStack(alignment: .top, spacing: Sizes.padding) {
+            VStack(spacing: 0) {
+                let picture = Avatar(own.userId, own.avatar, size: pictureSize, around: Palette.surface)
+                if support?.avatar == false {
+                    picture
+                } else {
+                    Button { picking = true } label: {
+                        picture.overlay(alignment: .bottomTrailing) {
+                            Glyph(Icons.edit, size: badgeIcon, color: Palette.text)
+                                .padding(Sizes.gap / 2)
+                                .background(Palette.selected, in: Shapes.small)
+                                .padding(Sizes.gap / 2)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Change your picture")
                     if own.avatar != nil {
-                        KithButton("Remove") { send(.setAvatar(value: .remove)) }
-                    }
-                }
-                .padding(Sizes.fieldPadding)
-            }
-            .picturePicker($picking, toasts: state.toasts) { send(.setAvatar(value: .set(value: $0))) }
-        }
-        if support?.displayName != false {
-            SavedField(title: "Display name", hint: "Shown everywhere unless you set a space profile.") {
-                Field(text: $name, "Display name")
-                KithButton("Save") { send(.setName(value: name.trimmed)) }
-            }
-        }
-        if support?.pronouns == true {
-            SavedField(title: "Pronouns", hint: "Leave empty to hide them.") {
-                Field(text: $pronouns, "they/them", keyboard: .name)
-                KithButton("Save") {
-                    send(.setPronouns(value: pronouns.trimmed.isEmpty ? nil : pronouns.trimmed))
-                }
-            }
-        }
-        if support?.timeZone == true {
-            SavedField(title: "Time zone", hint: "Others see your local time on your profile.") {
-                Field(text: $zone, "Europe/Rome", keyboard: .url)
-                KithButton("Save") {
-                    if TimeZone(identifier: zone.trimmed) != nil {
-                        send(.setTimeZone(value: zone.trimmed))
-                    } else {
-                        state.toasts.error("That time zone isn't known. Use a name like Europe/Rome.")
+                        TextLink("Remove") { send(.setAvatar(value: .remove)) }
                     }
                 }
             }
-            if own.timeZone != nil {
-                KithButton("Hide the time zone") { send(.setTimeZone(value: nil)) }
+            VStack(alignment: .leading, spacing: Sizes.gap) {
+                if support?.displayName == false {
+                    KithText(own.name ?? own.userId, style: .title)
+                } else {
+                    Field(text: $name, "Display name")
+                }
+                if support?.pronouns == true { Field(text: $pronouns, "Pronouns, like they/them") }
+                KithText(own.userId, style: .label, color: Palette.muted).textSelection(.enabled)
             }
         }
+    }
+
+    private var presence: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(presences, id: \.1) { choice, label in
+                ListRow(
+                    label,
+                    detail: choice == .offline && own.presence == .offline ? "You look offline to everyone else." : nil,
+                    selected: own.presence == choice,
+                    onClick: { send(.setPresence(presence: choice, status: own.status)) },
+                    leading: {
+                        Circle().fill(presenceColor(choice) ?? Palette.dim).frame(width: dotSize, height: dotSize)
+                    }
+                )
+                .accessibilityAddTraits(own.presence == choice ? .isSelected : [])
+            }
+            Field(text: $status, "What are you up to?").padding(.top, Sizes.gap)
+        }
+    }
+
+    private var time: some View {
+        VStack(alignment: .leading, spacing: Sizes.gap) {
+            SwitchRow("Show my local time", on: showsTime, detail: "People see what time it is for you.") {
+                showsTime = $0
+            }
+            if showsTime { Field(text: $zone, "Europe/Rome", keyboard: .url) }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: Sizes.gap) {
+            KithButton("Reset", kind: .quiet, onClick: reset)
+            KithButton("Save", kind: .primary, wide: true, onClick: save)
+        }
+    }
+
+    private var changes: [ProfileCommand] {
+        func given(_ text: String) -> String? { text.trimmed.isEmpty ? nil : text.trimmed }
+        var found: [ProfileCommand] = []
+        if name.trimmed != own.name ?? "" { found.append(.setName(value: name.trimmed)) }
+        if given(pronouns) != own.pronouns { found.append(.setPronouns(value: given(pronouns))) }
+        let shown = showsTime ? given(zone) : nil
+        if shown != own.timeZone { found.append(.setTimeZone(value: shown)) }
+        if given(status) != own.status {
+            found.append(.setPresence(presence: own.presence, status: given(status)))
+        }
+        return found
+    }
+
+    private func save() {
+        if showsTime, TimeZone(identifier: zone.trimmed) == nil {
+            state.toasts.error("That time zone isn't known. Use a name like Europe/Rome.")
+            return
+        }
+        UIApplication.shared.hideKeyboard()
+        changes.forEach(send)
+    }
+
+    private func reset() {
+        name = own.name ?? ""
+        pronouns = own.pronouns ?? ""
+        status = own.status ?? ""
+        zone = own.timeZone ?? TimeZone.current.identifier
+        showsTime = own.timeZone != nil
     }
 
     private func send(_ command: ProfileCommand) { state.client.profile(command: command) }
 }
 
-private struct SavedField<Content: View>: View {
-    let title: String
-    let hint: String
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        SettingsGroup(title) {
-            Note(hint)
-            HStack(spacing: Sizes.gap, content: content).padding(.horizontal, Sizes.fieldPadding)
-        }
-    }
-}
-
-struct StatusPrompt: View {
+struct StatusSheet: View {
     let state: AppState
     let onClosed: () -> Void
 
     var body: some View {
         if let own = state.rooms.view.own {
-            StatusForm(state: state, own: own, onClosed: onClosed)
+            Sheet(title: "Your status", onClosed: onClosed) { sheet in
+                StatusForm(state: state, own: own) { sheet.close() }
+            }
         }
     }
 }
@@ -125,41 +199,37 @@ struct StatusPrompt: View {
 private struct StatusForm: View {
     let state: AppState
     let own: OwnPerson
-    let onClosed: () -> Void
+    let onDone: () -> Void
     @State private var status: String
     @State private var presence: Presence
 
-    init(state: AppState, own: OwnPerson, onClosed: @escaping () -> Void) {
+    init(state: AppState, own: OwnPerson, onDone: @escaping () -> Void) {
         self.state = state
         self.own = own
-        self.onClosed = onClosed
+        self.onDone = onDone
         _status = State(initialValue: own.status ?? "")
         _presence = State(initialValue: own.presence)
     }
 
     var body: some View {
-        Prompt(
-            "Your status",
-            accept: "Save",
+        SheetForm(
+            "Save",
             hint: "Invisible looks offline to everyone else.",
             onAccept: {
                 let text = status.trimmed
                 state.client.profile(
                     command: .setPresence(presence: presence, status: text.isEmpty ? nil : text)
                 )
-                onClosed()
-            },
-            onClose: onClosed
+                onDone()
+            }
         ) {
-            Field(text: $status, "What are you up to?")
+            Field(text: $status, "What are you up to?", trailing: {
+                if !status.isEmpty {
+                    IconButton(Icons.close, "Clear the message") { status = "" }
+                }
+            })
             ForEach(presences, id: \.1) { choice, label in
                 RadioRow(label, selected: presence == choice) { presence = choice }
-            }
-            if own.status != nil {
-                KithButton("Clear the message", kind: .quiet) {
-                    state.client.profile(command: .setPresence(presence: presence, status: nil))
-                    onClosed()
-                }
             }
         }
     }

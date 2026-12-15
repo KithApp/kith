@@ -4,14 +4,14 @@ use crate::{autostart, theme};
 
 use super::{
     Settings,
-    controls::{Page, button, danger_button, group, note, page, row, switch},
+    controls::{Page, button, group, note, page, row, switch},
     view::{Section, SettingsView},
 };
 
 const GAP: f32 = 8.0;
 pub(super) const FIELD_WIDTH: f32 = 180.0;
 const KEY_PADDING: f32 = 6.0;
-const SHORTCUTS: [(&str, &[(&str, &str)]); 4] = [
+const SHORTCUTS: [(&str, &[(&str, &str)]); 5] = [
     (
         "Navigation",
         &[
@@ -35,6 +35,18 @@ const SHORTCUTS: [(&str, &[(&str, &str)]); 4] = [
             ("Ctrl+V", "Paste text, images or files"),
             ("Ctrl+Shift+G", "Open the GIF browser"),
             ("Escape", "Cancel a reply or edit, close a dialog"),
+        ],
+    ),
+    (
+        "GIFs",
+        &[
+            ("Arrows", "Move between GIFs"),
+            ("Enter", "Send the GIF"),
+            ("Ctrl+Enter", "Send it and stay in the GIF browser"),
+            ("Shift+Enter", "Insert its link"),
+            ("Tab / Shift+Tab", "Next or previous view"),
+            ("Ctrl+S", "Add to or remove from the favorites"),
+            ("Ctrl+T", "Tag the GIF"),
         ],
     ),
     (
@@ -105,6 +117,51 @@ impl SettingsView {
                     ),
                     self.render_ignored(cx),
                     group(
+                        "Hide my IP address",
+                        vec![
+                            toggle(
+                                "hide-address-calls",
+                                "In calls",
+                                match self.relay {
+                                    Some(true) => {
+                                        "Calls without a call server go through the relay of your homeserver, so the other person can't see your address. This adds delay and can make sound and video a lot worse. Your homeserver supports this."
+                                    }
+                                    Some(false) => {
+                                        "Your homeserver has no relay, so it does not support this. Calls without a call server fail while this is on."
+                                    }
+                                    None => {
+                                        "Calls without a call server go through a relay of your homeserver, so the other person can't see your address. This adds delay and can make sound and video a lot worse, and not every homeserver has one."
+                                    }
+                                },
+                                settings.hide_address_in_calls,
+                                |s| &mut s.hide_address_in_calls,
+                                cx,
+                            ),
+                            toggle(
+                                "hide-address",
+                                "In direct files",
+                                match self.relay {
+                                    Some(true) => {
+                                        "Files you send directly go through the relay of your homeserver. This is slower. Your homeserver supports this."
+                                    }
+                                    Some(false) => {
+                                        "Your homeserver has no relay, so it does not support this. Files you send directly fail while this is on."
+                                    }
+                                    None => {
+                                        "Files you send directly go through a relay of your homeserver. This is slower, and not every homeserver has one."
+                                    }
+                                },
+                                settings.hide_address,
+                                |s| &mut s.hide_address,
+                                cx,
+                            ),
+                        ],
+                    ),
+                    group(
+                        "Problem reports",
+                        vec![render_problem_reports(&settings, cx)],
+                    ),
+                    group(
                         "Links",
                         vec![
                             toggle(
@@ -127,58 +184,7 @@ impl SettingsView {
                     ),
                 ],
             ),
-            Section::Gifs => page(
-                "GIFs",
-                "Search and send GIFs from Klipy, and keep your own library.",
-                vec![group(
-                    "Klipy",
-                    vec![
-                        row(
-                            "API key",
-                            "Needed for Klipy search and trending. Get a free key at partner.klipy.com. It is kept in your system keyring.",
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(GAP))
-                                .child(div().w(px(FIELD_WIDTH)).child(self.klipy.clone()))
-                                .child(button(
-                                    "save-klipy",
-                                    "Save",
-                                    true,
-                                    Box::new(|this, _, window, cx| {
-                                        let key = this.klipy.read(cx).text().trim().to_string();
-                                        if key.is_empty() {
-                                            this.status =
-                                                Some("Paste a Klipy API key first.".into());
-                                        } else {
-                                            this.client.set_klipy_key(Some(key));
-                                            this.klipy
-                                                .update(cx, |input, cx| input.clear(window, cx));
-                                            this.status = Some("Klipy key saved.".into());
-                                        }
-                                        cx.notify();
-                                    }),
-                                    cx,
-                                ))
-                                .into_any_element(),
-                        ),
-                        row(
-                            "Remove the key",
-                            "Klipy search stops working until you add a key again. Your GIF library stays.",
-                            danger_button(
-                                "remove-klipy",
-                                "Remove",
-                                Box::new(|this, _, _, cx| {
-                                    this.client.set_klipy_key(None);
-                                    this.status = Some("Klipy key removed.".into());
-                                    cx.notify();
-                                }),
-                                cx,
-                            ),
-                        ),
-                    ],
-                )],
-            ),
+            Section::Gifs => self.render_gifs(cx),
             Section::Emoji => self.render_emoji_section(cx),
             Section::Encryption => self.render_encryption(cx),
             Section::Shortcuts => page(
@@ -294,6 +300,23 @@ impl SettingsView {
                 .collect(),
         )
     }
+}
+
+fn render_problem_reports(settings: &Settings, cx: &mut Context<SettingsView>) -> AnyElement {
+    let on = settings.problem_reports == Some(true);
+    row(
+        "Send anonymous problem reports",
+        "Sent when Kith crashes, freezes or can't do something. They help the development of Kith by a LOT. A report has the place in the code and details of your system, never your messages, names or account.",
+        switch(
+            "crash-reports",
+            on,
+            move |this, cx| {
+                this.update(|settings| settings.problem_reports = Some(!on), cx);
+                crate::settings::apply_problem_reports(&this.client, !on);
+            },
+            cx,
+        ),
+    )
 }
 
 pub(super) fn toggle(

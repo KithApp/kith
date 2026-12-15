@@ -56,10 +56,9 @@ pub(crate) async fn load(
 ) -> Result<(), Error> {
     let parsed =
         RoomId::parse(&*room_id).map_err(|error| Error::matrix("load the members")(&error))?;
-    let room = client.get_room(&parsed).ok_or_else(|| Error::Matrix {
-        action: "load the members",
-        message: format!("{room_id} is not a known room"),
-    })?;
+    let room = client
+        .get_room(&parsed)
+        .ok_or_else(|| Error::text("load the members", format!("{room_id} is not a known room")))?;
     if synced.contains(&room) && is_outdated(&room).await {
         room.mark_members_missing();
         synced.remove(&room);

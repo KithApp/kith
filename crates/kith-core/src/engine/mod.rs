@@ -9,7 +9,7 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use crate::{
     Error, Event,
     auth::Authorizer,
-    calls::CallCommand,
+    calls::{CallCommand, Departure},
     client::Command,
     downloads, login, login_methods, privacy,
     qr_login::QrLogin,
@@ -21,6 +21,8 @@ use accounts::unlock;
 use pending::PendingLogin;
 
 pub(crate) enum Signal {
+    CallMoved(Departure),
+    PreviewSound(Option<Vec<i16>>),
     VerificationStarted(OwnedRoomId),
     VerificationEnded(OwnedRoomId),
     LoggedIn {
@@ -88,6 +90,16 @@ pub(crate) async fn run(
 impl Engine {
     async fn signal(&mut self, signal: Signal) {
         match signal {
+            Signal::CallMoved(departure) => {
+                if let Some(open) = &mut self.session {
+                    open.call_command(CallCommand::MovedAway(departure));
+                }
+            }
+            Signal::PreviewSound(samples) => {
+                if let Some(open) = &mut self.session {
+                    open.call_command(CallCommand::PreviewSound(samples));
+                }
+            }
             Signal::VerificationStarted(room_id) => {
                 if let Some(open) = &mut self.session {
                     open.verification_started(room_id).await;
@@ -284,20 +296,21 @@ impl Engine {
                     draft,
                 },
                 Some(open),
-            ) => {
-                open.save_draft(&room_id, thread_id.as_deref(), draft, &events)
-                    .await
-            }
+            ) => open.save_draft(room_id, thread_id, draft).await,
             (Command::LoadChannels(space_id), Some(open)) => open.load_channels(space_id, &events),
             (Command::LoadMembers(room_id), Some(open)) => open.load_members(room_id, &events),
             (Command::Recover(key), Some(open)) => open.recover(key, &events),
             (Command::EnableRecovery, Some(open)) => open.enable_recovery(&events),
             (Command::Membership(change), Some(open)) => open.change_membership(change, &events),
             (Command::LoadOlder, Some(open)) => open.load_older(&events),
-            (Command::JoinCall(room_id), Some(open)) => open.join_call(room_id, &events).await,
+            (Command::JoinCall(room_id, arrival), Some(open)) => {
+                open.join_call(room_id, arrival, &events).await
+            }
             (Command::AnswerCall, Some(open)) => open.answer_call().await,
             (Command::DeclineCall, Some(open)) => open.decline_call(),
             (Command::Call(command), Some(open)) => open.call_command(command),
+            (Command::Transfer(command), Some(open)) => open.transfer(command),
+            (Command::Sounds(command), Some(open)) => open.sounds(command),
             (Command::LoadCallDevices, _) => {
                 tokio::task::spawn_blocking(move || {
                     let _ = events.send(match crate::calls::list_devices() {

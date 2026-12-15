@@ -43,6 +43,7 @@ class ProfileRow(
     val icon: Icon,
     val label: String,
     val danger: Boolean = false,
+    val steps: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -82,7 +83,7 @@ fun ProfileSheet(
         }
         Separator(Modifier.padding(vertical = Sizes.Gap))
         rows.forEach { row ->
-            MenuRow(row.icon, row.label, { sheet.close(row.onClick) }, danger = row.danger)
+            MenuRow(row.icon, row.label, { (if (row.steps) sheet.step else sheet.close)(row.onClick) }, danger = row.danger)
         }
     }
 }

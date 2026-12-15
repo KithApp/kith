@@ -21,6 +21,7 @@ const GAP: f32 = 4.0;
 enum Sound {
     Voice,
     Stream,
+    Soundboard,
 }
 
 pub struct VolumeEntry {
@@ -43,6 +44,7 @@ impl VolumeEntry {
         let (label, volume) = match self.sound {
             Sound::Voice => ("Volume", person.voice),
             Sound::Stream => ("Stream volume", person.stream),
+            Sound::Soundboard => ("Soundboard volume", person.soundboard),
         };
         let (user_id, sound) = (self.user_id.clone(), self.sound);
         div()
@@ -67,6 +69,7 @@ impl VolumeEntry {
                 move |volume, cx| match sound {
                     Sound::Voice => volumes::set_voice(&user_id, volume, cx),
                     Sound::Stream => volumes::set_stream(&user_id, volume, cx),
+                    Sound::Soundboard => volumes::set_soundboard(&user_id, volume, cx),
                 },
                 volumes::save,
             ))
@@ -98,6 +101,9 @@ impl ChatView {
         entries.push(VolumeEntry::entry(user_id, Sound::Voice));
         if shares {
             entries.push(VolumeEntry::entry(user_id, Sound::Stream));
+        }
+        if self.call.read(cx).has_sounds() {
+            entries.push(VolumeEntry::entry(user_id, Sound::Soundboard));
         }
         entries.push(Entry::Item(
             Item::new(
@@ -135,6 +141,7 @@ impl ChatView {
             let nickname = MenuAction::Nickname {
                 user_id: user_id.clone(),
                 name,
+                position,
             };
             entries.push(Entry::Item(Item::new(
                 icons::ACCOUNT_EDIT,

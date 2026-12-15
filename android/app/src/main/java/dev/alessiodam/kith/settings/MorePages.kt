@@ -119,6 +119,7 @@ private fun Terms(state: AppState, server: IdentityServer, address: String) {
 @Composable
 private fun Published(state: AppState, contacts: List<Contact>) {
     val client = state.client
+    var publishing by remember { mutableStateOf<Contact?>(null) }
     Group("Your contacts") {
         Note("Publishing sends the email address or phone number itself to the identity server. Taking it back removes it there.")
         if (contacts.isEmpty()) {
@@ -127,20 +128,18 @@ private fun Published(state: AppState, contacts: List<Contact>) {
         contacts.forEach { contact ->
             ActionRow(contactText(contact), null, "Publish", {
                 if (contact.kind == ContactKind.PHONE) {
-                    state.overlay = Overlay.Asked(
-                        Form(
-                            "Publish your phone number",
-                            "Your identity server gets the number itself and sends a code to it by text message. Use the two letter code of the country.",
-                            "Send the code",
-                            listOf(Input("Country, like BE")),
-                        ) { values, _ ->
-                            client.identity(IdentityCommand.PublishPhone(contact, values[0]))
-                        },
-                    )
+                    publishing = contact.takeIf { it != publishing }
                 } else {
                     client.identity(IdentityCommand.Publish(contact))
                 }
             })
+            if (publishing == contact) {
+                Note("Your identity server gets the number itself and sends a code to it by text message.")
+                SaveField("Country, like BE", {
+                    client.identity(IdentityCommand.PublishPhone(contact, it))
+                    publishing = null
+                }, accept = "Send the code", keyboard = Keyboards.Url)
+            }
             Button(
                 "Take back",
                 { client.identity(IdentityCommand.Unpublish(contact)) },
@@ -206,7 +205,6 @@ fun GifLibraryGroup(state: AppState) {
             scope.launch {
                 copyForUpload(context, address)?.let {
                     state.client.gifs(GifCommand.Import(it))
-                    state.toasts.info("Importing GIFs.")
                 }
             }
         }
@@ -214,7 +212,7 @@ fun GifLibraryGroup(state: AppState) {
     Group("Your library") {
         ActionRow(
             "Import from Discord",
-            "Reads the favorite GIFs from a settings export.",
+            state.gifs.importing ?: "Reads the favorite GIFs from a settings export.",
             "Import",
             { importer.launch(arrayOf("*/*")) },
         )

@@ -8,10 +8,18 @@ struct AppScreen: View {
         ZStack {
             Palette.background.ignoresSafeArea()
             if let state = launch.state {
-                Shown(state: state).portalHost().kithEnvironment(state)
+                VStack(spacing: 0) {
+                    IncomingBar(state: state)
+                    Shown(state: state).portalHost()
+                }
+                .kithEnvironment(state)
                 VStack {
+                    WorkingLine(toasts: state.toasts) { state.client.cancelWork() }
                     Spacer()
                     ToastHost(toasts: state.toasts)
+                }
+                if state.preferences.now.sharesReports == nil {
+                    ReportQuestion { state.answerReports($0) }
                 }
             } else if let problem = launch.problem {
                 PageIntro(title: "Kith couldn't start", hint: problem).padding(Sizes.padding)
@@ -55,20 +63,17 @@ private struct Shown: View {
     }
 
     @ViewBuilder private var chats: some View {
-        let calling = state.call.state != nil
         VStack(spacing: 0) {
-            if calling, !state.call.open { CallBar(state: state) }
+            CallBar(state: state)
             ChatsScreen(state: state)
         }
         Overlays(state: state)
-        if calling, state.call.open { CallScreen(state: state) }
-        IncomingCard(state: state)
-        AskToNotify(state: state)
+        if state.call.state != nil, state.call.open { CallScreen(state: state) }
     }
 
     @ViewBuilder private var prompts: some View {
         let settings = state.settings
-        if let key = settings.recoveryKey { RecoveryKeyPrompt(state: state, key: key) }
+        if let key = settings.recoveryKey, !settings.keyInPage { RecoveryKeyPrompt(state: state, key: key) }
         if let verification = settings.verification {
             VerificationPrompt(state: state, verification: verification)
         }

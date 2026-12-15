@@ -40,9 +40,9 @@ pub(super) use phone::Ringtone;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(super) use ringtone::Ringtone;
 
-const SAMPLE_RATE: u32 = 48_000;
+pub(crate) const SAMPLE_RATE: u32 = 48_000;
 pub(super) const CHUNKS_PER_SECOND: u32 = 100;
-const CHANNELS: usize = 2;
+pub(crate) const CHANNELS: usize = 2;
 pub const CHUNK_FRAMES: usize = (SAMPLE_RATE / CHUNKS_PER_SECOND) as usize;
 pub(super) const CHUNK_SAMPLES: usize = CHUNK_FRAMES * CHANNELS;
 
@@ -143,6 +143,18 @@ impl CallAudio {
             }
         });
         self.voices.push((id, task));
+    }
+
+    pub fn play_clip(&self, id: &str, samples: Vec<i16>, gain: f32) {
+        self.mixer.add_clip(id.into(), samples, gain);
+    }
+
+    pub fn stop_clips(&self, id: &str) {
+        self.mixer.remove_clips(&id.into());
+    }
+
+    pub fn set_clip_gain(&self, id: &str, gain: f32) {
+        self.mixer.set_clip_gain(&id.into(), gain);
     }
 
     pub fn stop_playing(&mut self, id: &str) {

@@ -20,5 +20,8 @@ jni-webrtc.workspace = true
 livekit.workspace = true
 rustls-platform-verifier.workspace = true
 
+[target.'cfg(target_os = "ios")'.dependencies]
+livekit = { workspace = true, features = ["rustls-tls-webpki-roots"] }
+
 [build-dependencies]
 webrtc-sys-build.workspace = true

@@ -49,12 +49,14 @@ pub(crate) async fn forward(service: Arc<RoomListService>, events: UnboundedSend
     controller.set_filter(Box::new(new_filter_non_left()));
     let mut stream = pin!(stream);
     let mut checked = FxHashSet::default();
+    let mut elsewhere = None;
     let mut missed = None;
     let mut remembered = Instant::now();
     while let Some(diffs) = stream.next().await {
         let changed = changed_rooms(&diffs);
         repair_direct(&changed, &mut checked).await;
         let calls = calls::members_by_room(&changed).await;
+        let moved = calls::find_elsewhere(&changed, &mut elsewhere).await;
         let invites = pending_invites(&changed).await;
         let parents = parent_spaces(&changed).await;
         let notices = notice_rooms(&changed).await;
@@ -80,6 +82,9 @@ pub(crate) async fn forward(service: Arc<RoomListService>, events: UnboundedSend
         }
         if events.send(Event::Rooms(changes)).is_err() {
             return;
+        }
+        if let Some(moved) = moved {
+            let _ = events.send(moved);
         }
     }
 }

@@ -13,6 +13,7 @@ struct Run: Equatable {
 
 struct DayRow: Equatable {
     var key: String
+    let timestampMs: UInt64
     let label: String
 }
 
@@ -30,6 +31,7 @@ struct TextRow: Equatable {
 
 struct ChangeRow: Equatable {
     var key: String
+    let timestampMs: UInt64
     let icon: Icon
     let text: String
     let time: String
@@ -48,6 +50,14 @@ enum ChatRow: Equatable {
         case .day(let row): row.key
         case .text(let row): row.key
         case .change(let row): row.key
+        }
+    }
+
+    var timestampMs: UInt64 {
+        switch self {
+        case .day(let row): row.timestampMs
+        case .text(let row): row.message.timestampMs
+        case .change(let row): row.timestampMs
         }
     }
 
@@ -94,6 +104,10 @@ struct Clock {
         formatter("d MMM").string(from: date(timestampMs)) + " " + time(timestampMs)
     }
 
+    func recent(_ timestampMs: UInt64) -> String {
+        day(timestampMs) == "Today" ? time(timestampMs) : moment(timestampMs)
+    }
+
     func day(_ timestampMs: UInt64, today: Date = Date()) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
@@ -116,7 +130,7 @@ struct RowBuilder {
     func build(_ item: TimelineItem) -> ChatRow? {
         switch item {
         case .dayDivider(let timestampMs):
-            .day(DayRow(key: "day \(timestampMs)", label: clock.day(timestampMs)))
+            .day(DayRow(key: "day \(timestampMs)", timestampMs: timestampMs, label: clock.day(timestampMs)))
         case .message(let message): textRow(message)
         case .notice(let notice): changeRow(notice)
         case .hidden: nil
@@ -145,6 +159,7 @@ struct RowBuilder {
         return .change(
             ChangeRow(
                 key: "\(notice.timestampMs) \(notice.subjectId) \(sentence)",
+                timestampMs: notice.timestampMs,
                 icon: noticeIcon(notice.change),
                 text: sentence,
                 time: clock.time(notice.timestampMs),

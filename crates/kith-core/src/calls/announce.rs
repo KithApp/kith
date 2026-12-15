@@ -43,10 +43,10 @@ impl Announcement {
             .user_can_send_state(user_id, StateEventType::CallMember);
         let sticky = !allowed && supports_sticky(&client).await;
         if !allowed && !sticky {
-            return Err(Error::Matrix {
-                action: ACTION,
-                message: "members can't join calls in this room yet, an admin can allow it in the room settings".into(),
-            });
+            return Err(Error::text(
+                ACTION,
+                "members can't join calls in this room yet, an admin can allow it in the room settings",
+            ));
         }
         Ok(Self {
             user_id: user_id.to_string(),

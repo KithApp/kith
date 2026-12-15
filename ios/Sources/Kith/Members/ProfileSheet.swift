@@ -11,6 +11,7 @@ struct ProfileRow {
     let icon: Icon
     let label: String
     var danger = false
+    var stays = false
     let onClick: () -> Void
 }
 
@@ -20,12 +21,27 @@ struct ProfileSheet: View {
     let name: String
     let avatar: MediaRef?
     let onClosed: () -> Void
+    @State private var naming = false
 
     var body: some View {
+        Sheet(
+            title: naming ? "Nickname for \(name)" : nil,
+            onBack: naming ? { naming = false } : nil,
+            onClosed: onClosed
+        ) { sheet in
+            if naming {
+                NicknameForm(state: state, userId: userId) { sheet.close() }
+            } else {
+                profile(sheet)
+            }
+        }
+    }
+
+    private func profile(_ sheet: SheetScope) -> some View {
         let people = state.people
         let card = people.card.flatMap { $0.userId == userId ? $0 : nil }
         let presence = people.presence[userId]
-        Sheet(onClosed: onClosed) { sheet in
+        return Group {
             VStack(alignment: .leading, spacing: Sizes.fieldPadding) {
                 HStack(spacing: Sizes.padding) {
                     Avatar(
@@ -49,7 +65,9 @@ struct ProfileSheet: View {
             .padding(.horizontal, Sizes.gap)
             Separator().padding(.vertical, Sizes.gap)
             ForEach(Array(profileRows().enumerated()), id: \.offset) { _, row in
-                MenuRow(row.icon, row.label, danger: row.danger) { sheet.close(then: row.onClick) }
+                MenuRow(row.icon, row.label, danger: row.danger, opens: row.stays) {
+                    if row.stays { row.onClick() } else { sheet.close(then: row.onClick) }
+                }
             }
         }
     }
@@ -75,8 +93,8 @@ struct ProfileSheet: View {
         if own { return rows }
         let nicknamed = state.people.nicknames[userId] != nil
         rows.append(
-            ProfileRow(icon: Icons.accountEdit, label: nicknamed ? "Change nickname" : "Set nickname") {
-                state.show(.nickname(userId: userId, name: name))
+            ProfileRow(icon: Icons.accountEdit, label: nicknamed ? "Change nickname" : "Set nickname", stays: true) {
+                naming = true
             }
         )
         let ignored = state.people.ignored.contains(userId)
@@ -174,7 +192,7 @@ private func memberSince(_ ms: UInt64) -> String {
     return format.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
 }
 
-private func listed(_ names: [String]) -> String? {
+func listed(_ names: [String]) -> String? {
     guard !names.isEmpty else { return nil }
     let more = names.count - maxListed
     return names.prefix(maxListed).joined(separator: ", ") + (more > 0 ? " and \(more) more" : "")
@@ -200,34 +218,30 @@ func ago(_ thenMs: UInt64, _ nowMs: UInt64) -> String {
     return "\(count) \(unit)\(count == 1 ? "" : "s") ago"
 }
 
-struct NicknamePrompt: View {
+private struct NicknameForm: View {
     let state: AppState
     let userId: String
-    let name: String
-    let onClosed: () -> Void
+    let onDone: () -> Void
     @State private var input: String
 
-    init(state: AppState, userId: String, name: String, onClosed: @escaping () -> Void) {
+    init(state: AppState, userId: String, onDone: @escaping () -> Void) {
         self.state = state
         self.userId = userId
-        self.name = name
-        self.onClosed = onClosed
+        self.onDone = onDone
         _input = State(initialValue: state.people.nicknames[userId] ?? "")
     }
 
     var body: some View {
-        Prompt(
-            "Nickname for \(name)",
-            accept: "Save",
+        SheetForm(
+            "Save",
             hint: "Only you see this nickname. It shows instead of their name everywhere and syncs to your other devices.",
-            onAccept: save,
-            onClose: onClosed
+            onAccept: save
         ) {
-            Field(text: $input, "Nickname", onDone: save)
+            Field(text: $input, "Nickname", focused: true, onDone: save)
             if state.people.nicknames[userId] != nil {
-                KithButton("Remove nickname") {
+                MenuRow(Icons.delete, "Remove nickname", danger: true) {
                     state.client.setNickname(userId: userId, nickname: nil)
-                    onClosed()
+                    onDone()
                 }
             }
         }
@@ -235,6 +249,6 @@ struct NicknamePrompt: View {
 
     private func save() {
         state.client.setNickname(userId: userId, nickname: input.trimmed.isEmpty ? nil : input.trimmed)
-        onClosed()
+        onDone()
     }
 }

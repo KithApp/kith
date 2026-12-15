@@ -9,8 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import dev.alessiodam.kith.rooms.AskLine
 import dev.alessiodam.kith.state.AppState
-import dev.alessiodam.kith.ui.Prompt
+import dev.alessiodam.kith.theme.Icons
 
 fun mayNotify(context: Context) =
     context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
@@ -21,23 +22,21 @@ fun AskToNotify(state: AppState) {
     val ask = rememberLauncherForActivityResult(RequestPermission()) {}
     val missing = remember { !mayNotify(context) }
     val view = state.rooms.view
-    val free = state.overlay == null && state.auth == null
-    val ready = free && !view.loading && view.own != null
+    val ready = !view.loading && view.own != null
     if (!missing || state.preferences.askedToNotify || !ready) {
         return
     }
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return
     }
-    Prompt(
-        "Turn on notifications?",
-        "Continue",
+    AskLine(
+        Icons.BellOutline,
+        "Turn on notifications",
+        "For new messages and calls.",
         {
             state.preferences.notifyAsked()
             ask.launch(Manifest.permission.POST_NOTIFICATIONS)
         },
         state.preferences::notifyAsked,
-        hint = "Kith uses them to tell you about new messages and calls.",
-        cancel = "Not now",
     )
 }

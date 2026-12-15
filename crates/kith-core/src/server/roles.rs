@@ -286,10 +286,8 @@ pub(crate) async fn power_levels(
 }
 
 fn int(level: i64, action: &'static str) -> Result<Int, Error> {
-    Int::new(level).ok_or_else(|| Error::Matrix {
-        action,
-        message: format!("{level} is not a valid power level"),
-    })
+    Int::new(level)
+        .ok_or_else(|| Error::text(action, format!("{level} is not a valid power level")))
 }
 
 #[cfg(test)]

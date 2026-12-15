@@ -7,8 +7,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.calls.CallModel
+import dev.alessiodam.kith.calls.SoundboardModel
 import dev.alessiodam.kith.calls.Volumes
 import dev.alessiodam.kith.chat.Clock
+import dev.alessiodam.kith.chat.localPart
+import dev.alessiodam.kith.compose.UPLOADS
 import dev.alessiodam.kith.core.AuthAnswer
 import dev.alessiodam.kith.core.AuthPrompt
 import dev.alessiodam.kith.core.ClientInterface
@@ -21,6 +24,9 @@ import dev.alessiodam.kith.core.Problem
 import dev.alessiodam.kith.core.ProfileCommand
 import dev.alessiodam.kith.core.Revision
 import dev.alessiodam.kith.core.ServerSupport
+import dev.alessiodam.kith.core.Transfer
+import dev.alessiodam.kith.core.Work
+import dev.alessiodam.kith.device.allowCrashReports
 import dev.alessiodam.kith.device.push.Push
 import dev.alessiodam.kith.login.LoginState
 import dev.alessiodam.kith.manage.ManageModel
@@ -33,11 +39,14 @@ import dev.alessiodam.kith.picker.GifModel
 import dev.alessiodam.kith.settings.SettingsModel
 import dev.alessiodam.kith.spaces.Advanced
 import dev.alessiodam.kith.theme.Type
+import dev.alessiodam.kith.transfers.TransfersModel
 import dev.alessiodam.kith.ui.Toasts
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -59,6 +68,7 @@ class AppState(
     internal val openBrowser: (String) -> Unit,
     internal val openLogin: (String) -> Unit,
     val copy: (String) -> Unit,
+    val preferences: Preferences,
 ) {
     val toasts = Toasts()
     var screen by mutableStateOf<Screen>(Screen.Starting)
@@ -66,6 +76,8 @@ class AppState(
     var auth by mutableStateOf<AuthPrompt?>(null)
         internal set
     var support by mutableStateOf<ServerSupport?>(null)
+        internal set
+    var working by mutableStateOf<Work?>(null)
         internal set
     var locked by mutableStateOf(false)
         internal set
@@ -76,7 +88,11 @@ class AppState(
         internal set
     val directory = Directory(client)
     val inbox = InboxModel(client)
-    val call = CallModel(client, Volumes(context, client))
+    val call = CallModel(
+        client,
+        Volumes(context, client),
+        SoundboardModel(context, client, scope, toasts),
+    )
     val blocks = Blocks()
     var advanced by mutableStateOf<Advanced?>(null)
         internal set
@@ -106,12 +122,14 @@ class AppState(
         ?: rooms.view.space?.let(rooms::channelsOf)?.firstOrNull { it.id == id }?.name
         ?: id
 
+    fun personName(userId: String) =
+        people.name(userId, rooms.directWith(userId)?.name ?: localPart(userId))
+
     internal var followed: String? = null
     private var before: Screen? = null
     var overlay by mutableStateOf<Overlay?>(null)
     var people by mutableStateOf(PeopleModel(client, ""))
         internal set
-    val preferences = Preferences(context)
     val newVersion = NewVersion(client, preferences, scope)
     var rooms by mutableStateOf(RoomsModel(client, people, preferences, scope))
         internal set
@@ -119,6 +137,10 @@ class AppState(
     var chat by mutableStateOf<ChatModel?>(null)
         internal set
     val files = MediaFiles(context, client, toasts, scope)
+    var transfers by mutableStateOf(transfersOf(""))
+        private set
+    private val offered = MutableStateFlow(emptyList<Transfer>())
+    val offers = offered.asStateFlow()
     val avatars = Avatars(scope, client::loadAvatar)
     val pictures = Pictures(scope, client::loadMedia)
     val emoji = EmojiModel(client, scope)
@@ -137,8 +159,23 @@ class AppState(
     fun change(update: (Choices) -> Choices) {
         preferences.change(update)
         applyPrivacy()
+        applyDeviceChoices()
         followPush()
         rooms.refresh()
+    }
+
+    init {
+        applyDeviceChoices()
+    }
+
+    private fun applyDeviceChoices() {
+        client.setQuietBesideComputer(preferences.now.quietBesideComputer)
+        client.setHidesAddress(preferences.now.hidesAddressInCalls, preferences.now.hidesAddress)
+    }
+
+    fun applyCrashReports() {
+        allowCrashReports(preferences.crashReports)
+        client.sendCrashReports()
     }
 
     fun mayNotify(event: Event) = event !is Event.Notification ||
@@ -174,7 +211,9 @@ class AppState(
         files.close()
         launch {
             withContext(Dispatchers.IO) {
-                context.cacheDir.listFiles().orEmpty().forEach { it.deleteRecursively() }
+                context.cacheDir.listFiles().orEmpty()
+                    .filter { it.name != UPLOADS || !transfers.working }
+                    .forEach { it.deleteRecursively() }
             }
             toasts.info("Deleted.")
         }
@@ -183,6 +222,24 @@ class AppState(
     fun openProfile(userId: String, name: String, avatar: MediaRef?) {
         people.openCard(userId, chat?.room?.id, rooms.view.space)
         overlay = Overlay.Profile(userId, name, avatar)
+    }
+
+    fun showsTransfersOf(userId: String): Boolean {
+        val covered = page != null || call.state != null && call.open
+        val open = if (userId == people.userId) devicesOpen else chat?.room?.directUser == userId
+        return open && !covered
+    }
+
+    private fun transfersOf(userId: String) = TransfersModel(
+        context,
+        client,
+        scope,
+        toasts,
+        userId,
+        { shown && showsTransfersOf(it) },
+    ) { waiting ->
+        offered.value = waiting
+        rooms.offersChanged(waiting.mapTo(HashSet()) { it.userId })
     }
 
     fun answerAuth(answer: AuthAnswer) {
@@ -201,6 +258,7 @@ class AppState(
     fun resume() {
         shown = true
         followPush()
+        transfers.keepAlive()
         chat?.setActive(true)
         call.appShown(true)
         client.profile(ProfileCommand.PausePresence(false))
@@ -222,12 +280,16 @@ class AppState(
             it.accounts = settings.accounts
             it.active = settings.active
         }
+        transfers.close()
+        transfers = transfersOf(userId)
+        call.elsewhere = null
         rooms.close()
         people = PeopleModel(client, userId)
         rooms = RoomsModel(client, people, preferences, scope)
     }
 
     fun failed(problem: Problem) {
+        settings.making = null
         val offline = rooms.view.connection != Connection.ONLINE
         if (!problem.cancelled && !(offline && problem.offline)) {
             toasts.error(problem.message)

@@ -2,13 +2,9 @@ package dev.alessiodam.kith
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -16,13 +12,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
-import dev.alessiodam.kith.calls.CallBar
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import dev.alessiodam.kith.calls.CallScreen
-import dev.alessiodam.kith.calls.IncomingCard
+import dev.alessiodam.kith.calls.CallSlot
 import dev.alessiodam.kith.calls.LocalCall
 import dev.alessiodam.kith.core.ServerSupport
 import dev.alessiodam.kith.device.DeviceEvents
-import dev.alessiodam.kith.login.AskForNetwork
 import dev.alessiodam.kith.login.AuthDialog
 import dev.alessiodam.kith.login.AuthPage
 import dev.alessiodam.kith.login.LockedAccountScreen
@@ -44,7 +39,10 @@ import dev.alessiodam.kith.state.Overlay
 import dev.alessiodam.kith.state.Screen
 import dev.alessiodam.kith.state.openLink
 import dev.alessiodam.kith.theme.Palette
+import dev.alessiodam.kith.ui.LocalWorking
+import dev.alessiodam.kith.ui.Running
 import dev.alessiodam.kith.ui.ToastHost
+import dev.alessiodam.kith.ui.WorkingLine
 
 @Composable
 fun AppScreen(state: AppState?, device: DeviceEvents?, problem: String?) {
@@ -72,10 +70,14 @@ fun AppScreen(state: AppState?, device: DeviceEvents?, problem: String?) {
                 LocalUriHandler provides links,
                 LocalCall provides state.call,
                 LocalBlocks provides state.blocks,
+                LocalWorking provides state.working?.let { work ->
+                    Running(work.label, state.client::cancelWork.takeIf { work.canCancel })
+                },
             ) {
                 Shown(state, device)
+                WorkingLine()
                 val settings = state.settings
-                settings.recoveryKey?.let { RecoveryKeyPrompt(state, it) }
+                settings.recoveryKey?.takeIf { !settings.encryptionOpen }?.let { RecoveryKeyPrompt(state, it) }
                 settings.verification?.let { VerificationPrompt(state, it) }
                 settings.qr?.let { QrLoginPrompt(state, it, state.screen is Screen.Login) }
                 state.auth?.let { AuthDialog(it, state::answerAuth) }
@@ -107,28 +109,14 @@ private fun Shown(state: AppState, device: DeviceEvents?) {
         is Screen.Chats -> if (state.locked) {
             LockedAccountScreen(contactLines(state.support), state.client::logout)
         } else {
-            val calling = state.call.state != null
-            val full = calling && (state.call.open || state.call.small)
-            Column(Modifier.fillMaxSize()) {
-                val bar = calling && !full
-                if (bar) {
-                    CallBar(state)
+            val full = state.call.state != null && (state.call.open || state.call.small)
+            CallSlot(state, device, full) {
+                Box(if (full) Modifier.clearAndSetSemantics {} else Modifier) { ChatsScreen(state) }
+                if (full && device != null) {
+                    CallScreen(state, device.calls)
                 }
-                Box(
-                    if (bar) {
-                        Modifier.consumeWindowInsets(WindowInsets.statusBars)
-                    } else {
-                        Modifier
-                    },
-                ) { ChatsScreen(state) }
             }
             Overlays(state)
-            if (full && device != null) {
-                CallScreen(state, device.calls)
-            }
-            device?.let { IncomingCard(state, it) }
-            AskToNotify(state)
-            AskForNetwork(state)
         }
     }
 }

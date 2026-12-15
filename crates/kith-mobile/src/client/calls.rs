@@ -10,6 +10,22 @@ impl Client {
         self.0.join_call(room_id.into_core());
     }
 
+    pub fn join_call_beside(&self, room_id: String) {
+        self.0.join_call_beside(room_id.into_core());
+    }
+
+    pub fn move_call(&self, room_id: String) {
+        self.0.move_call(room_id.into_core());
+    }
+
+    pub fn sounds(&self, command: SoundCommand) {
+        self.0.sounds(command.into_core());
+    }
+
+    pub fn play_sound(&self, sound: Sound) {
+        self.0.play_sound(sound.into_core());
+    }
+
     pub fn answer_call(&self) {
         self.0.answer_call();
     }

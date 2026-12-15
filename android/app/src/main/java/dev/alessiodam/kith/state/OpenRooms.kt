@@ -1,7 +1,5 @@
 package dev.alessiodam.kith.state
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.chat.RowBuilder
 import dev.alessiodam.kith.chat.localPart
 import dev.alessiodam.kith.chat.text.TextPreparer
@@ -14,12 +12,14 @@ import dev.alessiodam.kith.core.firstLink
 import dev.alessiodam.kith.core.parseLink
 import dev.alessiodam.kith.rooms.SidebarRow
 import dev.alessiodam.kith.runCommand
+import dev.alessiodam.kith.transfers.MY_DEVICES
 
 fun AppState.open(row: SidebarRow) {
     when (row) {
         is SidebarRow.Room -> openRoom(row.room.id)
         is SidebarRow.Caller -> openRoom(row.roomId)
         SidebarRow.Inbox -> page = Page.Inbox
+        is SidebarRow.MyDevices -> openDevices()
         is SidebarRow.Invites -> page = Page.Invites
         is SidebarRow.Parent ->
             join("https://matrix.to/#/${row.space.id}?" + row.space.via.joinToString("&") { "via=$it" })
@@ -108,6 +108,16 @@ fun AppState.openRoom(id: String) {
     emoji.setRoom(id)
     client.openRoom(id)
     client.loadMembers(id)
+}
+
+val AppState.devicesOpen get() = rooms.view.openRoom == MY_DEVICES
+
+fun AppState.openDevices() {
+    if (chat != null) {
+        closeRoom()
+    }
+    page = null
+    rooms.update { it.copy(openRoom = MY_DEVICES) }
 }
 
 fun AppState.closeRoom() {
