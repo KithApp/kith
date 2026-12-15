@@ -52,6 +52,7 @@ for font in IBMPlexMono-Regular IBMPlexSans-Italic IBMPlexSans-Medium IBMPlexSan
     update "../assets/fonts/$font.ttf" ".resources/$font.ttf"
 done
 update PrivacyInfo.xcprivacy .resources/PrivacyInfo.xcprivacy
+update Ringtone.wav .resources/Ringtone.wav
 for picture in AppIcon Wordmark; do
     update "$picture.png" ".resources/$picture.png"
 done

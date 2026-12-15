@@ -121,6 +121,7 @@ android {
     sourceSets {
         getByName("main") {
             assets.directories.add("../../assets/fonts")
+            res.directories.add("../../assets/sounds")
             jniLibs.directories.add("$bridgeFolder/libraries")
             kotlin.directories.add("$bridgeFolder/kotlin")
         }

@@ -1,5 +1,5 @@
 mod cut;
-mod decode;
+pub(crate) mod decode;
 mod draft;
 mod edit;
 mod packs;

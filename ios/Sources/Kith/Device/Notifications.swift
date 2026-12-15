@@ -71,7 +71,7 @@ enum MessageNotifications {
         let content = UNMutableNotificationContent()
         content.title = call.name
         content.body = callLabel(call)
-        content.sound = .defaultRingtone
+        content.sound = .ringtoneSoundNamed(UNNotificationSoundName("Ringtone.wav"))
         content.interruptionLevel = .timeSensitive
         content.userInfo = [roomKey: call.roomId]
         center.add(UNNotificationRequest(identifier: incomingCall, content: content, trigger: nil))

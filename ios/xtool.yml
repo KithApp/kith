@@ -13,5 +13,6 @@ resources:
   - .resources/IBMPlexSans-Regular.ttf
   - .resources/IBMPlexSans-SemiBold.ttf
   - .resources/KithIcons.ttf
+  - .resources/Ringtone.wav
   - .resources/Wordmark.png
   - .resources/PrivacyInfo.xcprivacy

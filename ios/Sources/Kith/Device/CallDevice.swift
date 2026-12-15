@@ -4,6 +4,7 @@ import KithCore
 import SwiftUI
 
 private let ringEvery = Duration.seconds(2)
+private let ringsPerTune = 8
 
 @MainActor @Observable
 final class CallDevice {
@@ -62,10 +63,18 @@ final class CallDevice {
         MessageNotifications.ringing(visible ? nil : call)
         guard let call, !call.silent, visible else { return }
         ringing = Task {
+            var tune = SystemSoundID(0)
+            if let file = Bundle.main.url(forResource: "Ringtone", withExtension: "wav") {
+                AudioServicesCreateSystemSoundID(file as CFURL, &tune)
+            }
+            var rings = 0
             while !Task.isCancelled {
+                if rings % ringsPerTune == 0 { AudioServicesPlaySystemSound(tune) }
                 AudioServicesPlayAlertSound(SystemSoundID(kSystemSoundID_Vibrate))
+                rings += 1
                 try? await Task.sleep(for: ringEvery)
             }
+            AudioServicesDisposeSystemSoundID(tune)
         }
     }
 
