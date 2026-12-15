@@ -3,6 +3,7 @@ package dev.alessiodam.kith.chat
 import androidx.compose.runtime.Immutable
 import dev.alessiodam.kith.chat.text.PreparedText
 import dev.alessiodam.kith.core.Message
+import dev.alessiodam.kith.core.SendState
 import dev.alessiodam.kith.core.Verb
 import dev.alessiodam.kith.theme.Icon
 
@@ -24,7 +25,9 @@ sealed interface ChatRow {
         val unreadStart: Boolean = false,
         val readByOthers: Boolean = false,
         val lastOwn: Boolean = false,
-    ) : ChatRow
+    ) : ChatRow {
+        val sending get() = message.own && message.state == SendState.SENDING
+    }
 
     data class Change(
         override val key: String,

@@ -126,6 +126,8 @@ impl ChatView {
         self.unhidden.clear();
         self.histories.clear();
         self.compose = Compose::New;
+        self.settle_bar();
+        self.growing = timeline::Growing::default();
         self.media.clear(cx);
         self.stop_player();
         self.recording = None;

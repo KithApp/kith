@@ -14,11 +14,13 @@ impl ChatView {
         let empty = thread.rows.is_empty();
         let replies = list(
             thread.list_state.clone(),
-            cx.processor(|this, index: usize, _, cx| {
+            cx.processor(|this, index: usize, window, cx| {
                 let Some(thread) = &this.thread else {
                     return div().into_any_element();
                 };
-                timeline::render_thread_row(&thread.rows, this, index, cx)
+                timeline::render_grown(&thread.growing, index, window, cx, |cx| {
+                    timeline::render_thread_row(&thread.rows, this, index, cx)
+                })
             }),
         )
         .flex_1()

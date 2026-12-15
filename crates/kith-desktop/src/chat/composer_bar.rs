@@ -16,7 +16,7 @@ use super::{ChatView, compose::Compose, dock::label_row, header::closes};
 
 const MARGIN: f32 = 20.0;
 const BOTTOM: f32 = 18.0;
-const HEIGHT: f32 = 44.0;
+pub const HEIGHT: f32 = 44.0;
 const PADDING: f32 = 6.0;
 const GAP: f32 = 6.0;
 const ADD_ICON_SIZE: f32 = 20.0;
@@ -125,21 +125,24 @@ impl ChatView {
     }
 
     fn render_target(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let (icon, label) = match &self.compose {
-            Compose::New => return None,
-            Compose::Reply { label, .. } => (
+        let target = match &self.compose {
+            Compose::New => None,
+            Compose::Reply { label, .. } => Some((
                 icons::REPLY,
                 label.clone().unwrap_or("Replying to a message".into()),
-            ),
-            Compose::Edit { .. } => (icons::EDIT, "Editing message".into()),
+            )),
+            Compose::Edit { .. } => Some((icons::EDIT, "Editing message".into())),
         };
-        Some(label_row(
-            "cancel-compose",
-            icon,
-            label,
-            Self::cancel_compose,
-            cx,
-        ))
+        let height = self.bar.value();
+        (height > 0.0).then(|| {
+            div()
+                .flex_none()
+                .h(px(height))
+                .overflow_hidden()
+                .children(target.map(|(icon, label)| {
+                    label_row("cancel-compose", icon, label, Self::cancel_compose, cx)
+                }))
+        })
     }
 
     fn render_bar(&self, active: bool, cx: &mut Context<Self>) -> Div {

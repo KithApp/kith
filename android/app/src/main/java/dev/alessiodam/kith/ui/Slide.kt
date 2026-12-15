@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 
-private const val SLIDE_MS = 190
 private const val AWAY_AFTER = 0.35f
 private const val AWAY_VELOCITY = 1000f
 
@@ -22,7 +21,7 @@ class Slide(start: Float) {
     suspend fun to(target: Float) {
         dragging = false
         mutex.mutate {
-            animate(away, target, animationSpec = tween(SLIDE_MS)) { value, _ ->
+            animate(away, target, animationSpec = tween(Motion.SLIDE_MS)) { value, _ ->
                 if (!dragging) {
                     away = value
                 }

@@ -126,15 +126,18 @@ impl ChatView {
                 self.space_applied(&space_id, report);
                 None
             }
-            ServerEvent::Failed(error) => match &mut self.server.dialog {
-                Some(dialog) => {
-                    let status = dialog.status();
-                    status.busy = false;
-                    status.error = Some(crate::errors::sentence(&error));
-                    None
+            ServerEvent::Failed(error) => {
+                self.return_sorted(window, cx);
+                match &mut self.server.dialog {
+                    Some(dialog) => {
+                        let status = dialog.status();
+                        status.busy = false;
+                        status.error = Some(crate::errors::sentence(&error));
+                        None
+                    }
+                    None => Some(error),
                 }
-                None => Some(error),
-            },
+            }
             ServerEvent::Done { created } => {
                 self.server_done(created, window, cx);
                 None

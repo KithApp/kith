@@ -58,11 +58,20 @@ struct MessageItem: View {
             StatusMark(row: row)
         }
         .padding(.horizontal, Sizes.fieldPadding)
-        .background(highlighted ? Palette.selected : message.mentionsMe ? Palette.field : .clear)
+        .background {
+            (highlighted ? Palette.selected : message.mentionsMe ? Palette.field : .clear)
+                .animation(highlighted ? nil : Motion.fade(Motion.Time.markFade), value: highlighted)
+                .id(row.key)
+        }
         .contentShape(Rectangle())
         .onLongPressGesture { openMenu() }
         .padding(.top, !first ? lineGap : messageGap(compact: look?.compact == true))
         .accessibilityAction(named: menuLabel) { openMenu() }
+        .accessibilityActions {
+            if let actions, actions.canReply(row) {
+                Button(MessageAction.reply.label) { actions.reply(row) }
+            }
+        }
     }
 
     private var sender: some View {

@@ -175,7 +175,7 @@ private func present(_ controller: UIViewController) -> Bool {
         popover.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
         popover.permittedArrowDirections = []
     }
-    top.present(controller, animated: true)
+    top.present(controller, animated: Motion.on)
     return true
 }
 

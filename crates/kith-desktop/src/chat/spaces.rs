@@ -56,6 +56,7 @@ impl ChatView {
             Some(_) => {
                 self.selected_space = None;
                 self.channels.clear();
+                self.sorting = None;
             }
             None => {}
         }
@@ -79,6 +80,7 @@ impl ChatView {
             return;
         }
         self.channels = channels;
+        self.sorting = None;
         self.rebuild_navigation();
         if self.open_on_load {
             self.open_remembered(window, cx);
@@ -189,7 +191,7 @@ impl ChatView {
         cx.notify();
     }
 
-    pub fn rebuild_navigation(&mut self) {
+    pub fn navigation_of(&self, channels: &[Channel]) -> Navigation {
         let mut counted = with_threads(&self.rooms, &self.thread_mentions);
         if !self.policies.lists.is_empty() {
             let lists = &self.policies.lists;
@@ -197,23 +199,29 @@ impl ChatView {
                 .to_mut()
                 .retain(|room| !lists.iter().any(|list| list.room_id == room.id));
         }
-        self.navigation = Navigation::build(
+        let mut navigation = Navigation::build(
             &counted,
             &self.spaces,
-            &self.channels,
+            channels,
             self.selected_space.as_ref(),
             self.show_unjoined_channels,
             &self.notification_rules,
             &self.space_names,
         );
         let open = self.open_room.as_ref().map(|room| &room.id);
-        self.navigation.mark_offers(&self.offers, open);
+        navigation.mark_offers(&self.offers, open);
         if self.hide_muted_rooms {
-            navigation::hide_muted(&mut self.navigation.sidebar);
+            navigation::hide_muted(&mut navigation.sidebar);
         }
+        navigation
+    }
+
+    pub fn rebuild_navigation(&mut self) {
+        self.navigation = self.navigation_of(&self.channels);
         let scroll = self.sidebar_list.logical_scroll_top();
         self.sidebar_list.reset(self.navigation.sidebar.len());
         self.sidebar_list.scroll_to(scroll);
+        self.arrange_sorted();
         for parent in std::mem::take(&mut self.navigation.unnamed) {
             self.space_names.insert(parent.id.clone(), None);
             self.client.explore(ExploreCommand::SpaceName {

@@ -93,6 +93,6 @@ private struct Dialog<Content: View>: View {
         .opacity(shown ? 1 : 0)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, onClose)
-        .onAppear { withAnimation(.easeOut(duration: 0.12)) { shown = true } }
+        .onAppear { withAnimation(Motion.prompt) { shown = true } }
     }
 }

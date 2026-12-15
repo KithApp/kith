@@ -15,6 +15,7 @@ final class Conversation: Identifiable {
     private(set) var revealed: [String: Set<Int>] = [:]
     private(set) var focus: String?
     private(set) var target: String?
+    @ObservationIgnored private(set) var cameFrom: UInt64?
     @ObservationIgnored private var reachedEnd = false
     @ObservationIgnored private var loadingNewer = false
     @ObservationIgnored private let builder: RowBuilder
@@ -64,6 +65,7 @@ final class Conversation: Identifiable {
 
     func jumpTo(_ eventId: String) {
         target = eventId
+        cameFrom = nil
         if message(eventId) == nil, rootId == nil {
             restart(eventId)
             client.openAt(roomId: roomId, eventId: eventId)
@@ -81,6 +83,8 @@ final class Conversation: Identifiable {
     }
 
     func landed() { target = nil }
+
+    func arrived() { cameFrom = nil }
 
     func focused(_ eventId: String?) {
         if eventId != focus { restart(eventId) }
@@ -115,6 +119,7 @@ final class Conversation: Identifiable {
 
     private func restart(_ eventId: String?) {
         focus = eventId
+        cameFrom = rows.first?.timestampMs
         items.removeAll()
         rows = []
         loaded = false

@@ -1,9 +1,9 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, EntityId, EventEmitter, FocusHandle, KeyBinding,
-    MouseButton, MouseDownEvent, SharedString, Task, WeakEntity, Window, actions, canvas, div,
-    prelude::*, px, rgb,
+    AnyElement, App, ClickEvent, Context, Div, Entity, EntityId, EventEmitter, FocusHandle,
+    KeyBinding, MouseButton, MouseDownEvent, SharedString, Task, WeakEntity, Window, actions,
+    canvas, div, prelude::*, px, rgb,
 };
 use kith_core::{CallState, VideoFeed};
 
@@ -13,6 +13,7 @@ use super::{
     CallView, OpenVoiceMenu,
     controls::{Controls, controls},
     layout::{self, Grid},
+    moving::Moving,
     square,
     tile::{self, Tile},
     volumes::Volumes,
@@ -55,6 +56,7 @@ pub struct CallStage {
     focus_handle: FocusHandle,
     area: Rc<Cell<(f32, f32)>>,
     layout: Option<(usize, (f32, f32), Grid)>,
+    moving: Moving,
     controls: Option<Controls>,
     sounds_open: bool,
 }
@@ -73,6 +75,7 @@ impl CallStage {
             focus_handle: cx.focus_handle(),
             area: Rc::default(),
             layout: None,
+            moving: Moving::default(),
             controls: None,
             sounds_open: false,
         }
@@ -123,6 +126,10 @@ impl CallStage {
                     && self.tiles.iter().all(|old| old.key != tile.key)
             })
             .map(|tile| tile.key.clone());
+        let keys = |tiles: &[Tile]| -> Vec<SharedString> {
+            tiles.iter().map(|tile| tile.key.clone()).collect()
+        };
+        let moved = keys(&tiles) != keys(&self.tiles);
         self.tiles = tiles;
         let focused_gone = self
             .focused
@@ -134,6 +141,9 @@ impl CallStage {
         }
         if self.focused.is_none() {
             self.focused = new_screen;
+        }
+        if moved {
+            self.moving.start(cx);
         }
         cx.notify();
     }
@@ -166,6 +176,7 @@ impl CallStage {
             return;
         }
         self.pressed = (!self.fullscreen).then(|| key.clone());
+        self.moving.finish();
         if self.fullscreen {
             self.set_fullscreen(false, cx);
         } else if self.focused.as_ref() == Some(key) {
@@ -208,12 +219,14 @@ impl CallStage {
     fn enlarge_pressed(&mut self, cx: &mut Context<Self>) {
         if let Some(key) = self.pressed.take() {
             self.focused = Some(key);
+            self.moving.finish();
             self.set_fullscreen(true, cx);
             cx.notify();
         }
     }
 
     fn unfocus(&mut self, cx: &mut Context<Self>) {
+        self.moving.finish();
         if self.fullscreen {
             self.set_fullscreen(false, cx);
         } else {
@@ -239,12 +252,17 @@ impl CallStage {
         }
     }
 
-    fn render_tile(
-        &self,
-        tile: &Tile,
-        (width, height): (f32, f32),
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn slot(&self, tile: &Tile, (width, height): (f32, f32)) -> Div {
+        div()
+            .relative()
+            .flex_none()
+            .w(px(width))
+            .h(px(height))
+            .children(tile.feed.clone().map(tile::size_probe))
+            .child(self.moving.slot(tile.key.clone()))
+    }
+
+    fn render_tile(&self, tile: &Tile, height: f32, cx: &mut Context<Self>) -> AnyElement {
         let key = tile.key.clone();
         let (user_id, name) = (tile.user_id.clone(), tile.name.clone());
         let stream = tile
@@ -254,8 +272,8 @@ impl CallStage {
             .and_then(|feed| self.feeds.iter().find(|known| &known.feed == feed))
             .map(|known| tile::stream_volume(tile, &known.track, cx));
         tile::frame(tile)
-            .w(px(width))
-            .h(px(height))
+            .size_full()
+            .opacity(self.moving.opacity(&tile.key))
             .on_click(
                 cx.listener(move |stage, event, window, cx| stage.click(&key, event, window, cx)),
             )
@@ -299,9 +317,7 @@ impl CallStage {
         .into_any_element()
     }
 
-    fn render_grid(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let grid = self.grid();
-        let size = (grid.tile_width, grid.tile_height);
+    fn render_grid(&self, size: (f32, f32)) -> AnyElement {
         div()
             .size_full()
             .flex()
@@ -309,30 +325,23 @@ impl CallStage {
             .justify_center()
             .content_center()
             .gap(px(GAP))
-            .children(
-                self.tiles
-                    .iter()
-                    .map(|tile| self.render_tile(tile, size, cx)),
-            )
+            .children(self.tiles.iter().map(|tile| self.slot(tile, size)))
             .into_any_element()
     }
 
-    fn render_focus(&self, key: &SharedString, cx: &mut Context<Self>) -> AnyElement {
-        let (width, height) = self.area.get();
-        let others = if self.fullscreen {
-            0
-        } else {
-            self.tiles.len() - 1
-        };
-        let focus = layout::focus(others, height, STRIP_HEIGHT, GAP);
-        let main = self.tiles.iter().find(|tile| &tile.key == key);
+    fn render_focus(&self, key: &SharedString, main: (f32, f32), other: (f32, f32)) -> AnyElement {
         div()
             .size_full()
             .flex()
             .flex_col()
             .gap(px(GAP))
-            .children(main.map(|tile| self.render_tile(tile, (width, focus.stage_height), cx)))
-            .when(others > 0, |this| {
+            .children(
+                self.tiles
+                    .iter()
+                    .find(|tile| &tile.key == key)
+                    .map(|tile| self.slot(tile, main)),
+            )
+            .when(self.others() > 0, |this| {
                 this.child(
                     div()
                         .id("call-strip")
@@ -346,17 +355,55 @@ impl CallStage {
                             self.tiles
                                 .iter()
                                 .filter(|tile| &tile.key != key)
-                                .map(|tile| {
-                                    self.render_tile(
-                                        tile,
-                                        (focus.strip_tile_width, STRIP_HEIGHT),
-                                        cx,
-                                    )
-                                }),
+                                .map(|tile| self.slot(tile, other)),
                         ),
                 )
             })
             .into_any_element()
+    }
+
+    fn others(&self) -> usize {
+        if self.fullscreen {
+            0
+        } else {
+            self.tiles.len() - 1
+        }
+    }
+
+    fn render_tiles(&mut self, cx: &mut Context<Self>) -> [AnyElement; 2] {
+        let focused = self
+            .focused
+            .clone()
+            .filter(|key| self.tiles.iter().any(|tile| &tile.key == key));
+        let (slots, main, other) = match &focused {
+            Some(key) => {
+                let (width, height) = self.area.get();
+                let focus = layout::focus(self.others(), height, STRIP_HEIGHT, GAP);
+                let main = (width, focus.stage_height);
+                let other = (focus.strip_tile_width, STRIP_HEIGHT);
+                (self.render_focus(key, main, other), main, other)
+            }
+            None => {
+                let grid = self.grid();
+                let size = (grid.tile_width, grid.tile_height);
+                (self.render_grid(size), size, size)
+            }
+        };
+        let alone = focused.as_ref().filter(|_| self.fullscreen);
+        let tiles = self
+            .tiles
+            .iter()
+            .filter(|tile| alone.is_none_or(|key| &tile.key == key))
+            .map(|tile| {
+                let (_, height) = if focused.as_ref() == Some(&tile.key) {
+                    main
+                } else {
+                    other
+                };
+                (tile.key.clone(), self.render_tile(tile, height, cx))
+            })
+            .collect();
+        [slots, self.moving.draw(tiles)]
     }
 
     fn stage_bar(&self, state: Controls, cx: &mut Context<Self>) -> impl IntoElement {
@@ -408,15 +455,11 @@ fn pump(feed: VideoFeed, picture: Entity<Picture>, cx: &mut Context<CallStage>) 
 }
 
 impl Render for CallStage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let focused = self
-            .focused
-            .clone()
-            .filter(|key| self.tiles.iter().any(|tile| &tile.key == key));
-        let content = match &focused {
-            Some(key) => self.render_focus(key, cx),
-            None => self.render_grid(cx),
-        };
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.moving.is_moving() {
+            window.request_animation_frame();
+        }
+        let tiles = self.render_tiles(cx);
         div()
             .key_context(CONTEXT)
             .track_focus(&self.focus_handle)
@@ -442,7 +485,7 @@ impl Render for CallStage {
                         }
                     }))
                     .child(self.area_probe(cx.entity_id()))
-                    .child(div().absolute().inset_0().child(content)),
+                    .child(div().absolute().inset_0().children(tiles)),
             )
             .when(!self.fullscreen, |this| {
                 this.children(self.controls.map(|state| self.stage_bar(state, cx)))

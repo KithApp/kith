@@ -86,7 +86,6 @@ private struct CallTiles: View {
     let front: Bool
     let small: Bool
     let onSound: (Tile) -> Void
-    @State private var size = CGSize(width: 1, height: 1)
 
     var body: some View {
         let all = tiles(call)
@@ -101,27 +100,31 @@ private struct CallTiles: View {
                                 ForEach(all.filter { $0 != main }) { tile in
                                     CallTile(tile: tile, mirrored: mirrored(tile), onSound: { onSound(tile) }) { model.focused = tile.key }
                                         .frame(width: stripHeight * stripShape, height: stripHeight)
+                                        .movingTile()
                                 }
                             }
+                            .animation(Motion.move(Motion.Time.tiles), value: all.map(\.key))
                         }
                         .frame(height: stripHeight)
                     }
                 }
             } else {
-                let grid = gridFor(all.count, width: size.width, height: size.height)
-                VStack(spacing: Sizes.gap) {
-                    ForEach(Array(stride(from: 0, to: all.count, by: max(grid.columns, 1))), id: \.self) { start in
-                        HStack(spacing: Sizes.gap) {
-                            ForEach(all[start..<min(start + grid.columns, all.count)]) { tile in
-                                CallTile(tile: tile, mirrored: mirrored(tile), onSound: { onSound(tile) }) { model.focused = tile.key }
-                            }
-                        }
+                TileLayout {
+                    ForEach(all) { tile in
+                        CallTile(tile: tile, mirrored: mirrored(tile), onSound: { onSound(tile) }) { model.focused = tile.key }
+                            .movingTile()
                     }
                 }
+                .animation(Motion.move(Motion.Time.tiles), value: all.map(\.key))
             }
         }
         .padding(Sizes.gap)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+    }
+}
+
+private extension View {
+    func movingTile() -> some View {
+        geometryGroup().transition(.asymmetric(insertion: .opacity, removal: .identity))
     }
 }
 

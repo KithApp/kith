@@ -7,10 +7,12 @@ import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.MessageId
 import dev.alessiodam.kith.core.Reaction
 import dev.alessiodam.kith.media.MediaFiles
+import dev.alessiodam.kith.media.Thumbnail
 import dev.alessiodam.kith.media.Use
 
 interface ChatActions {
     fun openMenu(row: ChatRow.Text)
+    fun reply(id: MessageId)
     fun openProfile(message: Message)
     fun jumpTo(eventId: String)
     fun react(id: MessageId, reaction: Reaction)
@@ -19,7 +21,7 @@ interface ChatActions {
     fun retry(id: MessageId)
     fun cancel(id: MessageId)
     fun openThread(rootId: String)
-    fun openPicture(image: Image)
+    fun openPicture(image: Image, from: Thumbnail?)
     fun playVideo(media: MediaRef, name: String)
     fun useFile(media: MediaRef, name: String, use: Use)
     val files: MediaFiles

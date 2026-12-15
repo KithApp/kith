@@ -74,7 +74,6 @@ struct Pan: UIGestureRecognizerRepresentable {
 }
 
 enum Slide {
-    static let animation = Animation.easeOut(duration: 0.22)
     private static let awayAfter: CGFloat = 0.35
     private static let awayVelocity: CGFloat = 600
 

@@ -51,6 +51,8 @@ class ComposerModel(
         private set
     var sent by mutableIntStateOf(0)
         private set
+    var step by mutableStateOf(Step())
+        private set
     private var saved = Draft("", DraftTarget.New)
     var recorder by mutableStateOf<VoiceRecorder?>(null)
     var completion by mutableStateOf<Completion?>(null)
@@ -62,11 +64,13 @@ class ComposerModel(
 
     fun reply(id: MessageId) {
         target = DraftTarget.Reply(id)
+        stepped()
     }
 
     fun edit(id: MessageId, body: String) {
         target = DraftTarget.Edit(id)
         text.setTextAndPlaceCursorAtEnd(body)
+        stepped()
     }
 
     fun cancelTask() {
@@ -74,6 +78,7 @@ class ComposerModel(
             text.clearText()
         }
         target = DraftTarget.New
+        stepped()
     }
 
     fun send() {
@@ -89,8 +94,13 @@ class ComposerModel(
         }
         text.clearText()
         target = DraftTarget.New
+        stepped(sends = task !is DraftTarget.Edit)
         textChanged()
         storeDraft()
+    }
+
+    private fun stepped(sends: Boolean = false) {
+        step = Step(step.count + 1, sends)
     }
 
     fun discardVoice() {

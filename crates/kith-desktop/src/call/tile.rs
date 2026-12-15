@@ -135,9 +135,6 @@ pub fn content(
     cx: &App,
 ) -> Vec<AnyElement> {
     let mut children = Vec::new();
-    if let Some(feed) = &tile.feed {
-        children.push(size_probe(feed.clone()));
-    }
     match picture {
         Some(picture) => {
             children.push(div().absolute().inset_0().child(picture).into_any_element())
@@ -321,7 +318,7 @@ fn label(tile: &Tile, cx: &App) -> impl IntoElement {
         .children(tile.voice.map(state_icons))
 }
 
-fn size_probe(feed: VideoFeed) -> AnyElement {
+pub fn size_probe(feed: VideoFeed) -> AnyElement {
     canvas(
         move |bounds, window, _| {
             let scale = window.scale_factor();
@@ -333,7 +330,7 @@ fn size_probe(feed: VideoFeed) -> AnyElement {
         |_, _, _, _| {},
     )
     .absolute()
-    .size_full()
+    .inset(px(SPEAKING_BORDER))
     .into_any_element()
 }
 

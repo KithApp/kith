@@ -50,6 +50,10 @@ struct ConversationView: View {
                 )
             }
         }
+        .animation(
+            conversation.focus == nil && scroll.atNewest ? Motion.move(Motion.Time.bar) : nil,
+            value: composer.taskChanges
+        )
         .onAppear { if actions == nil { actions = ChatActions(state, chat, conversation) } }
         .onChange(of: conversation.target) { _, _ in land() }
         .onChange(of: conversation.rows) { _, rows in
@@ -82,6 +86,9 @@ struct ConversationView: View {
                 reachedStart: conversation.reachedStart,
                 showThread: conversation.rootId == nil,
                 scroll: scroll,
+                cameFrom: conversation.cameFrom,
+                focused: conversation.focus != nil,
+                onArrived: { conversation.arrived() },
                 onNearStart: { conversation.loadOlder() },
                 onNearEnd: { if conversation.focus != nil { conversation.loadNewer() } },
                 onReading: { last in
@@ -109,7 +116,7 @@ struct ConversationView: View {
                 HStack {
                     Spacer()
                     IconButton(Icons.arrowDown, "Go to the newest message", selected: true) {
-                        if conversation.focus != nil { conversation.toNewest() } else { scroll.toNewest() }
+                        if conversation.focus != nil { conversation.toNewest() } else { scroll.toNewest(moving: true) }
                     }
                     .background(Palette.selected, in: Shapes.small)
                     .padding(Sizes.padding)
@@ -149,7 +156,7 @@ struct ConversationView: View {
         highlighted = row.key
         conversation.landed()
         Task {
-            try? await Task.sleep(for: .milliseconds(2500))
+            try? await Task.sleep(for: .seconds(Motion.on ? Motion.Time.mark : Motion.Time.mark + Motion.Time.markFade))
             if highlighted == row.key { highlighted = nil }
         }
     }

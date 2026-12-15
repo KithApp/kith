@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -14,6 +15,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import dev.alessiodam.kith.chat.text.plainText
@@ -21,7 +24,9 @@ import dev.alessiodam.kith.compose.CompletionList
 import dev.alessiodam.kith.compose.Composer
 import dev.alessiodam.kith.compose.ComposerActions
 import dev.alessiodam.kith.compose.ComposerTask
+import dev.alessiodam.kith.compose.Room
 import dev.alessiodam.kith.compose.VoiceBar
+import dev.alessiodam.kith.compose.makesRoom
 import dev.alessiodam.kith.compose.rememberPickers
 import dev.alessiodam.kith.compose.rememberRecording
 import dev.alessiodam.kith.core.DraftTarget
@@ -36,6 +41,7 @@ import dev.alessiodam.kith.core.NamePair
 import dev.alessiodam.kith.core.PollCommand
 import dev.alessiodam.kith.core.Reaction
 import dev.alessiodam.kith.core.RichText
+import dev.alessiodam.kith.media.Thumbnail
 import dev.alessiodam.kith.media.Use
 import dev.alessiodam.kith.picker.PickerTarget
 import dev.alessiodam.kith.picker.insertedText
@@ -59,6 +65,7 @@ import dev.alessiodam.kith.ui.MessageSkeleton
 import dev.alessiodam.kith.ui.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 
 private const val DRAFT_DELAY_MS = 1_000L
 private const val ONLY_TWO = 2uL
@@ -97,6 +104,17 @@ fun ConversationView(
     val placed = remember(conversation.rows, spots, conversation.reachedStart, atEnd) {
         placeTransfers(conversation.rows, spots, conversation.reachedStart, atEnd)
     }
+    val list = rememberSaveable(conversation, conversation.loaded, saver = LazyListState.Saver) {
+        LazyListState()
+    }
+    val scope = rememberCoroutineScope()
+    val glide = remember(list) { Glide(list, scope) }
+    val room = remember(conversation, glide) {
+        Room({ conversation.focus == null && glide.atNewest }) {
+            snapshotFlow { glide.runs }.first { it }
+        }
+    }
+    val replaced = conversation.rootId == null && chat.room.replacedBy != null
     Column(modifier) {
         Box(Modifier.weight(1f)) {
             val empty = conversation.rootId == null && conversation.reachedStart &&
@@ -113,18 +131,23 @@ fun ConversationView(
                 }
             } else if (conversation.loaded) {
                 CompositionLocalProvider(LocalChatActions provides actions) {
-                    TimelineView(
-                        placed,
-                        conversation.revealed,
-                        conversation.expandedRuns,
-                        conversation.target,
-                        conversation.focus != null,
-                        conversation.reachedStart,
-                        state.clock,
-                        pagesLoaded = conversation.pagesLoaded,
-                        sent = composer.sent,
-                        inThread = conversation.rootId != null,
-                    ) { spot, after -> TransferRow(state, spot, after) }
+                    key(glide) {
+                        TimelineView(
+                            glide,
+                            placed,
+                            conversation.revealed,
+                            conversation.expandedRuns,
+                            conversation.target,
+                            conversation.focus != null,
+                            conversation.reachedStart,
+                            state.clock,
+                            pagesLoaded = conversation.pagesLoaded,
+                            sent = composer.sent,
+                            inThread = conversation.rootId != null,
+                            leftAt = conversation.leftAt,
+                            canReply = !replaced,
+                        ) { spot, after -> TransferRow(state, spot, after) }
+                    }
                 }
             } else {
                 MessageSkeleton()
@@ -142,7 +165,7 @@ fun ConversationView(
                 color = Palette.Error,
             )
         }
-        if (conversation.rootId == null && chat.room.replacedBy != null) {
+        if (replaced) {
             ReplacedBanner(state, chat.room)
             return@Column
         }
@@ -181,6 +204,7 @@ fun ConversationView(
                 Modifier
                     .navigationBarsPadding()
                     .imePadding(),
+                Modifier.makesRoom(room, composer.step),
             )
         } else {
             VoiceBar(
@@ -244,6 +268,8 @@ private class ModelActions(
         state.overlay = Overlay.Menu(row, conversation)
     }
 
+    override fun reply(id: MessageId) = conversation.composer.reply(id)
+
     override fun openProfile(message: Message) =
         state.openProfile(message.senderId, message.senderName, message.senderAvatar)
 
@@ -259,8 +285,8 @@ private class ModelActions(
     override fun retry(id: MessageId) = state.client.message(MessageCommand.Retry(id))
     override fun cancel(id: MessageId) = state.client.message(MessageCommand.Cancel(id))
     override fun openThread(rootId: String) = chat.openThread(rootId)
-    override fun openPicture(image: Image) {
-        state.overlay = Overlay.Viewer(image)
+    override fun openPicture(image: Image, from: Thumbnail?) {
+        state.overlay = Overlay.Viewer(image, from)
     }
 
     override fun playVideo(media: MediaRef, name: String) {

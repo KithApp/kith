@@ -19,6 +19,12 @@ final class ChatActions {
 
     func openMenu(_ row: TextRow) { state.show(.menu(row, conversation)) }
 
+    func canReply(_ row: TextRow) -> Bool {
+        replyable(row) && (inThread || chat.room.replacedBy == nil)
+    }
+
+    func reply(_ row: TextRow) { conversation.composer.reply(row.message.id) }
+
     func openProfile(_ message: Message) {
         state.openProfile(message.senderId, message.senderName, message.senderAvatar)
     }
@@ -39,7 +45,7 @@ final class ChatActions {
 
     func openThread(_ rootId: String) { chat.openThread(rootId) }
 
-    func openPicture(_ image: CoreImage) { state.show(.viewer(image)) }
+    func openPicture(_ image: CoreImage, _ spot: PictureSpot) { state.show(.viewer(image, spot)) }
 
     func playVideo(_ media: MediaRef, _ name: String) { state.show(.video(media, name: name)) }
 

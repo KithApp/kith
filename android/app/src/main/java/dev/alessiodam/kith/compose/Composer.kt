@@ -54,13 +54,15 @@ fun Composer(
     files: PendingFiles,
     actions: ComposerActions,
     modifier: Modifier = Modifier,
+    room: Modifier = Modifier,
 ) {
     Column(
         modifier
             .padding(horizontal = Sizes.Gap)
             .padding(bottom = Sizes.Gap)
             .clip(Shapes.Panel)
-            .background(Palette.Field),
+            .background(Palette.Field)
+            .then(room),
     ) {
         task?.let { TaskLine(it, actions.cancelTask) }
         if (files.files.isNotEmpty()) {

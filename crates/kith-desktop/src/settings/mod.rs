@@ -64,6 +64,7 @@ pub struct Settings {
     pub compact: bool,
     pub show_avatars: bool,
     pub animate_gifs: bool,
+    pub animations: bool,
     pub show_unjoined_channels: bool,
     pub hide_muted_rooms: bool,
     pub show_members: bool,
@@ -101,6 +102,7 @@ impl Default for Settings {
             compact: false,
             show_avatars: true,
             animate_gifs: true,
+            animations: true,
             show_unjoined_channels: true,
             hide_muted_rooms: false,
             show_members: true,
@@ -213,6 +215,7 @@ mod tests {
         assert_eq!(settings.text_size, MAX_TEXT_SIZE);
         assert!(!settings.notifications);
         assert!(settings.read_receipts);
+        assert!(settings.animations);
         assert_eq!(settings.font_family, theme::TEXT_FONT);
     }
 

@@ -21,6 +21,7 @@ final class ComposerModel {
     let files: PendingFiles
     private(set) var target = DraftTarget.new
     private(set) var sent = 0
+    private(set) var taskChanges = 0
     var recorder: VoiceRecorder?
     private(set) var completion: Completion?
     private(set) var error: String?
@@ -57,16 +58,16 @@ final class ComposerModel {
         completing = Task { await complete() }
     }
 
-    func reply(_ id: MessageId) { target = .reply(value: id) }
+    func reply(_ id: MessageId) { turn(to: .reply(value: id)) }
 
     func edit(_ id: MessageId, _ body: String) {
-        target = .edit(value: id)
+        turn(to: .edit(value: id))
         replaceAll(body)
     }
 
     func cancelTask() {
         if case .edit = target { replaceAll("") }
-        target = .new
+        turn(to: .new)
     }
 
     func send() {
@@ -78,7 +79,7 @@ final class ComposerModel {
             return
         }
         replaceAll("")
-        target = .new
+        turn(to: .new)
         textChanged()
         storeDraft()
     }
@@ -156,6 +157,11 @@ final class ComposerModel {
     }
 
     private var currentDraft: Draft { Draft(text: text, target: text.isEmpty ? .new : target) }
+
+    private func turn(to next: DraftTarget) {
+        if (target == .new) != (next == .new) { taskChanges += 1 }
+        target = next
+    }
 
     private func complete() async {
         error = nil

@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -32,7 +31,7 @@ import dev.alessiodam.kith.ui.Line
 
 private val Ring = 2.dp
 private val StateIcon = 14.dp
-private val LargeFrom = 160.dp
+val LargeFrom = 160.dp
 private val LargeAvatar = 96.dp
 private val Inset = 6.dp
 
@@ -40,6 +39,7 @@ private val Inset = 6.dp
 fun CallTile(
     tile: Tile,
     mirrored: Boolean,
+    large: Boolean,
     modifier: Modifier,
     onSound: (() -> Unit)? = null,
     onClick: () -> Unit,
@@ -48,7 +48,7 @@ fun CallTile(
     val call = LocalCall.current
     val person = call?.volumes?.of(tile.userId)
     val speaking = tile.voice?.speaking == true
-    BoxWithConstraints(
+    Box(
         modifier
             .clip(Shapes.Panel)
             .background(Palette.Surface)
@@ -65,7 +65,6 @@ fun CallTile(
                 Button("Watch stream", { call.watch(tile.device, true) }, kind = ButtonKind.Primary)
             }
         } else if (tile.feed == null) {
-            val large = maxHeight >= LargeFrom
             Avatar(tile.userId, tile.avatar, if (large) LargeAvatar else Sizes.AvatarTimeline)
         } else {
             key(tile.feed, mirrored) {

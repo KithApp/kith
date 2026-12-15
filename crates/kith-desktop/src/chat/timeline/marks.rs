@@ -1,10 +1,8 @@
-use std::{ops::Range, sync::Arc};
+use std::ops::Range;
 
 use gpui::{
-    AnyElement, Context, FontWeight, IntoElement, ListOffset, ListScrollEvent, canvas, div,
-    prelude::*, px, rgb,
+    AnyElement, Context, FontWeight, IntoElement, ListScrollEvent, canvas, div, prelude::*, px, rgb,
 };
-use kith_core::MessageId;
 
 use crate::{
     chat::ChatView,
@@ -12,7 +10,11 @@ use crate::{
     theme,
 };
 
-use super::{DIVIDER_TOP, ROW_PADDING_X, Row, notice_runs};
+use super::{
+    DIVIDER_TOP, ROW_PADDING_X, Row,
+    jump::{Arrival, Highlight, Jump},
+    notice_runs,
+};
 
 const BAR_HEIGHT: f32 = 28.0;
 const BAR_GAP: f32 = 6.0;
@@ -22,9 +24,10 @@ const SINCE: &str = "since";
 #[derive(Default)]
 pub struct Marks {
     unread: Option<Unread>,
-    jump: Option<Jump>,
-    highlight: Option<Arc<str>>,
-    scrolled_up: bool,
+    pub(super) jump: Option<Jump>,
+    pub(super) arrival: Option<Arrival>,
+    pub(super) highlight: Option<Highlight>,
+    pub(super) scrolled_up: bool,
 }
 
 struct Unread {
@@ -35,18 +38,7 @@ struct Unread {
     seen: bool,
 }
 
-enum Jump {
-    Unread,
-    Event(Arc<str>),
-}
-
 impl Marks {
-    pub fn highlighted(&self, id: &MessageId) -> bool {
-        self.highlight
-            .as_deref()
-            .is_some_and(|highlight| id.event_id() == Some(highlight))
-    }
-
     pub fn is_scrolled_up(&self) -> bool {
         self.scrolled_up
     }
@@ -120,7 +112,7 @@ pub fn extend_dirty(
 }
 
 impl ChatView {
-    pub fn timeline_changed(&mut self, dirty: Range<usize>) {
+    pub fn timeline_changed(&mut self, dirty: Range<usize>, cx: &mut Context<Self>) {
         if let Some(changed) = notice_runs::collapse(&mut self.rows, dirty.clone()) {
             self.list_state.remeasure_items(changed);
         }
@@ -130,7 +122,7 @@ impl ChatView {
                 self.remeasure_divider(previous);
             }
         }
-        self.finish_jump();
+        self.finish_jump(cx);
     }
 
     pub fn unread_start(&mut self, room_id: &str, read_until_ms: u64) {
@@ -169,65 +161,9 @@ impl ChatView {
 
     pub fn list_scrolled(&mut self, event: &ListScrollEvent) {
         self.marks.scrolled_up = event.is_scrolled;
+        self.marks.arrival = None;
         self.load_newer_near(event.visible_range.end);
         self.send_reading();
-    }
-
-    pub fn jump_to_event(&mut self, event_id: Arc<str>, cx: &mut Context<Self>) {
-        self.marks.highlight = Some(event_id.clone());
-        self.marks.jump = Some(Jump::Event(event_id.clone()));
-        self.finish_jump();
-        if self.marks.jump.is_some() {
-            self.open_around(event_id);
-        }
-        cx.notify();
-    }
-
-    fn jump_to_unread(&mut self, cx: &mut Context<Self>) {
-        self.marks.jump = Some(Jump::Unread);
-        self.finish_jump();
-        self.continue_jump();
-        cx.notify();
-    }
-
-    fn jump_to_present(&mut self, cx: &mut Context<Self>) {
-        self.marks.jump = None;
-        self.marks.scrolled_up = false;
-        self.open_present();
-        self.list_state.set_follow_mode(gpui::FollowMode::Tail);
-        self.send_reading();
-        cx.notify();
-    }
-
-    pub fn continue_jump(&mut self) {
-        if !matches!(self.marks.jump, Some(Jump::Unread)) {
-            return;
-        }
-        if self.reached_start {
-            self.marks.jump = None;
-        } else {
-            self.load_older();
-        }
-    }
-
-    fn finish_jump(&mut self) {
-        let target = match &self.marks.jump {
-            None => return,
-            Some(Jump::Unread) => self
-                .marks
-                .unread_index(self.reached_start),
-            Some(Jump::Event(event_id)) => self.rows.iter().position(|row| {
-                matches!(row, Row::Message(message) if message.id.event_id() == Some(event_id))
-            }),
-        };
-        if let Some(index) = target {
-            self.marks.jump = None;
-            self.marks.scrolled_up = true;
-            self.list_state.scroll_to(ListOffset {
-                item_ix: index.saturating_sub(1),
-                offset_in_item: px(0.0),
-            });
-        }
     }
 
     fn mark_unread_seen(&mut self, cx: &mut Context<Self>) {
@@ -329,6 +265,7 @@ pub fn overlay(
         .flex_col()
         .flex_1()
         .min_h_0()
+        .children(view.arrival_probe(cx))
         .child(timeline)
         .children(unread_bar)
         .children(present_bar)

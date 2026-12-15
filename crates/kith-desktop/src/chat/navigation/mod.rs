@@ -1,7 +1,10 @@
 mod home;
 mod sidebar;
 
-use std::sync::Arc;
+use std::{
+    mem::{Discriminant, discriminant},
+    sync::Arc,
+};
 
 use gpui::SharedString;
 use kith_core::{Channel, ChannelKind, NotificationRules, ParentSpace, RoomSummary, SpaceSummary};
@@ -44,6 +47,31 @@ pub enum SidebarRow {
         avatar: Avatar,
         level: u8,
     },
+}
+
+impl SidebarRow {
+    pub fn room_or_category(&self) -> Option<&Arc<str>> {
+        match self {
+            Self::Category { id, .. } => Some(id),
+            Self::Room(room) => Some(&room.id),
+            Self::CallMember { room_id, .. } => Some(room_id),
+            _ => None,
+        }
+    }
+
+    pub fn key(&self) -> (Discriminant<Self>, &str, &str) {
+        let (id, person) = match self {
+            Self::Category { id, .. } => (&**id, ""),
+            Self::Room(room) => (&*room.id, ""),
+            Self::CallMember {
+                room_id, user_id, ..
+            } => (&**room_id, &**user_id),
+            Self::Header(title) => (title.as_ref(), ""),
+            Self::Parent { address, .. } => (&**address, ""),
+            Self::Devices | Self::Inbox | Self::Invites(_) => ("", ""),
+        };
+        (discriminant(self), id, person)
+    }
 }
 
 pub struct RoomRow {

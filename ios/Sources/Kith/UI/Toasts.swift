@@ -51,7 +51,7 @@ struct ToastHost: View {
                 card(toast).transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: toasts.shown)
+        .animation(Motion.toggle, value: toasts.shown)
     }
 
     private func card(_ toast: Toast) -> some View {
@@ -92,6 +92,6 @@ struct WorkingLine: View {
                 .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: toasts.working)
+        .animation(Motion.toggle, value: toasts.working)
     }
 }

@@ -113,7 +113,7 @@ private struct Pulsing: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(bright ? 1 : 0.45)
-            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: bright)
+            .animation(Motion.pulse, value: bright)
             .onAppear { bright = true }
     }
 }

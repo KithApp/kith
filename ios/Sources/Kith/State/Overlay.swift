@@ -44,7 +44,7 @@ struct Overlay: Identifiable {
         case soundPack(SoundPack)
         case transferMenu(Transfer)
         case sound(userId: String, name: String)
-        case viewer(CoreImage)
+        case viewer(CoreImage, PictureSpot)
         case profile(userId: String, name: String, avatar: MediaRef?)
     }
 }

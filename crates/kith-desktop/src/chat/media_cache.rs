@@ -31,10 +31,14 @@ impl MediaCache {
     }
 
     pub fn best(&self, key: &Arc<str>) -> Option<ImageSource> {
+        self.ready(key).next().map(|(_, image)| image)
+    }
+
+    pub fn ready(&self, key: &Arc<str>) -> impl Iterator<Item = (bool, ImageSource)> {
         [false, true]
             .into_iter()
-            .find_map(|thumbnail| match self.get(key, thumbnail) {
-                Some(MediaState::Ready(image)) => Some(image.clone()),
+            .filter_map(|thumbnail| match self.get(key, thumbnail) {
+                Some(MediaState::Ready(image)) => Some((thumbnail, image.clone())),
                 _ => None,
             })
     }

@@ -17,7 +17,7 @@ struct Composer: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let task { TaskLine(task: task) { composer.cancelTask() } }
+            if let task { TaskLine(task: task) { composer.cancelTask() }.transition(.identity) }
             if !composer.files.files.isEmpty { PendingStrip(files: composer.files) }
             HStack(alignment: .bottom, spacing: 0) {
                 IconButton(Icons.add, "Add something", onClick: onAdd)
@@ -31,8 +31,10 @@ struct Composer: View {
                     }
                 }
             }
+            .transaction(value: composer.taskChanges) { $0.animation = nil }
         }
         .background(Palette.field, in: Shapes.panel)
+        .clipShape(Shapes.panel)
         .padding(.horizontal, Sizes.gap)
         .padding(.bottom, Sizes.gap)
     }

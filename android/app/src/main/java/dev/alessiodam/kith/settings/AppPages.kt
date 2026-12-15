@@ -158,6 +158,13 @@ fun AppearancePage(state: AppState, back: () -> Unit) = SettingsPage(
             { it.animateGifs },
             { now, on -> now.copy(animateGifs = on) },
         )
+        Toggle(
+            state,
+            "Animations",
+            "Pictures, messages and call tiles move to their new place.",
+            { it.animations },
+            { now, on -> now.copy(animations = on) },
+        )
     }
     Group("Spaces") {
         Toggle(

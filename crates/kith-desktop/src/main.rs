@@ -18,6 +18,7 @@ mod instance;
 mod log_output;
 mod login;
 mod logo;
+mod motion;
 mod multimedia;
 mod notifications;
 mod people;
@@ -108,6 +109,7 @@ fn main() -> ExitCode {
         client.set_hides_address(settings.hide_address_in_calls, settings.hide_address);
         client.set_call_devices(settings.device_choice());
         cx.set_global(settings);
+        motion::start(cx);
         call::volumes::start(client.clone(), cx);
         cx.set_global(emoji::EmojiStore::new(client.clone()));
         let profiles = profile::ProfileStore::new(client.clone(), cx);

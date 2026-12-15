@@ -104,7 +104,8 @@ struct Overlays: View {
             )
         case .video(let media, let name):
             VideoScreen(state: state, media: media, name: name, onClosed: close)
-        case .viewer(let image): PictureViewer(state: state, image: image, onClosed: close)
+        case .viewer(let image, let spot):
+            PictureViewer(state: state, image: image, spot: spot, onClosed: close)
         case .status: StatusSheet(state: state, onClosed: close)
         case .unlock: UnlockPrompt(state: state, onClosed: close)
         case .scanToLink:

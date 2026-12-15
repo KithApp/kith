@@ -12,6 +12,7 @@ struct Choices: Codable, Equatable {
     var compact = false
     var showAvatars = true
     var animateGifs = true
+    var animations = true
     var showUnjoinedRooms = true
     var hideMutedRooms = false
     var linkPreviews = true
@@ -44,6 +45,7 @@ extension Choices {
         read(.compact, \.compact)
         read(.showAvatars, \.showAvatars)
         read(.animateGifs, \.animateGifs)
+        read(.animations, \.animations)
         read(.showUnjoinedRooms, \.showUnjoinedRooms)
         read(.hideMutedRooms, \.hideMutedRooms)
         read(.linkPreviews, \.linkPreviews)
@@ -67,10 +69,12 @@ final class Preferences {
         now = store.data(forKey: Self.choicesKey)
             .flatMap { try? JSONDecoder().decode(Choices.self, from: $0) } ?? Choices()
         askedToNotify = store.bool(forKey: Self.askedKey)
+        Motion.wanted = now.animations
     }
 
     func change(_ update: (inout Choices) -> Void) {
         update(&now)
+        Motion.wanted = now.animations
         if let saved = try? JSONEncoder().encode(now) { store.set(saved, forKey: Self.choicesKey) }
     }
 

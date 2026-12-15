@@ -116,6 +116,12 @@ struct AppearancePage: View {
                     "Play GIFs in the chat. When off they show their first frame.",
                     \.animateGifs
                 )
+                ChoiceToggle(
+                    state,
+                    "Animations",
+                    "Pictures, messages and call tiles move to their new place.",
+                    \.animations
+                )
             }
             SettingsGroup("Spaces") {
                 ChoiceToggle(

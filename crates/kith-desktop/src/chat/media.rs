@@ -1,4 +1,4 @@
-use std::{collections::hash_map::Entry, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
 use gpui::{
     AnyElement, Context, ObjectFit, RenderImage, SharedString, div, img, prelude::*, px, rgb,
@@ -8,12 +8,12 @@ use kith_core::MediaRef;
 use crate::{
     files, icons,
     settings::Settings,
-    skeleton, theme,
-    ui::{page_close, picture, tooltip},
+    theme,
+    ui::{picture, tooltip},
 };
 
 use super::media_cache::MediaState;
-use super::{ChatView, thread::THREAD_ROWS};
+use super::{ChatView, player::Spot, thread::THREAD_ROWS};
 
 const LOAD_FAILED: &str = "Couldn't load this image. Click to try again.";
 const MIN_SIDE: f32 = 32.0;
@@ -30,77 +30,18 @@ const FILE_GAP: f32 = 14.0;
 const FILE_PADDING_Y: f32 = 6.0;
 const FILE_SIZE_TEXT: f32 = 11.0;
 const CARD_PADDING: f32 = 10.0;
-const VIEWER_PADDING: f32 = 48.0;
 const WHOLE_FROM: f64 = 10.0;
 const KILOBYTE: f64 = 1024.0;
 pub(super) const BLUR_SIZE: u32 = 32;
 const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
 
 impl ChatView {
-    pub fn open_viewer(&mut self, media: MediaRef, cx: &mut Context<Self>) {
-        for thumbnail in [true, false] {
-            if let Some(state) = self.media.entries.get_mut(&(media.key.clone(), thumbnail))
-                && matches!(state, MediaState::Failed)
-            {
-                *state = MediaState::Loading;
-                self.client.load_media(media, thumbnail);
-                cx.notify();
-                return;
-            }
-        }
-        if let Entry::Vacant(entry) = self.media.entries.entry((media.key.clone(), false)) {
-            entry.insert(MediaState::Loading);
-            self.client.load_media(media.clone(), false);
-        }
-        self.viewer = Some(media.key);
-        cx.notify();
-    }
-
-    pub fn close_viewer(&mut self, cx: &mut Context<Self>) {
-        if self.viewer.take().is_some() {
-            cx.notify();
-        }
-    }
-
     pub fn save(&mut self, media: MediaRef, name: SharedString, cx: &mut Context<Self>) {
         let directory = dirs::download_dir().unwrap_or_else(|| PathBuf::from("."));
         files::save_as(&directory, &name, cx, move |this, path| {
             this.downloads.insert(media.key.clone(), 0);
             this.client.save_media(media, path)
         });
-    }
-
-    pub fn render_viewer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let key = self.viewer.as_ref()?;
-        let image = self.media.best(key);
-        Some(
-            div()
-                .id("viewer")
-                .occlude()
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .p(px(VIEWER_PADDING))
-                .bg(rgb(theme::BACKGROUND))
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _, _, cx| this.close_viewer(cx)))
-                .child(match image {
-                    Some(image) => div()
-                        .relative()
-                        .size_full()
-                        .overflow_hidden()
-                        .child(picture(image, ObjectFit::ScaleDown).id("viewer-image"))
-                        .into_any_element(),
-                    None => skeleton::dots().into_any_element(),
-                })
-                .child(
-                    page_close("viewer-close")
-                        .on_click(cx.listener(|this, _, _, cx| this.close_viewer(cx))),
-                )
-                .into_any_element(),
-        )
     }
 }
 
@@ -109,6 +50,7 @@ pub fn render_image(
     media: &MediaRef,
     size: Option<(u32, u32)>,
     animated: bool,
+    spot: Spot,
     max_width: f32,
     cx: &mut Context<ChatView>,
 ) -> AnyElement {
@@ -139,10 +81,20 @@ pub fn render_image(
         .max_w_full()
         .w(px(width))
         .h(px(height))
-        .mt(px(4.0))
+        .mt(px(4.0));
+    if let Some(thumbnail) = view
+        .viewer
+        .as_ref()
+        .and_then(|viewer| viewer.thumbnail_at(&spot))
+    {
+        return frame.child(thumbnail).into_any_element();
+    }
+    let frame = frame
         .bg(rgb(theme::SURFACE))
         .cursor_pointer()
-        .on_click(cx.listener(move |this, _, _, cx| this.open_viewer(media_for_click.clone(), cx)));
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.open_viewer(media_for_click.clone(), size, spot.clone(), cx)
+        }));
     let state = view.media.get(&media.key, !animated);
     match state {
         Some(MediaState::Ready(image)) => {

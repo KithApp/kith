@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -47,25 +48,26 @@ fun groupGap(look: Choices?) = if (look?.compact == true) CompactGap else GroupG
 fun MessageItem(
     row: ChatRow.Text,
     revealed: Set<Int>,
-    highlighted: Boolean,
+    mark: Mark?,
     clock: Clock,
     showThread: Boolean,
+    swipe: SwipeArea?,
 ) {
     val actions = LocalChatActions.current
     val message = row.message
     val first = row.start != Start.Same
     val look = LocalPreferences.current?.now
+    val gap = if (first) groupGap(look) else LineGap
     val openMenu = remember(row, actions) { { actions.openMenu(row) } }
-    val background = when {
-        highlighted -> Palette.Selected
-        message.mentionsMe -> Palette.Field
-        else -> Color.Transparent
-    }
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = if (first) groupGap(look) else LineGap)
-            .background(background)
+            .then(
+                swipe?.let { Modifier.swipeToReply(it, gap) { actions.reply(message.id) } } ?: Modifier,
+            )
+            .padding(top = gap)
+            .background(if (message.mentionsMe) Palette.Field else Color.Transparent)
+            .drawBehind { mark?.let { drawRect(Palette.Selected, alpha = it.strength) } }
             .combinedClickable(
                 onLongClickLabel = MENU_LABEL,
                 onLongClick = openMenu,
@@ -194,5 +196,6 @@ private fun Status(row: ChatRow.Text) {
                 "Read",
             )
         row.lastOwn -> Glyph(Icons.Check, modifier, StatusSize, Palette.Muted, "Sent")
+        else -> Box(Modifier.width(StatusSize))
     }
 }

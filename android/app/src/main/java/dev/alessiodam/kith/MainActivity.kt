@@ -9,8 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.platform.compositionContext
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import dev.alessiodam.kith.device.notifications.placeIn
 import dev.alessiodam.kith.theme.KithTheme
+import dev.alessiodam.kith.ui.MotionScale
 
 private const val LOGIN_SCHEME = "com.github.alessiodam.kith"
 private val SmallShape = Rational(3, 4)
@@ -26,6 +29,9 @@ class MainActivity : ComponentActivity() {
             take(intent)
         }
         addOnPictureInPictureModeChangedListener { kith.state?.call?.small = it.isInPictureInPictureMode }
+        val motion = MotionScale { kith.preferences.now.animations }
+        window.decorView.compositionContext =
+            window.decorView.createLifecycleAwareWindowRecomposer(motion, lifecycle)
         setContent {
             KithTheme(kith.type) {
                 if (kith.preferences.crashReports == null) {

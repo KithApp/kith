@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -24,8 +22,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
 import dev.alessiodam.kith.core.MessageId
 import dev.alessiodam.kith.state.LocalBlocks
 import dev.alessiodam.kith.theme.Icons
@@ -35,15 +37,14 @@ import dev.alessiodam.kith.transfers.Spot
 import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.IconButton
 import dev.alessiodam.kith.ui.Text
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val LOAD_AHEAD = 15
 private const val NEAR_END = 3
-private const val HIGHLIGHT_MS = 2_500L
 
 @Composable
 fun TimelineView(
+    glide: Glide,
     placed: Placed,
     revealed: Map<String, Set<Int>>,
     expandedRuns: Set<String>,
@@ -55,17 +56,20 @@ fun TimelineView(
     pagesLoaded: Int = 0,
     sent: Int = 0,
     inThread: Boolean = false,
+    leftAt: ULong? = null,
+    canReply: Boolean = true,
     transfer: @Composable (spot: Spot, after: ULong?) -> Unit,
 ) {
-    val list = rememberLazyListState()
+    val list = glide.list
     val actions = LocalChatActions.current
     val blocks = LocalBlocks.current
     val rows = placed.rows
     val newestFirst = remember(rows) { rows.asReversed() }
     if (!focused) {
-        StickToEnd(list, newestFirst.firstOrNull()?.key)
+        StickToEnd(glide, newestFirst.firstOrNull())
     }
-    val highlighted = jumpTarget(list, newestFirst, target, actions)
+    val mark = jumpTarget(glide, newestFirst, target, leftAt, actions)
+    val swipe = rememberSwipeArea { list.isScrollInProgress }
     val nearEnd by remember { derivedStateOf { list.firstVisibleItemIndex < NEAR_END } }
     LaunchedEffect(nearEnd, focused, pagesLoaded, rows.size) {
         if (nearEnd && focused) {
@@ -73,7 +77,7 @@ fun TimelineView(
         }
     }
     LaunchedEffect(sent) {
-        if (sent > 0) {
+        if (sent > 0 && !glide.follows) {
             list.scrollToItem(0)
         }
     }
@@ -97,9 +101,16 @@ fun TimelineView(
                 }
             }
     }
-    Box(modifier.fillMaxSize()) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .onPlaced { swipe.place = it },
+    ) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { translationY = glide.shift },
             list,
             reverseLayout = true,
             contentPadding = PaddingValues(vertical = Sizes.Gap),
@@ -126,9 +137,10 @@ fun TimelineView(
                             is ChatRow.Text -> MessageItem(
                                 row,
                                 revealed[row.key].orEmpty(),
-                                row.key == highlighted,
+                                mark.takeIf { it.key == row.key },
                                 clock,
                                 !inThread,
+                                swipe.takeIf { canReply && row.message.replyable },
                             )
                         }
                     }
@@ -150,7 +162,7 @@ fun TimelineView(
             }
         }
         UnreadBar(list, newestFirst, onJump = actions::jumpToUnread)
-        ToEnd(list, focused, actions::toNewest, Modifier.align(Alignment.BottomEnd))
+        ToEnd(glide, focused, actions::toNewest, Modifier.align(Alignment.BottomEnd))
     }
 }
 
@@ -159,63 +171,46 @@ private fun lastSent(newestFirst: List<ChatRow>, from: Int): MessageId? =
         .firstNotNullOfOrNull { row -> (row as? ChatRow.Text)?.message?.id?.takeIf { it.sent } }
 
 @Composable
-private fun jumpTarget(
-    list: LazyListState,
-    newestFirst: List<ChatRow>,
-    target: String?,
-    actions: ChatActions,
-): String? {
-    var shown by remember { mutableStateOf<String?>(null) }
-    val index = remember(newestFirst, target) {
-        if (target == null) {
-            -1
-        } else {
-            newestFirst.indexOfFirst { it is ChatRow.Text && it.message.id.value == target }
-        }
-    }
-    LaunchedEffect(index >= 0, target) {
-        if (index >= 0) {
-            shown = newestFirst[index].key
-            list.scrollToItem(index, -list.layoutInfo.viewportSize.height / 2)
-            actions.landed()
-        }
-    }
-    LaunchedEffect(shown) {
-        if (shown != null) {
-            delay(HIGHLIGHT_MS)
-            shown = null
-        }
-    }
-    return shown
-}
-
-@Composable
-private fun StickToEnd(list: LazyListState, newest: String?) {
-    val atEnd by remember {
-        derivedStateOf { list.firstVisibleItemIndex <= 1 && !list.isScrollInProgress }
-    }
+private fun StickToEnd(glide: Glide, newest: ChatRow?) {
+    val atEnd by remember { derivedStateOf { glide.follows } }
     val follows by rememberUpdatedState(atEnd)
-    LaunchedEffect(newest) {
+    val rowsBefore = remember(newest?.key) {
+        Snapshot.withoutReadObservation { glide.list.layoutInfo.totalItemsCount }
+    }
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(newest?.key) {
         if (follows) {
-            list.scrollToItem(0)
+            glide.toNewest(rowsBefore, opened && (newest as? ChatRow.Text)?.sending == true)
         }
+        opened = true
     }
 }
 
 @Composable
 private fun ToEnd(
-    list: LazyListState,
+    glide: Glide,
     focused: Boolean,
     onNewest: () -> Unit,
     modifier: Modifier,
 ) {
+    val list = glide.list
+    val arrive = glide.arrival()
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > NEAR_END } }
     val scope = rememberCoroutineScope()
     if (away || focused) {
         IconButton(
             Icons.ArrowDown,
             "Go to the newest message",
-            { if (focused) onNewest() else scope.launch { list.scrollToItem(0) } },
+            {
+                if (focused) {
+                    onNewest()
+                } else {
+                    scope.launch {
+                        list.scrollToItem(0)
+                        arrive(false)
+                    }
+                }
+            },
             modifier.padding(Sizes.Padding),
             selected = true,
         )

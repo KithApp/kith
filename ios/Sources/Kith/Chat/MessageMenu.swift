@@ -64,16 +64,16 @@ struct MenuRights {
     var favorite: Bool?
 }
 
+func replyable(_ row: TextRow) -> Bool {
+    if case .redacted = row.message.body { false } else { true }
+}
+
 func messageActions(_ row: TextRow, _ rights: MenuRights) -> [MessageAction] {
     let message = row.message
     let sent = message.id.sent
-    var deleted = false
+    let deleted = !replyable(row)
     var poll: Poll?
-    switch message.body {
-    case .redacted: deleted = true
-    case .poll(let value): poll = value
-    default: break
-    }
+    if case .poll(let value) = message.body { poll = value }
     let hasText = row.text != nil
     var actions: [MessageAction] = []
     if !deleted { actions.append(.reply) }

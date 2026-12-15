@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.chat.text.Emoticon
 import dev.alessiodam.kith.core.Emoji
+import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.MessageBody
 import dev.alessiodam.kith.theme.Icon
 import dev.alessiodam.kith.theme.Icons
@@ -77,10 +78,12 @@ data class MenuRights(
     val favorite: Boolean? = null,
 )
 
+val Message.replyable get() = body !is MessageBody.Redacted
+
 fun messageActions(row: ChatRow.Text, rights: MenuRights): List<MessageAction> = buildList {
     val message = row.message
     val sent = message.id.sent
-    val deleted = message.body is MessageBody.Redacted
+    val deleted = !message.replyable
     val poll = message.body as? MessageBody.Poll
     val hasText = row.text != null
     if (!deleted) {
@@ -153,7 +156,7 @@ fun MessageMenu(
     onClosed: () -> Unit,
 ) {
     Sheet(onClosed) { sheet ->
-        if (row.message.body !is MessageBody.Redacted) {
+        if (row.message.replyable) {
             Row(
                 Modifier
                     .fillMaxWidth()

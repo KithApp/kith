@@ -99,11 +99,11 @@ struct SlidingPane<Below: View, Above: View>: View {
         .onChange(of: open, initial: true) { before, now in
             if now {
                 shown = true
-                away = before == now ? 0 : 1
-                DispatchQueue.main.async { withAnimation(Slide.animation) { away = 0 } }
+                away = before == now || !Motion.on ? 0 : 1
+                DispatchQueue.main.async { withAnimation(Motion.slide) { away = 0 } }
             } else if shown {
                 UIApplication.shared.hideKeyboard()
-                withAnimation(Slide.animation) { away = 1 } completion: {
+                withAnimation(Motion.slide) { away = 1 } completion: {
                     if !open && away == 1 { shown = false }
                 }
             }
@@ -114,7 +114,7 @@ struct SlidingPane<Below: View, Above: View>: View {
         if Slide.leaves(away: away, velocity: velocity) {
             onClose()
         } else {
-            withAnimation(Slide.animation) { away = 0 }
+            withAnimation(Motion.slide) { away = 0 }
         }
     }
 }

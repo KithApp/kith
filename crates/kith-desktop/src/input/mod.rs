@@ -123,6 +123,21 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 impl TextInput {
+    pub fn height(&self) -> Pixels {
+        let text = self
+            .last_bounds
+            .map_or(Pixels::ZERO, |bounds| bounds.size.height);
+        text + self.padding_y() * 2.0
+    }
+
+    fn padding_y(&self) -> Pixels {
+        px(if self.compact {
+            COMPACT_PADDING
+        } else {
+            PADDING
+        })
+    }
+
     pub fn new(placeholder: impl Into<SharedString>, masked: bool, cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle().tab_stop(true),
@@ -284,11 +299,7 @@ impl Render for TextInput {
             .on_scroll(cx.listener(Self::on_scroll))
             .w_full()
             .px(px(PADDING))
-            .py(px(if self.compact {
-                COMPACT_PADDING
-            } else {
-                PADDING
-            }))
+            .py(self.padding_y())
             .overflow_hidden()
             .bg(rgb(theme::FIELD))
             .rounded(px(theme::RADIUS))

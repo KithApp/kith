@@ -48,14 +48,22 @@ impl Render for ChatView {
             window.focus(&self.idle_focus, cx);
         }
         self.fit_side(window);
+        self.advance_viewer(window);
+        self.advance_bars(window, cx);
+        self.advance_marks(window);
+        self.advance_sorting(window, cx);
         self.selection_follows_rows();
         self.avatars.set_scale_factor(window.scale_factor());
         let timeline = list(
             self.list_state.clone(),
-            cx.processor(|this, index: usize, _, cx| timeline::render_row(this, index, cx)),
+            cx.processor(|this, index: usize, window, cx| {
+                timeline::render_grown(&this.growing, index, window, cx, |cx| {
+                    timeline::render_row(this, index, cx)
+                })
+            }),
         )
         .flex_1()
-        .pb(px(TIMELINE_BOTTOM));
+        .pb(px(TIMELINE_BOTTOM - self.marks.below_present()));
         let timeline = timeline::overlay(self, timeline, cx);
         let stage = self
             .open_room
@@ -141,7 +149,7 @@ div()
                     || this.close_fullscreen(cx)
                     || this.gifs.update(cx, |gifs, cx| gifs.dismiss(window, cx))
                 {
-                } else if this.viewer.is_some() {
+                } else if this.is_viewing() {
                     this.close_viewer(cx);
                 } else if this.clear_selection(cx)
                     || this.fold_last_edits(cx)

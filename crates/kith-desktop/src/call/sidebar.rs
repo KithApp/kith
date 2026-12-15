@@ -7,7 +7,7 @@ use crate::{
 };
 
 pub const PARTICIPANT_AVATAR_SIZE: f32 = 18.0;
-const ROW_HEIGHT: f32 = 28.0;
+pub const MEMBER_ROW_HEIGHT: f32 = 28.0;
 const INDENT: f32 = 36.0;
 const PADDING: f32 = 18.0;
 const GAP: f32 = 8.0;
@@ -65,7 +65,7 @@ pub fn member_row(
         .items_center()
         .gap(px(GAP))
         .w_full()
-        .h(px(ROW_HEIGHT))
+        .h(px(MEMBER_ROW_HEIGHT))
         .pl(px(INDENT))
         .pr(px(PADDING))
         .text_size(px(theme::LABEL_TEXT_SIZE))

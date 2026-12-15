@@ -2,6 +2,7 @@ mod controls;
 mod elsewhere;
 pub mod incoming;
 mod layout;
+mod moving;
 mod panel;
 mod share;
 mod sidebar;
@@ -27,7 +28,7 @@ use crate::{
 use stage::CallStage;
 
 pub use elsewhere::{Elsewhere, ToggleSounds};
-pub use sidebar::{PARTICIPANT_AVATAR_SIZE, member_row};
+pub use sidebar::{MEMBER_ROW_HEIGHT, PARTICIPANT_AVATAR_SIZE, member_row};
 pub use soundboard::{OpenPackMenu, OpenSoundMenu, PickSoundEmoji, SoundboardView};
 pub use volumes::SavedVolumes;
 

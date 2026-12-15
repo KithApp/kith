@@ -1,7 +1,9 @@
 mod actions;
 mod content;
 mod focus;
+mod growing;
 mod history;
+mod jump;
 mod marks;
 mod message;
 mod notes;
@@ -26,6 +28,7 @@ use message::Start;
 use notice::NoticeRow;
 
 pub use focus::Focus;
+pub use growing::{Growing, extend_tail, render as render_grown, sent_now};
 pub use history::History;
 pub use marks::{Marks, extend_dirty, overlay};
 pub use pinned::{Pins, preview};

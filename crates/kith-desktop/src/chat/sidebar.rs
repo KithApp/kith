@@ -18,7 +18,7 @@ use super::{
     ChatView,
     invites::Page,
     navigation::{RoomRow, SidebarRow},
-    server::{draggable_category, draggable_channel},
+    server::{draggable_category, draggable_channel, sorted_list},
     thread::THREAD_ROWS,
 };
 
@@ -33,6 +33,7 @@ const ROW_GAP: f32 = 8.0;
 const LABEL_INSET: f32 = 18.0;
 const LABEL_TOP: f32 = 16.0;
 const LABEL_BOTTOM: f32 = 4.0;
+
 const MARK_WIDTH: f32 = 14.0;
 const AVATAR_SIZE: f32 = 24.0;
 const LEVEL_INDENT: f32 = 12.0;
@@ -41,7 +42,10 @@ const DEEPEST_INDENT: u8 = 3;
 pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement {
     let rows = list(
         view.sidebar_list.clone(),
-        cx.processor(|this, index: usize, _, cx| render_row(this, index, cx)),
+        cx.processor(|this, index: usize, window, cx| {
+            let row = render_row(this, index, cx);
+            this.sorted_row(index, row, window, cx)
+        }),
     )
     .flex_1()
     .py(px(LIST_PADDING));
@@ -71,12 +75,22 @@ pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement {
         .when(view.navigation.hint, |this| {
             this.child(hint("Click a room to join it."))
         })
-        .when(!empty, |this| this.child(rows))
+        .when(!empty, |this| this.child(sorted_list(rows, cx)))
         .children(view.render_connection())
         .children(view.render_encryption_prompt(cx))
         .children(crate::updates::render_notice(cx))
         .child(view.call.clone())
         .child(view.render_user_panel(cx))
+}
+
+pub fn usual_height(row: &SidebarRow) -> f32 {
+    match row {
+        SidebarRow::Header(_) | SidebarRow::Category { .. } | SidebarRow::Parent { .. } => {
+            LABEL_TOP + LABEL_BOTTOM + theme::LABEL_TEXT_SIZE * theme::LINE_HEIGHT
+        }
+        SidebarRow::CallMember { .. } => call::MEMBER_ROW_HEIGHT,
+        _ => ROW_HEIGHT,
+    }
 }
 
 fn hint(text: &'static str) -> Div {
@@ -183,6 +197,7 @@ fn render_row(view: &ChatView, index: usize, cx: &mut Context<ChatView>) -> AnyE
                 .when_some(view.selected_space.clone(), |this, space_id| {
                     draggable_category(this, space_id, id.clone(), name.clone(), cx)
                 })
+                .when(view.drops_into(id), |this| this.bg(rgb(theme::FIELD)))
                 .child(group_title(name))
                 .into_any_element()
         }

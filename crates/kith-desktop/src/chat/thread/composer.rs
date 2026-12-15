@@ -3,7 +3,7 @@ use std::mem::swap;
 use gpui::{AnyElement, Context, Entity, ExternalPaths, div, prelude::*};
 use kith_core::{Draft, Mention};
 
-use crate::{emoji::Completion, input::TextInput};
+use crate::{emoji::Completion, input::TextInput, motion::Glide};
 
 use super::super::{
     ChatView, attachments::Pending, compose::Compose, dock::Dock, mention::Suggestion,
@@ -17,6 +17,7 @@ pub struct Slot {
     completion: Option<Completion<Suggestion>>,
     mentions: Vec<Mention>,
     saved_draft: Draft,
+    bar: Glide,
 }
 
 impl Slot {
@@ -33,7 +34,12 @@ impl Slot {
             completion: None,
             mentions: Vec::new(),
             saved_draft: Draft::default(),
+            bar: Glide::resting(0.0),
         }
+    }
+
+    pub fn bar(&mut self) -> (&mut Glide, &Compose) {
+        (&mut self.bar, &self.compose)
     }
 }
 
@@ -71,6 +77,7 @@ impl ChatView {
         swap(&mut self.dock, &mut slot.dock);
         swap(&mut self.completion, &mut slot.completion);
         swap(&mut self.saved_draft, &mut slot.saved_draft);
+        swap(&mut self.bar, &mut slot.bar);
         let stashed = std::mem::take(&mut slot.mentions);
         let drafted = self.take_mentions();
         if let Some(thread) = &mut self.thread {

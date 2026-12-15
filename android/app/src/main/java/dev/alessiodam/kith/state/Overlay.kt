@@ -11,6 +11,7 @@ import dev.alessiodam.kith.core.MessageId
 import dev.alessiodam.kith.core.Moderation
 import dev.alessiodam.kith.core.Poll
 import dev.alessiodam.kith.core.ReportTarget
+import dev.alessiodam.kith.media.Thumbnail
 import dev.alessiodam.kith.packs.CopySource
 import dev.alessiodam.kith.picker.PickerTarget
 import dev.alessiodam.kith.rooms.RoomRow
@@ -81,7 +82,7 @@ sealed interface Overlay {
     class JoinCall(val roomId: String) : Overlay
     class Transfer(val id: String, val name: String) : Overlay
     class Sound(val userId: String, val name: String) : Overlay
-    class Viewer(val image: Image) : Overlay
+    class Viewer(val image: Image, val from: Thumbnail?) : Overlay
     class Nickname(val userId: String, val name: String) : Overlay
     class Profile(val userId: String, val name: String, val avatar: MediaRef?) : Overlay
 }

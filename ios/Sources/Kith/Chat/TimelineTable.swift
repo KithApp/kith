@@ -4,23 +4,9 @@ import UIKit
 
 private let loadAhead = 15
 private let nearEnd = 3
-private let highlightTime = Duration.milliseconds(2500)
 private let estimatedRow: CGFloat = 64
 private let olderKey = "older"
 private let startKey = "start"
-
-@MainActor @Observable
-final class TimelineScroll {
-    fileprivate(set) var firstVisible = 0
-    fileprivate(set) var lastVisible = 0
-    fileprivate(set) var dragging = false
-    @ObservationIgnored fileprivate weak var table: UITableView?
-
-    func toNewest() {
-        guard let table, table.numberOfRows(inSection: 0) > 0 else { return }
-        table.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: false)
-    }
-}
 
 struct TimelineTable: UIViewRepresentable {
     let state: AppState
@@ -33,6 +19,9 @@ struct TimelineTable: UIViewRepresentable {
     let reachedStart: Bool
     let showThread: Bool
     let scroll: TimelineScroll
+    let cameFrom: UInt64?
+    let focused: Bool
+    let onArrived: () -> Void
     let onNearStart: () -> Void
     let onNearEnd: () -> Void
     let onReading: (MessageId?) -> Void
@@ -53,7 +42,7 @@ struct TimelineTable: UIViewRepresentable {
         table.register(UITableViewCell.self, forCellReuseIdentifier: "row")
         table.delegate = context.coordinator
         context.coordinator.attach(table)
-        scroll.table = table
+        scroll.glide.table = table
         return table
     }
 
@@ -67,6 +56,10 @@ struct TimelineTable: UIViewRepresentable {
         private var byKey: [String: ChatRow] = [:]
         private var newestFirst: [ChatRow] = []
         private var keys: [String] = []
+        private lazy var swipe = SwipeReply(
+            allowed: { [weak self] in self?.replyable(at: $0) },
+            reply: { [weak self] in self?.shown?.actions.reply($0) }
+        )
 
         func attach(_ table: UITableView) {
             source = UITableViewDiffableDataSource(tableView: table) { [weak self] table, path, key in
@@ -84,6 +77,7 @@ struct TimelineTable: UIViewRepresentable {
                 return cell
             }
             source?.defaultRowAnimation = .none
+            swipe.attach(table)
         }
 
         @MainActor
@@ -100,6 +94,7 @@ struct TimelineTable: UIViewRepresentable {
             let last = next.reachedStart ? (next.placed.first.isEmpty ? [] : [startKey]) : [olderKey]
             let nextKeys = fresh.map(\.key) + last
             if let before { changed += touched(before, next, fresh) }
+            let newestBefore = newestFirst.first?.key
             newestFirst = fresh
             byKey = nextByKey
             guard let source else { return }
@@ -113,14 +108,41 @@ struct TimelineTable: UIViewRepresentable {
             let present = Set(snapshot.itemIdentifiers)
             let refresh = changed.filter(present.contains)
             if !refresh.isEmpty { snapshot.reconfigureItems(refresh) }
-            guard !sameOrder || !refresh.isEmpty, let table = next.scroll.table else { return }
-            let anchor = sameOrder ? nil : self.anchor(table)
-            source.apply(snapshot, animatingDifferences: false)
-            if let anchor { restore(anchor, table) }
-            if let target = next.highlighted, let index = nextKeys.firstIndex(of: target), !sameOrder || before?.highlighted != target {
-                table.scrollToRow(at: IndexPath(row: index, section: 0), at: .middle, animated: false)
+            guard !sameOrder || !refresh.isEmpty, let table = next.scroll.glide.table else { return }
+            let from = table.contentOffset.y
+            let atNewest = next.scroll.atNewest
+            let target = next.highlighted.flatMap { nextKeys.firstIndex(of: $0) }
+            let jumps = target != nil && before?.highlighted != next.highlighted
+            next.scroll.glide.atRest {
+                let anchor = sameOrder ? nil : self.anchor(table)
+                source.apply(snapshot, animatingDifferences: false)
+                if let anchor { restore(anchor, table) }
+                if let target, !jumps, !sameOrder {
+                    table.scrollToRow(at: IndexPath(row: target, section: 0), at: .middle, animated: false)
+                }
+            }
+            if let target, jumps {
+                let older = next.cameFrom.map { fresh[target].timestampMs <= $0 }
+                next.scroll.jump(to: target, .middle, from: older.map { $0 ? -.infinity : .infinity } ?? from)
+                next.onArrived()
+            } else if next.cameFrom != nil, !next.focused, newestBefore == nil, !fresh.isEmpty {
+                next.scroll.jump(to: 0, .top, from: .infinity)
+                next.onArrived()
+            } else if !sameOrder, atNewest, let sent = rowsSent(fresh, after: newestBefore) {
+                table.layoutIfNeeded()
+                let height = table.rectForRow(at: IndexPath(row: sent, section: 0)).minY
+                next.scroll.glide.start(min(height, table.bounds.height), over: Motion.Time.send)
             }
             reportVisible(table)
+        }
+
+        @MainActor
+        private func replyable(at path: IndexPath) -> TextRow? {
+            guard let shown, shown.state.overlay == nil, newestFirst.indices.contains(path.row),
+                  let row = newestFirst[path.row].text, shown.actions.canReply(row),
+                  hiddenReason(newestFirst[path.row], shown.state.blocks) == nil
+            else { return nil }
+            return row
         }
 
         @MainActor @ViewBuilder
@@ -201,7 +223,10 @@ struct TimelineTable: UIViewRepresentable {
         }
 
         @MainActor
-        func scrollViewWillBeginDragging(_ scroll: UIScrollView) { shown?.scroll.dragging = true }
+        func scrollViewWillBeginDragging(_ scroll: UIScrollView) {
+            shown?.scroll.glide.stop()
+            shown?.scroll.dragging = true
+        }
 
         @MainActor
         func scrollViewDidEndDragging(_ scroll: UIScrollView, willDecelerate decelerate: Bool) {

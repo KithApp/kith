@@ -43,7 +43,15 @@ pub fn render(
             size,
             animated,
             ..
-        } => media::render_image(view, media, *size, *animated, media::max_width(index), cx),
+        } => media::render_image(
+            view,
+            media,
+            *size,
+            *animated,
+            Spot::new(&row.id, index),
+            media::max_width(index),
+            cx,
+        ),
         Content::Video(video) => player::render_video(
             view,
             video,

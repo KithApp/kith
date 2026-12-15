@@ -1,4 +1,5 @@
 mod attachments;
+mod bar;
 mod card;
 mod commands;
 mod compose;
@@ -51,6 +52,7 @@ mod updates;
 mod user_panel;
 mod verification;
 mod view;
+mod viewer;
 mod voice;
 
 use std::{rc::Rc, sync::Arc, time::Instant};
@@ -71,6 +73,7 @@ use crate::{
     emoji::{Completion, EmojiPicker, Picked, PickedSticker, PickerClosed},
     gifs::GifBrowser,
     input::{PastedFiles, Submitted, TextInput},
+    motion::Glide,
     settings::Settings,
 };
 use compose::Compose;
@@ -165,11 +168,13 @@ pub struct ChatView {
     reached_start: bool,
     composer: Entity<TextInput>,
     compose: Compose,
+    bar: Glide,
+    growing: timeline::Growing,
     media: MediaCache,
     pending: Vec<attachments::Pending>,
     pending_counter: u64,
     embeds: FxHashMap<SharedString, embed::EmbedState>,
-    viewer: Option<Arc<str>>,
+    viewer: Option<viewer::Viewer>,
     player: Option<player::Player>,
     screen: screen::Screen,
     volume: player::Volume,
@@ -199,6 +204,7 @@ pub struct ChatView {
     connection: Connection,
     popover: Option<popover::Popover>,
     sidebar_list: ListState,
+    sorting: Option<server::Sorting>,
     quote: Option<quote::PendingQuote>,
     saved_draft: Draft,
     revealed: FxHashMap<MessageId, FxHashSet<usize>>,
@@ -440,6 +446,8 @@ impl ChatView {
             reached_start: false,
             composer,
             compose: Compose::New,
+            bar: Glide::resting(0.0),
+            growing: timeline::Growing::default(),
             media: MediaCache::default(),
             pending: Vec::new(),
             parked_files: FxHashMap::default(),
@@ -474,6 +482,7 @@ impl ChatView {
             connection: Connection::Online,
             popover: None,
             sidebar_list: ListState::new(0, ListAlignment::Top, px(SIDEBAR_OVERDRAW)),
+            sorting: None,
             quote: None,
             saved_draft: Draft::default(),
             revealed: FxHashMap::default(),

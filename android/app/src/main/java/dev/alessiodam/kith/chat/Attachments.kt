@@ -37,6 +37,9 @@ import dev.alessiodam.kith.core.Image
 import dev.alessiodam.kith.core.MediaRef
 import dev.alessiodam.kith.core.Video
 import dev.alessiodam.kith.core.decodeBlurhash
+import dev.alessiodam.kith.media.Thumbnail
+import dev.alessiodam.kith.media.flownFrom
+import dev.alessiodam.kith.media.rememberThumbnail
 import dev.alessiodam.kith.state.LocalPictures
 import dev.alessiodam.kith.state.LocalPreferences
 import dev.alessiodam.kith.state.Picture
@@ -77,14 +80,16 @@ fun PictureAttachment(image: Image) {
     BoxWithConstraints(Modifier.padding(top = Sizes.Gap / 2)) {
         val limit = if (image.sticker) StickerSide else MaxHeight
         val (width, ratio) = fit(image.width, image.height, minOf(maxWidth, MaxWidth), limit)
+        val thumbnail = rememberThumbnail(image.media.key)
         RemotePicture(
             image.media,
             thumbnail = !image.animated,
             width,
             ratio,
             if (image.sticker) "Sticker, ${image.name}" else "Picture, ${image.name}",
-            { if (!image.sticker) actions.openPicture(image) },
+            { if (!image.sticker) actions.openPicture(image, thumbnail) },
             image.blurhash,
+            thumbnail,
         )
     }
 }
@@ -98,6 +103,7 @@ fun RemotePicture(
     label: String,
     onClick: () -> Unit,
     blurhash: String? = null,
+    flies: Thumbnail? = null,
 ) {
     val pictures = LocalPictures.current
     val pixels = with(LocalDensity.current) { width.roundToPx() }
@@ -105,11 +111,13 @@ fun RemotePicture(
     if (picture == Picture.Loading) {
         LaunchedEffect(media) { pictures?.load(media, thumbnail, pixels) }
     }
+    flies?.drawable = (picture as? Picture.Ready)?.drawable
     val failed = picture == Picture.Failed
     Box(
         Modifier
             .width(width)
             .aspectRatio(ratio)
+            .then(flies?.let { Modifier.flownFrom(it) } ?: Modifier)
             .clip(Shapes.Small)
             .background(if (picture is Picture.Ready) Palette.Background else Palette.Field)
             .messageTap(if (failed) "Try again" else "Open") {
@@ -154,11 +162,12 @@ fun DrawnPicture(
     picture: Picture.Ready,
     modifier: Modifier = Modifier,
     fits: Boolean = false,
+    still: Boolean = false,
 ) {
     val drawable = picture.drawable
     var frame by remember(drawable) { mutableIntStateOf(0) }
     val animates = LocalPreferences.current?.now?.animateGifs != false
-    if (drawable is AnimatedImageDrawable && animates) {
+    if (drawable is AnimatedImageDrawable && animates && !still) {
         DisposableEffect(drawable) {
             drawable.callback = FrameCallback { frame += 1 }
             drawable.start()

@@ -1,5 +1,6 @@
 package dev.alessiodam.kith.media
 
+import android.graphics.drawable.Drawable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -15,14 +16,18 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -39,7 +44,9 @@ import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.IconButton
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.Text
+import dev.alessiodam.kith.ui.moves
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 private const val MAX_ZOOM = 8f
 private const val TAP_ZOOM = 3f
@@ -50,6 +57,7 @@ private const val CLOSE_AFTER = 0.18f
 fun PictureViewer(
     media: MediaRef,
     name: String,
+    from: Thumbnail?,
     favorite: Boolean,
     onFavorite: () -> Unit,
     onSave: () -> Unit,
@@ -58,23 +66,41 @@ fun PictureViewer(
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { keyboard?.hide() }
     var bars by remember { mutableStateOf(true) }
-    BackHandler(onBack = onClose)
+    val scope = rememberCoroutineScope()
+    val flight = remember {
+        val flies = scope.coroutineContext.moves && from?.drawable != null && from.bounds != null
+        Flight(from, flies)
+    }
+    DisposableEffect(flight) {
+        scope.launch { flight.open() }
+        onDispose { flight.ended() }
+    }
+    val close: () -> Unit = {
+        if (!flight.closing) {
+            scope.launch {
+                flight.close()
+                onClose()
+            }
+        }
+    }
+    BackHandler(onBack = close)
     Box(
         Modifier
             .fillMaxSize()
-            .background(Palette.Background),
+            .drawBehind { drawRect(Palette.Background, alpha = flight.share) },
     ) {
-        Zoomable(media, onTap = { bars = !bars }, onClose)
+        Zoomable(media, from?.drawable, flight, onTap = { bars = !bars }, close)
         if (bars) {
             Row(
                 Modifier
+                    .graphicsLayer { alpha = flight.share }
                     .fillMaxWidth()
                     .background(Palette.Scrim)
                     .statusBarsPadding()
                     .padding(horizontal = Sizes.Gap / 2),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(Icons.Close, "Close", onClose, color = Palette.TextBright)
+                IconButton(Icons.Close, "Close", close, color = Palette.TextBright)
                 Line(
                     name,
                     Modifier
@@ -95,7 +121,13 @@ fun PictureViewer(
 }
 
 @Composable
-private fun Zoomable(media: MediaRef, onTap: () -> Unit, onClose: () -> Unit) {
+private fun Zoomable(
+    media: MediaRef,
+    preview: Drawable?,
+    flight: Flight,
+    onTap: () -> Unit,
+    onClose: () -> Unit,
+) {
     var zoom by remember(media) { mutableFloatStateOf(1f) }
     var shift by remember(media) { mutableStateOf(Offset.Zero) }
     BoxWithConstraints(
@@ -139,24 +171,18 @@ private fun Zoomable(media: MediaRef, onTap: () -> Unit, onClose: () -> Unit) {
                 .transformable(gesture),
             contentAlignment = Alignment.Center,
         ) {
-            when (picture) {
-                Picture.Loading -> Dots()
-                Picture.Failed -> Text("Couldn't load this picture.")
-                is Picture.Ready -> {
-                    val drawable = picture.drawable
-                    val ratio = drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight
-                    DrawnPicture(
-                        picture,
-                        Modifier
-                            .graphicsLayer {
-                                scaleX = zoom
-                                scaleY = zoom
-                                translationX = shift.x
-                                translationY = shift.y
-                            }
-                            .aspectRatio(ratio),
-                    )
-                }
+            val place = remember(flight, media) { Modifier.flying(flight, { zoom }, { shift }) }
+            val shown = picture as? Picture.Ready
+                ?: preview?.takeIf { picture == Picture.Loading }?.let { Picture.Ready(it) }
+            shown?.drawable?.let { drawable ->
+                val ratio = drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight
+                DrawnPicture(shown, place.aspectRatio(ratio), still = drawable === preview)
+            }
+            val landed by remember(flight) { derivedStateOf { flight.share == 1f } }
+            if (picture == Picture.Loading && landed) {
+                Dots()
+            } else if (picture == Picture.Failed) {
+                Text("Couldn't load this picture.")
             }
         }
     }

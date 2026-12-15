@@ -21,7 +21,7 @@ struct SwitchMark: View {
                     .frame(width: knob, height: knob)
                     .padding(.horizontal, knobGap)
             }
-            .animation(.easeOut(duration: 0.15), value: on)
+            .animation(Motion.toggle, value: on)
     }
 }
 
@@ -72,6 +72,7 @@ struct KithSlider: View {
             }
             .frame(height: Sizes.row)
             .contentShape(Rectangle())
+            .background(KeepsSideways())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { onChange(min(max($0.location.x / width, 0), 1)) }

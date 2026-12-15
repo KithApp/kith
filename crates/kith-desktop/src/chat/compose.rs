@@ -12,6 +12,7 @@ use crate::{emoji::EmojiStore, input::TextInput, people};
 
 use super::{
     ChatView,
+    bar::MESSAGE_WAIT,
     reason::Ask,
     timeline::{Content, Row, last_own_message},
 };
@@ -174,6 +175,7 @@ impl ChatView {
 
     pub fn cancel_compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.compose, Compose::Edit { .. }) {
+            self.release_bar(Duration::ZERO, cx);
             self.composer
                 .update(cx, |composer, cx| composer.clear(window, cx));
         }
@@ -219,6 +221,7 @@ impl ChatView {
                 }
             }
             self.compose = Compose::New;
+            self.release_bar(MESSAGE_WAIT, cx);
             self.completion = None;
             composer.update(cx, |composer, cx| composer.clear(window, cx));
             self.send_typing(false);
@@ -254,6 +257,11 @@ impl ChatView {
             }
         };
         let mentions = self.take_mentions();
+        let wait = match self.compose {
+            Compose::Edit { .. } => Duration::ZERO,
+            Compose::New | Compose::Reply { .. } => MESSAGE_WAIT,
+        };
+        self.release_bar(wait, cx);
         match std::mem::replace(&mut self.compose, Compose::New) {
             Compose::New => self.send_text(body, None, mentions),
             Compose::Reply { id, .. } => self.send_text(body, Some(id), mentions),

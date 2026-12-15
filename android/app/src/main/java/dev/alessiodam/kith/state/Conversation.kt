@@ -37,6 +37,8 @@ class Conversation(
         private set
     var target by mutableStateOf<String?>(null)
         private set
+    var leftAt: ULong? = null
+        private set
     var reachedEnd by mutableStateOf(false)
         private set
     private var loadingNewer = false
@@ -100,6 +102,7 @@ class Conversation(
 
     fun landed() {
         target = null
+        leftAt = null
     }
 
     fun focused(eventId: String?) {
@@ -131,6 +134,7 @@ class Conversation(
     @Synchronized
     private fun restart(eventId: String?) {
         focus = eventId
+        leftAt = rows.firstNotNullOfOrNull { (it as? ChatRow.Text)?.message?.timestampMs }
         items.clear()
         rows = emptyList()
         loaded = false

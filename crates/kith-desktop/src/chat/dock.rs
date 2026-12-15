@@ -15,7 +15,7 @@ use super::{ChatView, location::Location, poll::Poll};
 pub const FORM_CONTEXT: &str = "ChatForm";
 const GAP: f32 = 6.0;
 const FIELD_GAP: f32 = 8.0;
-const LABEL_HEIGHT: f32 = 30.0;
+pub const LABEL_HEIGHT: f32 = 30.0;
 const LABEL_PADDING: f32 = 12.0;
 
 actions!(form, [NextField, PreviousField]);

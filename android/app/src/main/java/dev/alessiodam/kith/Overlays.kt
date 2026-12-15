@@ -148,6 +148,7 @@ fun Overlays(state: AppState) {
             PictureViewer(
                 image.media,
                 image.name,
+                overlay.from,
                 state.gifs.isFavorite(image.media.key),
                 { state.gifs.toggleFavorite(gifOf(image)) },
                 { state.files.use(image.media, image.name, Use.Save) },

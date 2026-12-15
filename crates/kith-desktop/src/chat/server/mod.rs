@@ -1,4 +1,5 @@
 mod addresses;
+mod arrange;
 mod confirm;
 mod create;
 mod create_advanced;
@@ -21,6 +22,7 @@ mod roles;
 mod rooms;
 mod settings;
 mod shell;
+mod sorting;
 mod space_wide;
 mod suggestions;
 
@@ -34,7 +36,8 @@ use crate::{files, input::TextInput};
 use super::{ChatView, page::Form};
 
 pub use directory::{MemberRow, group_digits, role_name};
-pub use drag::{draggable_category, draggable_channel, draggable_server};
+pub use drag::{draggable_category, draggable_channel, draggable_server, sorted_list};
+pub use sorting::Sorting;
 
 #[derive(Clone, Debug)]
 pub enum ServerAction {

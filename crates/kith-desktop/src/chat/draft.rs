@@ -84,6 +84,7 @@ impl ChatView {
             },
             DraftTarget::Edit(id) => Compose::Edit { id: id.clone() },
         };
+        self.settle_bar();
         self.composer.update(cx, |composer, cx| {
             composer.set_text(&draft.text, window, cx)
         });

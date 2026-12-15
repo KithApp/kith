@@ -28,6 +28,7 @@ data class Choices(
     val compact: Boolean = false,
     val showAvatars: Boolean = true,
     val animateGifs: Boolean = true,
+    val animations: Boolean = true,
     val showUnjoinedRooms: Boolean = true,
     val hideMutedRooms: Boolean = false,
     val linkPreviews: Boolean = true,
@@ -88,6 +89,7 @@ class Preferences(context: Context) {
             putBoolean("compact", now.compact)
             putBoolean("show_avatars", now.showAvatars)
             putBoolean("animate_gifs", now.animateGifs)
+            putBoolean("animations", now.animations)
             putBoolean("show_unjoined_rooms", now.showUnjoinedRooms)
             putBoolean("hide_muted_rooms", now.hideMutedRooms)
             putBoolean("link_previews", now.linkPreviews)
@@ -112,6 +114,7 @@ class Preferences(context: Context) {
         compact = file.getBoolean("compact", given.compact),
         showAvatars = file.getBoolean("show_avatars", given.showAvatars),
         animateGifs = file.getBoolean("animate_gifs", given.animateGifs),
+        animations = file.getBoolean("animations", given.animations),
         showUnjoinedRooms = file.getBoolean("show_unjoined_rooms", given.showUnjoinedRooms),
         hideMutedRooms = file.getBoolean("hide_muted_rooms", given.hideMutedRooms),
         linkPreviews = file.getBoolean("link_previews", given.linkPreviews),

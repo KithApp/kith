@@ -62,7 +62,8 @@ class KithApplication : Application(), KithDevice {
         private set
     var startProblem by mutableStateOf<String?>(null)
         private set
-    val preferences by lazy { Preferences(this) }
+    lateinit var preferences: Preferences
+        private set
     private val scope = MainScope()
     private var sleeping: Job? = null
     private val ready = CompletableDeferred<AppState>()
@@ -76,6 +77,7 @@ class KithApplication : Application(), KithDevice {
 
     override fun onCreate() {
         super.onCreate()
+        preferences = Preferences(this)
         if (!BuildConfig.DEBUG) {
             val before = Thread.getDefaultUncaughtExceptionHandler()
             Thread.setDefaultUncaughtExceptionHandler(CrashHandler(before))

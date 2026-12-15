@@ -14,7 +14,7 @@ use super::{
     ChatView,
     attachments::{Pending, PendingFile},
     player::Player,
-    timeline::Row,
+    timeline::{Growing, Row, extend_tail},
 };
 use composer::Slot;
 
@@ -31,8 +31,9 @@ pub struct Thread {
     pub list_state: ListState,
     loading: bool,
     reached_start: bool,
-    slot: Slot,
-    active: bool,
+    pub slot: Slot,
+    pub active: bool,
+    pub growing: Growing,
     _subscriptions: [Subscription; 3],
 }
 
@@ -106,6 +107,7 @@ impl ChatView {
             reached_start: false,
             slot: Slot::new(input),
             active: false,
+            growing: Growing::default(),
             _subscriptions: subscriptions,
         });
         self.client.thread(ThreadCommand::Open(root_id));
@@ -280,12 +282,18 @@ impl ChatView {
             return;
         };
         let mut added = Vec::new();
+        let mut tail = None;
         for change in changes {
             let (range, count) = change
                 .map(|item| Row::new(item, &self.zone, clock_24h, &nicknames))
                 .apply(&mut thread.rows);
             thread.list_state.splice(range.clone(), count);
+            thread.growing.splice(&range, count);
+            tail = extend_tail(tail, &range, count, thread.rows.len());
             added.push(THREAD_ROWS + range.start..THREAD_ROWS + range.start + count);
+        }
+        if let Some(tail) = tail {
+            self.make_room(true, tail, cx);
         }
         for range in added {
             self.request_media(range.clone());

@@ -44,6 +44,7 @@ private struct Fitted<Content: View>: View {
 struct PictureAttachment: View {
     let image: CoreImage
     @Environment(\.chatActions) private var actions
+    @State private var spot = PictureSpot()
 
     var body: some View {
         Fitted(width: image.width, height: image.height, limit: image.sticker ? stickerSide : maxHeight) { width, ratio in
@@ -53,9 +54,10 @@ struct PictureAttachment: View {
                 width: width,
                 ratio: ratio,
                 label: image.sticker ? "Sticker, \(image.name)" : "Picture, \(image.name)",
-                blurhash: image.blurhash
+                blurhash: image.blurhash,
+                spot: spot
             ) {
-                if !image.sticker { actions?.openPicture(image) }
+                if !image.sticker { actions?.openPicture(image, spot) }
             }
         }
     }
@@ -68,6 +70,7 @@ struct RemotePicture: View {
     let ratio: CGFloat
     let label: String
     var blurhash: String?
+    var spot: PictureSpot?
     let onClick: () -> Void
     @Environment(\.pictures) private var pictures
     @Environment(\.displayScale) private var scale
@@ -80,13 +83,18 @@ struct RemotePicture: View {
                 Loaded(store: pictures, media: media, variant: thumbnail, width: pixels) { slot in
                     shown(slot)
                         .messageTap(slot.failed ? "Try again" : "Open") {
-                            if slot.failed { pictures.retry(media, thumbnail, width: pixels) } else { onClick() }
+                            if slot.failed { pictures.retry(media, thumbnail, width: pixels) } else {
+                                spot?.picture = slot.picture
+                                onClick()
+                            }
                         }
                 }
             }
         }
         .frame(width: width, height: width / ratio)
         .clipShape(Shapes.small)
+        .opacity(spot?.lent == media.key ? 0 : 1)
+        .background { if let spot { SpotMark(spot: spot, key: media.key) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isImage)

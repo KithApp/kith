@@ -37,15 +37,22 @@ impl ChatView {
         let nicknames = crate::people::map(cx);
         let previous = self.rows.len();
         let mut dirty = None;
+        let mut tail = None;
         for change in changes {
             let (range, count) = change
                 .map(|item| Row::new(item, &self.zone, clock_24h, &nicknames))
                 .apply(&mut self.rows);
             let start = range.start;
             dirty = Some(timeline::extend_dirty(dirty, range.clone(), count));
+            self.growing.splice(&range, count);
+            self.marks.splice(&range, count);
+            tail = timeline::extend_tail(tail, &range, count, self.rows.len());
             self.list_state.splice(range, count);
             self.request_media(start..start + count);
             self.request_embeds(start..start + count, cx);
+        }
+        if let Some(tail) = tail.filter(|_| !self.loading_history) {
+            self.make_room(false, tail, cx);
         }
         if let Some(dirty) = dirty {
             if self.rows[dirty.clone()]
@@ -54,7 +61,7 @@ impl ChatView {
             {
                 timeline::refresh_days(&mut self.rows, &self.zone);
             }
-            self.timeline_changed(dirty.clone());
+            self.timeline_changed(dirty.clone(), cx);
             self.refresh_role_names(dirty.clone(), cx);
             self.receipts.update(&self.rows, dirty, previous);
             self.find_reply_label(cx);

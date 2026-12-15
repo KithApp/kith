@@ -73,7 +73,7 @@ private struct SheetBody<Content: View>: View {
         .accessibilityAction(.escape) { leave {} }
         .onAppear {
             UIApplication.shared.hideKeyboard()
-            DispatchQueue.main.async { withAnimation(Slide.animation) { away = 0 } }
+            DispatchQueue.main.async { withAnimation(Motion.slide) { away = 0 } }
         }
     }
 
@@ -133,7 +133,7 @@ private struct SheetBody<Content: View>: View {
                     if Slide.leaves(away: away, velocity: velocity) {
                         leave {}
                     } else {
-                        withAnimation(Slide.animation) { away = 0 }
+                        withAnimation(Motion.slide) { away = 0 }
                     }
                 }
             )
@@ -151,7 +151,7 @@ private struct SheetBody<Content: View>: View {
         guard !leaving else { return }
         leaving = true
         UIApplication.shared.hideKeyboard()
-        withAnimation(Slide.animation) { away = 1 } completion: {
+        withAnimation(Motion.slide) { away = 1 } completion: {
             onClosed()
             act()
         }

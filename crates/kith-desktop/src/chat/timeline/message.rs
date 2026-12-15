@@ -80,7 +80,12 @@ pub fn render(
         };
     }
     let first_in_group = start != Start::Same;
-    let targeted = view.is_target(&row.id) || view.marks.highlighted(&row.id);
+    let targeted = view.is_target(&row.id);
+    let mark = if targeted {
+        1.0
+    } else {
+        view.marks.highlighted(&row.id)
+    };
     let settings = cx.global::<Settings>();
     let (show_avatars, compact) = (settings.show_avatars, settings.compact);
     let gutter = match (show_avatars, first_in_group) {
@@ -136,11 +141,15 @@ pub fn render(
         .flex()
         .flex_col()
         .px(px(ROW_PADDING_X))
-        .when(targeted, |this| this.bg(rgb(theme::SELECTED)))
-        .when(row.mentions_me && !targeted, |this| {
-            this.bg(rgb(theme::FIELD))
+        .when(mark > 0.0 || row.mentions_me, |this| {
+            let plain = if row.mentions_me {
+                theme::FIELD
+            } else {
+                theme::BACKGROUND
+            };
+            this.bg(rgb(plain).blend(rgb(theme::SELECTED).alpha(mark)))
         })
-        .when(!targeted && !row.mentions_me, |this| {
+        .when(mark == 0.0 && !row.mentions_me, |this| {
             this.hover(|style| style.bg(rgb(theme::SURFACE)))
         })
         .on_mouse_down(

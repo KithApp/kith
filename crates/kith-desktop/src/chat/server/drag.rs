@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use gpui::{
-    Context, Div, Pixels, Point, SharedString, Stateful, Window, div, prelude::*, px, relative, rgb,
+    App, Context, Div, Entity, Pixels, Point, SharedString, Stateful, WeakEntity, Window, div,
+    prelude::*, px, rgb,
 };
 use kith_core::{Channel, ChannelKind, Place};
-use rustc_hash::FxHashSet;
 
 use crate::{icons, theme};
 
@@ -14,9 +14,9 @@ use super::{
         menu::{Entry, Item, MenuAction},
     },
     ServerAction,
+    arrange::inside,
 };
 
-const BEFORE_ZONE: f32 = 0.35;
 const PREVIEW_PADDING_X: f32 = 8.0;
 const PREVIEW_PADDING_Y: f32 = 4.0;
 const PREVIEW_MAX_WIDTH: f32 = 200.0;
@@ -26,11 +26,11 @@ pub struct DraggedServer {
     name: SharedString,
 }
 
-pub struct DraggedCategory(DraggedChannel);
+pub struct DraggedCategory(pub(super) DraggedChannel);
 
 pub struct DraggedChannel {
     space_id: Arc<str>,
-    room_id: Arc<str>,
+    pub(super) room_id: Arc<str>,
     name: SharedString,
 }
 
@@ -80,79 +80,57 @@ pub fn draggable_channel(
     name: SharedString,
     cx: &mut Context<ChatView>,
 ) -> Stateful<Div> {
-    let target = room_id.clone();
     let dragged = DraggedChannel {
         space_id,
         room_id,
         name,
     };
-    element
-        .on_drag(dragged, |dragged, _, _, cx| {
-            cx.new(|_| DragPreview(dragged.name.clone()))
-        })
-        .drag_over::<DraggedChannel>(|style, _, _, _| style.bg(rgb(theme::FIELD)))
-        .on_drop(cx.listener(move |this, dragged: &DraggedChannel, _, _| {
-            this.drop_into(dragged, &target, &Place::At(target.clone()))
-        }))
+    let view = cx.weak_entity();
+    element.on_drag(dragged, move |dragged, _, _, cx| {
+        pick_up(dragged, &view, cx)
+    })
 }
 
 pub fn draggable_category(
     element: Stateful<Div>,
     space_id: Arc<str>,
-    category_id: Arc<str>,
+    room_id: Arc<str>,
     name: SharedString,
     cx: &mut Context<ChatView>,
 ) -> Stateful<Div> {
     let dragged = DraggedCategory(DraggedChannel {
-        space_id: space_id.clone(),
-        room_id: category_id.clone(),
+        space_id,
+        room_id,
         name,
     });
-    let into = Place::Into(category_id.clone());
-    let zone = || div().absolute().left_0().w_full();
-    element
-        .relative()
-        .on_drag(dragged, |dragged, _, _, cx| {
-            cx.new(|_| DragPreview(dragged.0.name.clone()))
-        })
-        .drag_over::<DraggedChannel>(|style, _, _, _| style.bg(rgb(theme::FIELD)))
-        .on_drop(cx.listener({
-            let (category, place) = (category_id.clone(), into.clone());
-            move |this, dragged: &DraggedChannel, _, _| this.drop_into(dragged, &category, &place)
-        }))
-        .child(
-            zone()
-                .top_0()
-                .h(relative(BEFORE_ZONE))
-                .drag_over::<DraggedCategory>(|style, _, _, _| {
-                    style.border_t_2().border_color(rgb(theme::TEXT_SECONDARY))
-                })
-                .on_drop(cx.listener({
-                    let (category, place) = (category_id.clone(), Place::At(category_id.clone()));
-                    move |this, dragged: &DraggedCategory, _, _| {
-                        this.drop_into(&dragged.0, &category, &place)
-                    }
-                })),
-        )
-        .child(
-            zone()
-                .bottom_0()
-                .h(relative(1.0 - BEFORE_ZONE))
-                .drag_over::<DraggedCategory>(|style, _, _, _| style.bg(rgb(theme::FIELD)))
-                .on_drop(cx.listener(move |this, dragged: &DraggedCategory, _, _| {
-                    this.drop_into(&dragged.0, &category_id, &into)
-                })),
-        )
+    let view = cx.weak_entity();
+    element.on_drag(dragged, move |dragged, _, _, cx| {
+        pick_up(&dragged.0, &view, cx)
+    })
 }
 
-fn inside<'a>(channels: &'a [Channel], category: &'a str) -> FxHashSet<&'a str> {
-    let mut inside = FxHashSet::from_iter([category]);
-    for channel in channels {
-        if inside.contains(&*channel.parent) {
-            inside.insert(&channel.id);
-        }
-    }
-    inside
+fn pick_up(
+    dragged: &DraggedChannel,
+    view: &WeakEntity<ChatView>,
+    cx: &mut App,
+) -> Entity<DragPreview> {
+    let _ = view.update(cx, |view, cx| view.start_sorting(&dragged.room_id, cx));
+    cx.new(|_| DragPreview(dragged.name.clone()))
+}
+
+pub fn sorted_list(list: impl IntoElement, cx: &mut Context<ChatView>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .on_drag_move(cx.listener(ChatView::drag_channel))
+        .on_drag_move(cx.listener(ChatView::drag_category))
+        .on_drop(cx.listener(ChatView::drop_sorted))
+        .on_drop(cx.listener(|this, dragged: &DraggedCategory, window, cx| {
+            this.drop_sorted(&dragged.0, window, cx)
+        }))
+        .child(list)
 }
 
 fn path(channels: &[Channel], category: &Channel) -> String {
@@ -166,7 +144,7 @@ fn path(channels: &[Channel], category: &Channel) -> String {
 }
 
 impl ChatView {
-    fn drop_into(&mut self, dragged: &DraggedChannel, target: &Arc<str>, place: &Place) {
+    pub(super) fn drop_into(&mut self, dragged: &DraggedChannel, target: &Arc<str>, place: &Place) {
         if dragged.room_id != *target && self.selected_space.as_ref() == Some(&dragged.space_id) {
             self.move_channel(
                 dragged.space_id.clone(),
