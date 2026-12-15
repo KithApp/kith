@@ -7,8 +7,22 @@ repo_url = "https://github.com/alessiodam/kith"
 repo_name = "alessiodam/kith"
 edit_uri = "edit/main/docs/"
 extra_css = ["stylesheets/kith.css"]
+extra_javascript = ["javascripts/downloads.js"]
 nav = [
-  { "Introduction" = "index.md" },
+  { "Download" = "index.md" },
+  { "Install" = "install.md" },
+  { "Guide" = [
+    { "Getting started" = "start.md" },
+    { "Messages" = "messages.md" },
+    { "Rooms and spaces" = "rooms.md" },
+    { "Calls" = "calls.md" },
+    { "Emoji, stickers and GIFs" = "emoji.md" },
+    { "Notifications" = "notifications.md" },
+    { "Encryption and accounts" = "encryption.md" },
+    { "Keyboard shortcuts" = "shortcuts.md" },
+  ] },
+  { "Troubleshooting" = "troubleshooting.md" },
+  { "Build it yourself" = "build.md" },
   { "Privacy" = "privacy.md" },
 ]
 
@@ -56,6 +70,8 @@ md_in_html = {}
 tables = {}
 toc.permalink = true
 pymdownx.details = {}
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
 pymdownx.highlight.pygments_lang_class = true
 pymdownx.inlinehilite = {}
 pymdownx.keys = {}

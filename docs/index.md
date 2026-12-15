@@ -1,21 +1,65 @@
 ---
-title: Introduction
+title: Download
+hide:
+  - navigation
+  - toc
 ---
 
-![Kith logo](assets/kith-icon.svg){ width="112" }
+![Kith logo](assets/kith-icon.svg){ width="96" }
 
 # Kith
 
-A Matrix client for text, voice and video, written in Rust.
+A Matrix client for text, voice and video. Spaces, rooms, direct messages, calls and screen sharing in one small app that stays quiet in the background.
 
-Kith brings spaces, rooms, direct messages, calls and screen sharing into one small app that stays quiet in the background. It works with your own homeserver or a public one like matrix.org.
+## Download
 
-[Download Kith](https://github.com/alessiodam/kith/releases){ .md-button .md-button--primary }
-[Source code](https://github.com/alessiodam/kith){ .md-button }
+<div class="grid cards" markdown>
+
+-   :fontawesome-brands-windows: **Windows**
+
+    Windows 10 or 11, 64-bit
+
+    [Download for Windows](https://github.com/alessiodam/kith/releases){ .md-button .md-button--primary data-asset="-win-Setup.exe" }
+
+    [How to install](install.md#windows)
+
+-   :fontawesome-brands-apple: **macOS**
+
+    macOS 13 or newer, Apple chip
+
+    [Download for macOS](https://github.com/alessiodam/kith/releases){ .md-button .md-button--primary data-asset="-macos-arm64.dmg" }
+
+    [How to install](install.md#macos)
+
+-   :fontawesome-brands-linux: **Linux**
+
+    Ubuntu, Debian, Mint and Pop!_OS, 64-bit
+
+    [Download for Linux](https://github.com/alessiodam/kith/releases){ .md-button .md-button--primary data-asset="_amd64.deb" }
+
+    [How to install](install.md#ubuntu-and-debian), [Arch Linux](install.md#arch-linux), [other Linux](install.md#other-linux)
+
+-   :fontawesome-brands-android: **Android**
+
+    Android 10 or newer
+
+    [Download for Android](https://github.com/alessiodam/kith/releases){ .md-button .md-button--primary data-asset="-android-arm64.apk" }
+
+    [How to install](install.md#android)
+
+-   :fontawesome-brands-app-store-ios: **iPhone and iPad**
+
+    No download yet. You can build Kith yourself.
+
+    [Read more](install.md#iphone-and-ipad){ .md-button }
+
+</div>
+
+New here? [Getting started](start.md) takes you from the download to your first message.
 
 ## What is Matrix?
 
-[Matrix](https://matrix.org) is an open network for chat and calls. Your account lives on a homeserver you choose, and you can talk to people on any other homeserver. You can use the same account in Kith and in other Matrix apps.
+[Matrix](https://matrix.org) is an open network for chat and calls. Your account lives on a homeserver you choose, like matrix.org or your own, and you can talk to people on any other homeserver. You can use the same account in Kith and in other Matrix apps.
 
 ## Private by default
 

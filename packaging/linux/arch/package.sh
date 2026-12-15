@@ -39,7 +39,7 @@ else
     cd - > /dev/null
     unset GNUPGHOME
     fingerprint=$(gpg --batch --show-keys --with-colons "$recipe/kith.asc" | awk -F: '/^fpr/ { print $10; exit }')
-    grep -q "$fingerprint" README.md
+    grep -q "$fingerprint" docs/install.md
     pacman-key --init
     pacman-key --add "$recipe/kith.asc"
     pacman-key --lsign-key "$fingerprint"

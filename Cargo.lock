@@ -4652,14 +4652,14 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kith-bindgen"
-version = "1.0.0-rc1"
+version = "1.0.0-rc.1"
 dependencies = [
  "uniffi",
 ]
 
 [[package]]
 name = "kith-core"
-version = "1.0.0-rc1"
+version = "1.0.0-rc.1"
 dependencies = [
  "argon2",
  "base64 0.23.1",
@@ -4709,7 +4709,7 @@ dependencies = [
 
 [[package]]
 name = "kith-desktop"
-version = "1.0.0-rc1"
+version = "1.0.0-rc.1"
 dependencies = [
  "dirs 7.0.0",
  "futures-util",
@@ -4736,7 +4736,7 @@ dependencies = [
 
 [[package]]
 name = "kith-mobile"
-version = "1.0.0-rc1"
+version = "1.0.0-rc.1"
 dependencies = [
  "bytemuck",
  "jni 0.21.1",

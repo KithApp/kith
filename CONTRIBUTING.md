@@ -8,7 +8,7 @@ Thanks for helping with Kith. Bug reports, ideas, fixes and tests on systems we 
 
 ## Set up
 
-Install the newest stable [Rust](https://rustup.rs) and the libraries of your system, as described in the [README](README.md#build-it-yourself). On Debian and Ubuntu, `packaging/linux/dependencies.sh` installs them. Then start Kith:
+Install the newest stable [Rust](https://rustup.rs) and the libraries of your system, as described in [Build it yourself](https://kith.alessiodam.dev/build/). On Debian and Ubuntu, `packaging/linux/dependencies.sh` installs them. Then start Kith:
 
 ```sh
 cargo run -p kith-desktop
@@ -22,6 +22,7 @@ The first build takes a while.
 | `crates/kith-desktop` | The desktop app, made with GPUI |
 | `crates/kith-mobile` | The bridge between the core and phones |
 | `android` | The Android app, made with Jetpack Compose |
+| `ios` | The iOS app, made with SwiftUI |
 | `docs` | The documentation site |
 
 ## Local homeserver

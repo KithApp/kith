@@ -11,6 +11,7 @@ Kith is a Matrix client. It has no ads, no analytics and no tracking. The only s
 - **Links that point straight to a picture or GIF**, and GIF links from Tenor, Giphy, Klipy and Imgur, are shown by loading them straight from that site, also in encrypted rooms. That site sees your IP address. Turning link previews off stops this too.
 - **Klipy GIF search** only works after you add your own Klipy key. Your searches, and which GIF you send, then go to Klipy.
 - **Update checks** ask GitHub once a day for a new version. GitHub sees your IP address.
+- **The download buttons on this website** ask GitHub for the newest version. GitHub also hosts this website and sees your IP address.
 - **Links you open** go to your browser or to the app that handles them.
 
 ## Push notifications

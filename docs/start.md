@@ -1,0 +1,39 @@
+# Getting started
+
+[Install Kith](install.md) first. Then you need a Matrix account, which takes a minute.
+
+## Log in
+
+1. Enter your **homeserver**. That is the server your account lives on, like `matrix.org`. It is the part of your Matrix ID after the colon: `@alice:matrix.org`.
+2. Kith asks the homeserver how you can log in, and shows those ways: your browser, a password, a code or a QR code.
+
+**No account yet?** Enter the homeserver you want to join, then choose **Create an account**. `matrix.org` is open to everyone. Some homeservers don't accept new accounts or ask for a token from their admin.
+
+**Already logged in on another device?** If your homeserver supports it, choose **Log in with a QR code** and scan it with Kith or Element X there. The new device is logged in and verified in one go.
+
+## Unlock your encrypted messages
+
+On a new device, your older encrypted messages stay locked until you prove that it is yours. Kith asks for one of these:
+
+- your **recovery key**, or
+- another device where you are logged in, to **verify** with.
+
+If this is your first Matrix device, open **Settings**, **Encryption** and choose **Set up recovery**. Keep the key somewhere safe. Without it and without another device, nobody can get your encrypted messages back. [More about encryption](encryption.md).
+
+## Find people and rooms
+
+Press ++ctrl+n++, or the **+** button on the phone, and enter one of these:
+
+| You enter | What happens |
+| --- | --- |
+| `@bob:matrix.org` | Starts a direct message |
+| `#matrix:matrix.org` | Joins a room or space |
+| A `matrix.to` link | Opens what it points to |
+
+To look around, choose **Explore public spaces**. It lists the public rooms and spaces of your homeserver, or of any other one you enter.
+
+## Keep Kith running
+
+On a computer, closing the window doesn't end Kith. It stays in the tray, so calls and notifications still reach you. Choose **Exit Kith** in the tray menu or press ++ctrl+q++ to end it.
+
+To start Kith with your computer, turn on **Open Kith when you log in** under **Settings**, **Advanced**.
