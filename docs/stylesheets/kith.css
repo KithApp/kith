@@ -52,3 +52,41 @@
   display: block;
   text-align: center;
 }
+
+[data-channels] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.4rem;
+}
+
+[data-channels] label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.4rem;
+  align-content: start;
+  padding: 0.6rem;
+  border: 0.05rem solid var(--md-default-fg-color--lightest);
+  border-radius: 0.1rem;
+  cursor: pointer;
+}
+
+[data-channels] label:has(:checked) {
+  border-color: var(--md-primary-fg-color);
+}
+
+[data-channels] label:has(:focus-visible) {
+  outline: 0.1rem solid var(--md-accent-fg-color);
+}
+
+[data-channels] label:has(:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+
+[data-channels] input {
+  accent-color: var(--md-primary-fg-color);
+}
+
+[data-channels] small {
+  grid-column: 2;
+}

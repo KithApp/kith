@@ -13,6 +13,8 @@ A Matrix client for text, voice and video. Spaces, rooms, direct messages, calls
 
 ## Download
 
+<div data-channels role="radiogroup" aria-label="Which Kith do you want?"></div>
+
 <div class="grid cards" markdown>
 
 -   :fontawesome-brands-windows: **Windows**

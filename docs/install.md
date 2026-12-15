@@ -1,6 +1,8 @@
 # Install
 
-Each button downloads the newest version. All files, also of older versions, are on the [release page](https://github.com/alessiodam/kith/releases).
+Each button downloads the newest version of the kind you pick here. All files, also of older versions, are on the [release page](https://github.com/alessiodam/kith/releases).
+
+<div data-channels role="radiogroup" aria-label="Which Kith do you want?"></div>
 
 ## Windows
 
