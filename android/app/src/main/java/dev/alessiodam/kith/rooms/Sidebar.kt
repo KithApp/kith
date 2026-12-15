@@ -9,9 +9,14 @@ import dev.alessiodam.kith.core.RoomSummary
 const val UNREAD_DOT = "•"
 private const val FAVORITES = "Favorites"
 private const val LOW_PRIORITY = "Low priority"
-private const val ROOMS = "Rooms"
 
-internal fun MutableList<SidebarRow>.addHome(
+internal fun MutableList<SidebarRow>.addDirect(rooms: List<RoomSummary>, muted: Set<String>) {
+    addPlaced(rooms, RoomPlace.FAVOURITE, FAVORITES, muted)
+    addPlaced(rooms, RoomPlace.NORMAL, DIRECT_MESSAGES, muted)
+    addPlaced(rooms, RoomPlace.LOW_PRIORITY, LOW_PRIORITY, muted)
+}
+
+internal fun MutableList<SidebarRow>.addRooms(
     rooms: List<RoomSummary>,
     joined: Set<String>,
     input: NavigationInput,
@@ -20,8 +25,8 @@ internal fun MutableList<SidebarRow>.addHome(
     addPlaced(rooms, RoomPlace.FAVOURITE, FAVORITES, input.muted)
     val loose = mutableListOf<RoomSummary>()
     val parents = LinkedHashMap<String, Triple<ParentSpace, String, MutableList<RoomSummary>>>()
-    rooms.filter { !it.invited && it.place == RoomPlace.NORMAL }.forEach { room ->
-        val parent = room.parentSpace?.takeIf { !room.isDirect && it.id !in joined }
+    rooms.filter { it.place == RoomPlace.NORMAL }.forEach { room ->
+        val parent = room.parentSpace?.takeIf { it.id !in joined }
         val name = parent?.let { input.spaceNames[it.id] }
         if (parent == null || name == null) {
             if (parent != null && parent.id !in input.spaceNames && unnamed.none { it.id == parent.id }) {
@@ -32,9 +37,11 @@ internal fun MutableList<SidebarRow>.addHome(
             parents.getOrPut(parent.id) { Triple(parent, name, mutableListOf()) }.third.add(room)
         }
     }
-    val (direct, other) = loose.partition { it.isDirect }
-    addGroup(DIRECT_MESSAGES, direct, input.muted)
-    addGroup(ROOMS, other, input.muted)
+    val first = isEmpty()
+    addGroup(ROOMS, loose, input.muted)
+    if (first && loose.isNotEmpty()) {
+        removeAt(0)
+    }
     parents.values.sortedBy { it.second.lowercase() }.forEach { (parent, name, members) ->
         add(SidebarRow.Parent(parent, name))
         members.forEach { addRoom(it, 0, input.muted) }

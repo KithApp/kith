@@ -69,7 +69,7 @@ fun ChatsScreen(state: AppState) {
 private fun Chats(state: AppState) {
     val actions = remember(state) {
         RoomsActions(
-            selectSpace = { state.rooms.select(it) },
+            select = { state.rooms.select(it) },
             open = state::open,
             roomMenu = { state.overlay = Overlay.Room(it) },
             callerMenu = {

@@ -203,7 +203,7 @@ impl ChatView {
     }
 
     fn render_scopes(&self, cx: &mut Context<Self>) -> AnyElement {
-        let has_space = self.selected_space.is_some();
+        let has_space = self.place.space().is_some();
         div()
             .flex()
             .flex_none()

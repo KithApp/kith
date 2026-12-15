@@ -5,13 +5,18 @@ use kith_core::MembershipChange;
 
 use crate::emoji::EmojiStore;
 
-use super::{ChatView, compose::Compose, navigation::SidebarRow, timeline};
+use super::{
+    ChatView,
+    compose::Compose,
+    navigation::{RailPlace, SidebarRow},
+    timeline,
+};
 
 const EMBED_CACHE_LIMIT: usize = 256;
 
 impl ChatView {
     pub fn joined(&mut self, room_id: Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(space) = self.selected_space.clone() {
+        if let Some(space) = self.place.space().cloned() {
             self.client.load_channels(space);
         }
         if self.join_dialog.take().is_some() {
@@ -36,7 +41,7 @@ impl ChatView {
                 .iter()
                 .any(|room| room.id == room_id && room.is_space);
         if is_space {
-            self.select_space(Some(room_id), window, cx);
+            self.select_space(room_id, window, cx);
         } else {
             self.open_anywhere(room_id, window, cx);
         }
@@ -82,7 +87,15 @@ impl ChatView {
             .find(|space| space.rooms.contains(&room_id))
             .map(|space| space.id.clone())
             .or_else(|| self.server.space_of_created(&room_id));
-        self.switch_space(space, false, window, cx);
+        let loose = self
+            .rooms
+            .iter()
+            .any(|room| room.id == room_id && !room.is_direct && !room.invited);
+        let place = match space {
+            None if loose => RailPlace::Rooms,
+            space => space.into(),
+        };
+        self.switch_place(place, false, window, cx);
         self.open(&room_id, window, cx);
     }
 
@@ -155,8 +168,7 @@ impl ChatView {
         self.room_shown(window);
         self.completion = None;
         cx.update_global::<EmojiStore, _>(|store, _| store.set_room(Some(room.id.clone())));
-        self.last_rooms
-            .insert(self.selected_space.clone(), room.id.clone());
+        self.last_rooms.insert(self.place.clone(), room.id.clone());
         self.switcher
             .update(cx, |switcher, _| switcher.visited(room.id.clone()));
         self.save_places(cx);

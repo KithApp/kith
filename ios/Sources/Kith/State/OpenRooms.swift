@@ -118,7 +118,7 @@ extension AppState {
     func openWhenJoined(_ id: String) {
         if let room = rooms.room(id), !room.invited {
             pendingOpen = nil
-            if room.isSpace { rooms.select(id) } else { openRoom(id) }
+            if room.isSpace { rooms.select(.space(id)) } else { openRoom(id) }
         } else {
             pendingOpen = id
         }

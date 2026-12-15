@@ -151,7 +151,7 @@ impl ChatView {
         };
         self.client.server(ServerCommand::LoadRoles {
             room_id: room.id.clone(),
-            server_id: self.selected_space.clone(),
+            server_id: self.place.space().cloned(),
         });
         self.roster.roles_asked = true;
     }
@@ -164,7 +164,7 @@ impl ChatView {
         let direct = self
             .rooms
             .iter()
-            .filter(|_| self.selected_space.is_none())
+            .filter(|_| self.place.space().is_none())
             .filter_map(|room| room.direct_user.clone());
         let shown = self.side_view() == Some(SideView::Members);
         let members = self
@@ -197,7 +197,7 @@ impl ChatView {
             name,
             avatar,
             room_id: self.open_room.as_ref().map(|room| room.id.clone()),
-            server_id: self.selected_space.clone(),
+            server_id: self.place.space().cloned(),
             position,
         };
         profile::open_card(request, window, cx);

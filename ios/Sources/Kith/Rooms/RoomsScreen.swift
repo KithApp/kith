@@ -35,7 +35,7 @@ struct RoomsScreen: View {
     private func makeActions() -> RoomsActions {
         let state = state
         return RoomsActions(
-            selectSpace: { state.rooms.select($0) },
+            select: { state.rooms.select($0) },
             open: { state.open($0) },
             roomMenu: { state.show(.room($0)) },
             callerMenu: { caller in
@@ -102,7 +102,7 @@ private struct SidebarList: View {
                 }
                 .padding(.vertical, Sizes.gap)
             }
-            .id(view.space)
+            .id(view.place)
         }
     }
 }

@@ -1,9 +1,18 @@
 import KithCore
 
 let directMessages = "Direct messages"
+let roomsTitle = "Rooms"
+
+enum RailPlace: Hashable {
+    case direct
+    case rooms
+    case space(String)
+
+    var space: String? { if case .space(let id) = self { id } else { nil } }
+}
 
 struct RailItem: Equatable {
-    var id: String?
+    var place: RailPlace
     var name: String
     var avatar: MediaRef?
     var unread: Bool
@@ -76,7 +85,7 @@ struct NavigationInput {
     var rooms: [RoomSummary]
     var spaces: [SpaceSummary]
     var channels: [Channel] = []
-    var space: String?
+    var place = RailPlace.direct
     var showUnjoined = true
     var hideMuted = false
     var muted: Set<String> = []
@@ -93,27 +102,33 @@ func navigation(_ given: NavigationInput) -> Navigation {
     let byId = Dictionary(input.rooms.map { ($0.id, $0) }) { _, last in last }
     let spaces = withCategoryRooms(input.spaces, input.rooms)
     let home = homeRooms(input.rooms, byId, spaces)
-    var direct = railItem(nil, directMessages, nil, home, input.muted)
+    let people = home.filter { $0.invited || $0.isDirect }
+    let loose = home.filter { !$0.invited && !$0.isDirect }
+    var direct = railItem(.direct, directMessages, nil, people, input.muted)
     direct.unread = direct.unread || input.offers.contains(input.userId)
-    let rail = [direct] + spaces.map { space in
-        railItem(space.id, space.name, space.avatar, space.rooms.compactMap { byId[$0] }, input.muted)
+    let own = loose.isEmpty ? [direct] : [direct, railItem(.rooms, roomsTitle, nil, loose, input.muted)]
+    let rail = own + spaces.map { space in
+        railItem(.space(space.id), space.name, space.avatar, space.rooms.compactMap { byId[$0] }, input.muted)
     }
     let invited = input.rooms.filter(\.invited).map {
         InviteRow(room: roomRow($0, muted: input.muted.contains($0.id)), kind: inviteKind($0), inviter: $0.invitedBy)
     }
     let invites = invited.filter(\.room.direct) + invited.filter { !$0.room.direct }
     let rows = input.channels.filter { $0.kind == .room }
-    let hint = input.space != nil && !rows.isEmpty && !rows.contains { byId[$0.id] != nil }
+    let hint = input.place.space != nil && !rows.isEmpty && !rows.contains { byId[$0.id] != nil }
     var unnamed: [ParentSpace] = []
     var sidebar: [SidebarRow] = []
-    if input.space == nil {
+    switch input.place {
+    case .direct:
         if !input.rooms.isEmpty {
             sidebar.append(.inbox)
             sidebar.append(.devices(unread: input.offers.contains(input.userId)))
         }
         if !invites.isEmpty { sidebar.append(.invites(count: invites.count)) }
-        sidebar.addHome(home, joinedSpaces(input.rooms, spaces), input, &unnamed)
-    } else {
+        sidebar.addDirect(people, input.muted)
+    case .rooms:
+        sidebar.addRooms(loose, joinedSpaces(input.rooms, spaces), input, &unnamed)
+    case .space:
         sidebar.addSpace(input.channels, byId, showUnjoined: input.showUnjoined || hint, muted: input.muted)
     }
     return Navigation(
@@ -169,7 +184,7 @@ private func homeRooms(
 }
 
 private func railItem(
-    _ id: String?,
+    _ place: RailPlace,
     _ name: String,
     _ avatar: MediaRef?,
     _ rooms: [RoomSummary],
@@ -177,7 +192,7 @@ private func railItem(
 ) -> RailItem {
     let audible = rooms.filter { !muted.contains($0.id) }
     return RailItem(
-        id: id,
+        place: place,
         name: name,
         avatar: avatar,
         unread: audible.contains { $0.markedUnread || $0.unreadMessages > 0 },

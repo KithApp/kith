@@ -3,7 +3,6 @@ import KithCore
 let unreadDot = "\u{2022}"
 private let favorites = "Favorites"
 private let lowPriority = "Low priority"
-private let roomsTitle = "Rooms"
 
 private struct ParentGroup {
     let parent: ParentSpace
@@ -12,7 +11,13 @@ private struct ParentGroup {
 }
 
 extension Array where Element == SidebarRow {
-    mutating func addHome(
+    mutating func addDirect(_ rooms: [RoomSummary], _ muted: Set<String>) {
+        addPlaced(rooms, .favourite, favorites, muted)
+        addPlaced(rooms, .normal, directMessages, muted)
+        addPlaced(rooms, .lowPriority, lowPriority, muted)
+    }
+
+    mutating func addRooms(
         _ rooms: [RoomSummary],
         _ joined: Set<String>,
         _ input: NavigationInput,
@@ -22,8 +27,8 @@ extension Array where Element == SidebarRow {
         var loose: [RoomSummary] = []
         var order: [String] = []
         var parents: [String: ParentGroup] = [:]
-        for room in rooms where !room.invited && room.place == .normal {
-            let parent = room.parentSpace.flatMap { room.isDirect || joined.contains($0.id) ? nil : $0 }
+        for room in rooms where room.place == .normal {
+            let parent = room.parentSpace.flatMap { joined.contains($0.id) ? nil : $0 }
             let name = parent.flatMap { input.spaceNames[$0.id] ?? nil }
             guard let parent, let name else {
                 if let parent, !input.spaceNames.keys.contains(parent.id),
@@ -39,8 +44,9 @@ extension Array where Element == SidebarRow {
             }
             parents[parent.id]?.members.append(room)
         }
-        addGroup(directMessages, loose.filter(\.isDirect), input.muted)
-        addGroup(roomsTitle, loose.filter { !$0.isDirect }, input.muted)
+        let first = isEmpty
+        addGroup(roomsTitle, loose, input.muted)
+        if first, !loose.isEmpty { removeFirst() }
         let groups = order.compactMap { parents[$0] }.enumerated().sorted {
             ($0.element.name.lowercased(), $0.offset) < ($1.element.name.lowercased(), $1.offset)
         }

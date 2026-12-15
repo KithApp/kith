@@ -131,7 +131,7 @@ private fun SidebarList(view: RoomsView, actions: RoomsActions) {
         }
         return
     }
-    key(view.space) {
+    key(view.place) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = rememberLazyListState(),

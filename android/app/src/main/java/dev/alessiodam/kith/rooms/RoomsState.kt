@@ -20,7 +20,7 @@ data class OwnPerson(
 @Immutable
 data class RoomsView(
     val navigation: Navigation = Navigation(),
-    val space: String? = null,
+    val place: RailPlace = RailPlace.Direct,
     val openRoom: String? = null,
     val loading: Boolean = false,
     val joining: Set<String> = emptySet(),
@@ -28,11 +28,12 @@ data class RoomsView(
     val connection: Connection = Connection.ONLINE,
     val recovery: RecoveryStatus = RecoveryStatus.UNKNOWN,
 ) {
-    val title get() = navigation.rail.firstOrNull { it.id == space }?.name ?: DIRECT_MESSAGES
+    val space get() = place.space
+    val title get() = navigation.rail.firstOrNull { it.place == place }?.name ?: DIRECT_MESSAGES
 }
 
 class RoomsActions(
-    val selectSpace: (String?) -> Unit,
+    val select: (RailPlace) -> Unit,
     val open: (SidebarRow) -> Unit,
     val roomMenu: (RoomRow) -> Unit,
     val callerMenu: (SidebarRow.Caller) -> Unit,

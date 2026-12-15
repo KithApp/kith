@@ -91,7 +91,7 @@ impl ChatView {
                 )
             }));
         }
-        if let Some(space_id) = self.selected_space.clone() {
+        if let Some(space_id) = self.place.space().cloned() {
             let room_id = row.id.clone();
             let server = |icon, label, action| {
                 Entry::Item(Item::new(icon, label, MenuAction::Server(action)))

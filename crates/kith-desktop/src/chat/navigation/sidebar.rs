@@ -182,15 +182,12 @@ fn room_avatar(room: &RoomSummary) -> Option<Avatar> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use kith_core::CallMember;
 
     use super::{
-        super::home::ROOMS,
         super::{
-            Navigation, SpaceNames,
-            tests::{DEVICES, INBOX, room, room_ids},
+            Navigation, RailPlace, SpaceNames,
+            tests::{room, room_ids},
         },
         *,
     };
@@ -224,12 +221,12 @@ mod tests {
                 depth: 0,
             },
         ];
-        let space: Arc<str> = "space".into();
+        let space = RailPlace::Space("space".into());
         let navigation = Navigation::build(
             &rooms,
             &[],
             &channels,
-            Some(&space),
+            &space,
             true,
             &NotificationRules::default(),
             &SpaceNames::default(),
@@ -292,14 +289,14 @@ mod tests {
             &rooms,
             &[],
             &[],
-            None,
+            &RailPlace::Rooms,
             true,
             &NotificationRules::default(),
             &SpaceNames::default(),
         );
         assert_eq!(
             room_ids(&navigation.sidebar),
-            vec![INBOX, DEVICES, ROOMS, "voice", "@bob:localhost", "text"]
+            vec!["voice", "@bob:localhost", "text"]
         );
     }
 
@@ -323,13 +320,13 @@ mod tests {
                 depth: 0,
             },
         ];
-        let space: Arc<str> = "space".into();
+        let space = RailPlace::Space("space".into());
         let build = |rooms: &[RoomSummary]| {
             Navigation::build(
                 rooms,
                 &[],
                 &channels,
-                Some(&space),
+                &space,
                 false,
                 &NotificationRules::default(),
                 &SpaceNames::default(),
@@ -398,12 +395,12 @@ mod tests {
             room("general", false, false, 0),
             room("rust", false, false, 0),
         ];
-        let space: Arc<str> = "space".into();
+        let space = RailPlace::Space("space".into());
         let navigation = Navigation::build(
             &rooms,
             &[],
             &channels,
-            Some(&space),
+            &space,
             true,
             &NotificationRules::default(),
             &SpaceNames::default(),

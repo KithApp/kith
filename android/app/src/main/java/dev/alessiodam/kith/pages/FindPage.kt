@@ -16,6 +16,7 @@ import androidx.compose.ui.focus.focusRequester
 import dev.alessiodam.kith.chat.trimmed
 import dev.alessiodam.kith.core.ExploreCommand
 import dev.alessiodam.kith.members.nextRequestId
+import dev.alessiodam.kith.rooms.RailPlace
 import dev.alessiodam.kith.rooms.presenceColor
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.join
@@ -122,7 +123,7 @@ private fun looksLikeAddress(typed: String) =
 
 private fun open(state: AppState, entry: Found) {
     when (entry.kind) {
-        FoundKind.Space -> state.rooms.select(entry.id)
+        FoundKind.Space -> state.rooms.select(RailPlace.Space(entry.id))
         FoundKind.Person -> state.join(entry.id)
         else -> state.openRoom(entry.id)
     }

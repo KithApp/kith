@@ -19,7 +19,7 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(space_id) = self.selected_space.clone() else {
+        let Some(space_id) = self.place.space().cloned() else {
             return;
         };
         let item =

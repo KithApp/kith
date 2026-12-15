@@ -10,6 +10,7 @@ import dev.alessiodam.kith.core.MembershipChange
 import dev.alessiodam.kith.core.RoomCommand
 import dev.alessiodam.kith.core.firstLink
 import dev.alessiodam.kith.core.parseLink
+import dev.alessiodam.kith.rooms.RailPlace
 import dev.alessiodam.kith.rooms.SidebarRow
 import dev.alessiodam.kith.runCommand
 import dev.alessiodam.kith.transfers.MY_DEVICES
@@ -133,7 +134,7 @@ fun AppState.openWhenJoined(id: String) {
     val room = rooms.room(id)
     if (room != null && !room.invited) {
         pendingOpen = null
-        if (room.isSpace) rooms.select(id) else openRoom(id)
+        if (room.isSpace) rooms.select(RailPlace.Space(id)) else openRoom(id)
     } else {
         pendingOpen = id
     }

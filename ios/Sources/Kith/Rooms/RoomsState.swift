@@ -11,7 +11,7 @@ struct OwnPerson: Equatable {
 
 struct RoomsView: Equatable {
     var navigation = Navigation()
-    var space: String?
+    var place = RailPlace.direct
     var openRoom: String?
     var loading = false
     var joining: Set<String> = []
@@ -19,11 +19,12 @@ struct RoomsView: Equatable {
     var connection = Connection.online
     var recovery = RecoveryStatus.unknown
 
-    var title: String { navigation.rail.first { $0.id == space }?.name ?? directMessages }
+    var space: String? { place.space }
+    var title: String { navigation.rail.first { $0.place == place }?.name ?? directMessages }
 }
 
 struct RoomsActions {
-    let selectSpace: (String?) -> Void
+    let select: (RailPlace) -> Void
     let open: (SidebarRow) -> Void
     let roomMenu: (RoomRow) -> Void
     let callerMenu: (Caller) -> Void

@@ -7,7 +7,10 @@ use crate::{
     ui::{ButtonKind, button},
 };
 
-use super::{ChatView, navigation::InviteRow};
+use super::{
+    ChatView,
+    navigation::{InviteRow, RailPlace},
+};
 
 const PADDING: f32 = 16.0;
 const GAP: f32 = 8.0;
@@ -32,7 +35,7 @@ impl ChatView {
 
     pub fn shown_page(&self) -> Option<Page> {
         self.page
-            .filter(|_| self.selected_space.is_none() && self.open_room.is_none())
+            .filter(|_| self.place == RailPlace::Direct && self.open_room.is_none())
     }
 
     pub fn render_invites(&self, cx: &mut Context<Self>) -> AnyElement {

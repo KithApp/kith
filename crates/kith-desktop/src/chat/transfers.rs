@@ -19,6 +19,7 @@ use super::{
     ChatView,
     invites::Page,
     menu::{Entry, Item, MenuAction},
+    navigation::RailPlace,
     timeline::{self, Row},
 };
 
@@ -142,7 +143,7 @@ impl ChatView {
     }
 
     pub fn show_devices(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.switch_space(None, false, window, cx);
+        self.switch_place(RailPlace::Direct, false, window, cx);
         self.close_room();
         self.page = Some(Page::Devices);
         cx.notify();

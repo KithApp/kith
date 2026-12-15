@@ -42,7 +42,7 @@ pub struct SpacePopover {
 
 impl ChatView {
     pub fn toggle_space_popover(&mut self, cx: &mut Context<Self>) {
-        if self.close_popover(cx) || self.selected_space.is_none() {
+        if self.close_popover(cx) || self.place.space().is_none() {
             return;
         }
         self.popover = Some(Popover::Space(SpacePopover::default()));
@@ -54,7 +54,7 @@ impl ChatView {
     }
 
     pub fn mark_space_read(&mut self) {
-        if let Some(space) = self.selected_space.clone() {
+        if let Some(space) = self.place.space().cloned() {
             self.client
                 .change_membership(MembershipChange::MarkSpaceRead(space));
         }
@@ -81,7 +81,7 @@ impl ChatView {
         space: &SpacePopover,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let Some(space_id) = self.selected_space.clone() else {
+        let Some(space_id) = self.place.space().cloned() else {
             return Vec::new();
         };
         let hidden = cx.global::<Settings>().hide_muted_rooms;

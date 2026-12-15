@@ -13,8 +13,8 @@ struct Rail: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: Sizes.gap / 4) {
-                ForEach(view.navigation.rail, id: \.id) { item in
-                    RailTile(item: item, open: item.id == view.space, actions: actions)
+                ForEach(view.navigation.rail, id: \.place) { item in
+                    RailTile(item: item, open: item.place == view.place, actions: actions)
                 }
                 if !view.navigation.rail.isEmpty {
                     IconTile(icon: Icons.add, label: "Add a space", onClick: actions.addSpace)
@@ -36,21 +36,21 @@ private struct RailTile: View {
 
     var body: some View {
         ZStack {
-            if item.id == nil {
-                GlyphTile(icon: Icons.message, open: open, bright: open || item.unread)
-            } else {
-                SpaceTile(name: item.name, media: item.avatar, open: open)
+            switch item.place {
+            case .direct: GlyphTile(icon: Icons.message, open: open, bright: open || item.unread)
+            case .rooms: GlyphTile(icon: Icons.channel, open: open, bright: open || item.unread)
+            case .space: SpaceTile(name: item.name, media: item.avatar, open: open)
             }
         }
         .frame(width: Sizes.avatarRail, height: Sizes.avatarRail)
         .frame(maxWidth: .infinity)
         .frame(height: itemHeight)
         .overlay(alignment: .bottomTrailing) { mark }
-        .pressable(onLongPress: longPress) { actions.selectSpace(item.id) }
+        .pressable(onLongPress: longPress) { actions.select(item.place) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.name + state)
         .accessibilityAddTraits(open ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { actions.selectSpace(item.id) }
+        .accessibilityAction { actions.select(item.place) }
     }
 
     private var state: String {
@@ -59,9 +59,9 @@ private struct RailTile: View {
     }
 
     private var longPress: (() -> Void)? {
-        guard let id = item.id else { return nil }
+        guard item.place.space != nil else { return nil }
         return {
-            actions.selectSpace(id)
+            actions.select(item.place)
             actions.spaceMenu()
         }
     }

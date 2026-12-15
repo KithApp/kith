@@ -52,8 +52,8 @@ impl ChatView {
             .iter()
             .filter(|room| !room.is_space && !room.invited);
         let space = self
-            .selected_space
-            .as_ref()
+            .place
+            .space()
             .and_then(|selected| self.spaces.iter().find(|space| &space.id == selected));
         match (self.search.scope, space) {
             (Scope::Room, _) => self

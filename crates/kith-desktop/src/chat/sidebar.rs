@@ -65,7 +65,7 @@ pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement {
             this.child(skeleton::members()).child(div().flex_1())
         })
         .when(empty && !view.is_loading_rooms(), |this| {
-            this.child(hint(if view.selected_space.is_some() {
+            this.child(hint(if view.place.space().is_some() {
                 "No rooms here yet."
             } else {
                 "No rooms or direct messages yet."
@@ -104,7 +104,7 @@ fn hint(text: &'static str) -> Div {
 }
 
 fn render_header(view: &ChatView, cx: &mut Context<ChatView>) -> Stateful<Div> {
-    let in_space = view.selected_space.is_some();
+    let in_space = view.place.space().is_some();
     div()
         .id("space-header")
         .flex()
@@ -194,7 +194,7 @@ fn render_row(view: &ChatView, index: usize, cx: &mut Context<ChatView>) -> AnyE
                     }),
                 );
             label
-                .when_some(view.selected_space.clone(), |this, space_id| {
+                .when_some(view.place.space().cloned(), |this, space_id| {
                     draggable_category(this, space_id, id.clone(), name.clone(), cx)
                 })
                 .when(view.drops_into(id), |this| this.bg(rgb(theme::FIELD)))
@@ -376,7 +376,7 @@ fn render_room(
     };
     let row =
         sidebar_row(("room", index), selected)
-            .when_some(view.selected_space.clone(), |this, space_id| {
+            .when_some(view.place.space().cloned(), |this, space_id| {
                 draggable_channel(this, space_id, room.id.clone(), room.name.clone(), cx)
             })
             .text_color(rgb(color))

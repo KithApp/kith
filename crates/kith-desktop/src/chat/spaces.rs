@@ -6,7 +6,7 @@ use rustc_hash::FxHashMap;
 
 use super::{
     ChatView,
-    navigation::{self, Navigation, SidebarRow},
+    navigation::{self, Navigation, RailPlace, SidebarRow},
 };
 
 impl ChatView {
@@ -49,12 +49,12 @@ impl ChatView {
     pub fn apply_spaces(&mut self, spaces: Vec<SpaceSummary>, cx: &mut Context<Self>) {
         self.raw_spaces = spaces;
         self.adopt_category_rooms(true);
-        match &self.selected_space {
+        match self.place.space() {
             Some(selected) if self.spaces.iter().any(|space| &space.id == selected) => {
                 self.client.load_channels(selected.clone());
             }
             Some(_) => {
-                self.selected_space = None;
+                self.place = RailPlace::Direct;
                 self.channels.clear();
                 self.sorting = None;
             }
@@ -71,7 +71,7 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.selected_space.as_deref() != Some(space_id) {
+        if self.place.space().map(|id| &**id) != Some(space_id) {
             return;
         }
         self.channels_loaded = true;
@@ -98,40 +98,39 @@ impl ChatView {
 
     pub fn is_loading_rooms(&self) -> bool {
         self.navigation.sidebar.is_empty()
-            && match self.selected_space {
+            && match self.place.space() {
                 Some(_) => !self.channels_loaded,
                 None => !self.rooms_loaded,
             }
     }
 
-    pub fn select_space(
-        &mut self,
-        space: Option<Arc<str>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub fn select_space(&mut self, space: Arc<str>, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_place(RailPlace::Space(space), window, cx);
+    }
+
+    pub fn select_place(&mut self, place: RailPlace, window: &mut Window, cx: &mut Context<Self>) {
         if self.leave_pages() {
             cx.notify();
         }
-        self.switch_space(space, true, window, cx);
+        self.switch_place(place, true, window, cx);
     }
 
-    pub fn switch_space(
+    pub fn switch_place(
         &mut self,
-        space: Option<Arc<str>>,
+        place: RailPlace,
         open_last: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.selected_space == space {
+        if self.place == place {
             return;
         }
         self.channels.clear();
-        self.channels_loaded = space.is_none();
-        if let Some(space) = &space {
+        self.channels_loaded = place.space().is_none();
+        if let Some(space) = place.space() {
             self.client.load_channels(space.clone());
         }
-        self.selected_space = space;
+        self.place = place;
         self.rebuild_navigation();
         self.watch_presence(cx);
         self.open_on_load = open_last;
@@ -142,7 +141,7 @@ impl ChatView {
     }
 
     pub fn open_remembered(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let remembered = self.last_rooms.get(&self.selected_space).cloned();
+        let remembered = self.last_rooms.get(&self.place).cloned();
         let joined = |id: &Arc<str>| {
             self.rooms
                 .iter()
@@ -164,21 +163,19 @@ impl ChatView {
         let rail = &self.navigation.rail;
         let current = rail
             .iter()
-            .position(|item| item.id == self.selected_space)
+            .position(|item| item.place == self.place)
             .unwrap_or(0);
         let index = (current as isize + step).rem_euclid(rail.len() as isize) as usize;
-        let space = rail[index].id.clone();
-        self.select_space(space, window, cx);
+        let place = rail[index].place.clone();
+        self.select_place(place, window, cx);
     }
 
     pub fn space_title(&self) -> SharedString {
-        self.selected_space
-            .as_ref()
-            .and_then(|selected| self.spaces.iter().find(|space| &space.id == selected))
-            .map_or_else(
-                || "Direct messages".into(),
-                |space| space.name.clone().into(),
-            )
+        let open = |item: &&navigation::RailItem| item.place == self.place;
+        self.navigation.rail.iter().find(open).map_or_else(
+            || navigation::DIRECT_MESSAGES.into(),
+            |item| item.name.clone(),
+        )
     }
 
     pub fn thread_mentions_changed(
@@ -203,7 +200,7 @@ impl ChatView {
             &counted,
             &self.spaces,
             channels,
-            self.selected_space.as_ref(),
+            &self.place,
             self.show_unjoined_channels,
             &self.notification_rules,
             &self.space_names,
@@ -218,6 +215,11 @@ impl ChatView {
 
     pub fn rebuild_navigation(&mut self) {
         self.navigation = self.navigation_of(&self.channels);
+        let gone = |item: &navigation::RailItem| item.place != RailPlace::Rooms;
+        if self.place == RailPlace::Rooms && self.navigation.rail.iter().all(gone) {
+            self.place = RailPlace::Direct;
+            self.navigation = self.navigation_of(&self.channels);
+        }
         let scroll = self.sidebar_list.logical_scroll_top();
         self.sidebar_list.reset(self.navigation.sidebar.len());
         self.sidebar_list.scroll_to(scroll);

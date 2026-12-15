@@ -6,7 +6,11 @@ use kith_core::{ChannelKind, RoomSummary};
 use crate::icons;
 
 use super::{Entry, Item, MenuAction, notification_entry};
-use crate::chat::{ChatView, navigation::home_rooms, server::ServerAction};
+use crate::chat::{
+    ChatView,
+    navigation::{RailPlace, home_rooms},
+    server::ServerAction,
+};
 
 fn unread(rooms: &[&RoomSummary]) -> Vec<Arc<str>> {
     rooms
@@ -27,8 +31,13 @@ impl ChatView {
         let Some(item) = self.navigation.rail.get(index) else {
             return;
         };
-        let Some(space_id) = item.id.clone() else {
-            let rooms = unread(&home_rooms(&self.rooms, &self.spaces));
+        let Some(space_id) = item.place.space().cloned() else {
+            let (direct, loose) = home_rooms(&self.rooms, &self.spaces);
+            let rooms = unread(if item.place == RailPlace::Rooms {
+                &loose
+            } else {
+                &direct
+            });
             let entries = vec![
                 Entry::Item(
                     Item::new(
@@ -52,7 +61,7 @@ impl ChatView {
             .iter()
             .find(|space| space.id == space_id)
             .map(|space| {
-                let selected = self.selected_space.as_ref() == Some(&space_id);
+                let selected = self.place.space() == Some(&space_id);
                 self.rooms
                     .iter()
                     .filter(|room| {

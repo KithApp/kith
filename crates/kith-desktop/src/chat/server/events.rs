@@ -183,7 +183,7 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(space) = self.selected_space.clone() {
+        if let Some(space) = self.place.space().cloned() {
             self.client.load_channels(space);
         }
         if let Some(ServerDialog::Panel(panel)) = &mut self.server.dialog {
@@ -214,8 +214,9 @@ impl ChatView {
             }
             (Some(room_id), Some(Some(ChannelKind::Room))) => {
                 self.server.created_in = self
-                    .selected_space
-                    .clone()
+                    .place
+                    .space()
+                    .cloned()
                     .map(|space_id| (room_id.clone(), space_id));
                 self.joined(room_id, window, cx)
             }

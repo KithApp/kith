@@ -79,7 +79,7 @@ impl ChatView {
                 .child(skeleton::dots())
                 .into_any_element();
         }
-        let in_space = self.selected_space.is_some();
+        let in_space = self.place.space().is_some();
         let hint = if self.navigation.sidebar.is_empty() {
             if in_space {
                 "This space has no rooms yet. Create one to get started."
@@ -91,7 +91,7 @@ impl ChatView {
         };
         let create: (Icon, &'static str, Handler) = if in_space {
             (icons::CHANNEL, "Create a room", |this, window, cx| {
-                if let Some(space_id) = this.selected_space.clone() {
+                if let Some(space_id) = this.place.space().cloned() {
                     this.server_action(
                         ServerAction::CreateChannel {
                             space_id,
@@ -108,12 +108,12 @@ impl ChatView {
                 this.server_action(ServerAction::CreateServer, window, cx)
             })
         };
-        let icon = match &self.selected_space {
+        let icon = match self.place.space() {
             Some(_) => self
                 .navigation
                 .rail
                 .iter()
-                .find(|item| item.id == self.selected_space)
+                .find(|item| item.place == self.place)
                 .and_then(|item| item.avatar.as_ref())
                 .map(|avatar| self.avatars.render(avatar, ICON_SIZE)),
             None => None,

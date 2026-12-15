@@ -185,7 +185,7 @@ impl ChatView {
                 create::CreateDialog::channel(space_id, kind, parent, window, cx)
             }
             ServerAction::ServerSettings { space_id } => {
-                self.select_space(Some(space_id.clone()), window, cx);
+                self.select_space(space_id.clone(), window, cx);
                 self.open_panel(space_id, panel::Section::Overview, window, cx)
             }
             ServerAction::ChannelSettings { room_id } => {
@@ -251,7 +251,7 @@ impl ChatView {
         let server_id = if self.spaces.iter().any(|space| space.id == room_id) {
             Some(room_id.clone())
         } else {
-            self.selected_space.clone()
+            self.place.space().cloned()
         };
         let title = self.room_title(&room_id);
         self.client
@@ -309,7 +309,7 @@ impl ChatView {
         };
         if self.spaces.iter().any(|space| space.id == pending) {
             self.server.pending_space = None;
-            self.select_space(Some(pending), window, cx);
+            self.select_space(pending, window, cx);
         }
     }
 

@@ -145,7 +145,7 @@ fn path(channels: &[Channel], category: &Channel) -> String {
 
 impl ChatView {
     pub(super) fn drop_into(&mut self, dragged: &DraggedChannel, target: &Arc<str>, place: &Place) {
-        if dragged.room_id != *target && self.selected_space.as_ref() == Some(&dragged.space_id) {
+        if dragged.room_id != *target && self.place.space() == Some(&dragged.space_id) {
             self.move_channel(
                 dragged.space_id.clone(),
                 dragged.room_id.clone(),

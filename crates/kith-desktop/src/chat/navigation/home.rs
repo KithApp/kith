@@ -4,13 +4,23 @@ use kith_core::{NotificationRules, ParentSpace, RoomPlace, RoomSummary};
 use rustc_hash::FxHashSet;
 
 use super::sidebar::push_room;
-use super::{DIRECT_MESSAGES, SidebarRow, SpaceNames};
+use super::{ROOMS, SidebarRow, SpaceNames};
 
-pub const ROOMS: &str = "Rooms";
 const FAVOURITES: &str = "Favorites";
 const LOW_PRIORITY: &str = "Low priority";
 
-pub fn home_sidebar(
+pub fn push_home(
+    sidebar: &mut Vec<SidebarRow>,
+    rooms: &[&RoomSummary],
+    title: &'static str,
+    rules: &NotificationRules,
+) {
+    push_placed(sidebar, rooms, RoomPlace::Favourite, rules);
+    push_section(sidebar, rooms, RoomPlace::Normal, title, rules);
+    push_placed(sidebar, rooms, RoomPlace::LowPriority, rules);
+}
+
+pub fn loose_sidebar(
     rooms: &[&RoomSummary],
     joined: &FxHashSet<&str>,
     names: &SpaceNames,
@@ -45,17 +55,10 @@ pub fn home_sidebar(
             None => parents.push((parent, name, vec![room])),
         }
     }
-    for (title, direct) in [(DIRECT_MESSAGES, true), (ROOMS, false)] {
-        let mut section = loose
-            .iter()
-            .filter(|room| room.is_direct == direct)
-            .peekable();
-        if section.peek().is_some() {
-            sidebar.push(SidebarRow::Header(title.into()));
-            for room in section {
-                push_room(&mut sidebar, room, 0, rules);
-            }
-        }
+    let first = sidebar.is_empty();
+    push_section(&mut sidebar, &loose, RoomPlace::Normal, ROOMS, rules);
+    if first && !loose.is_empty() {
+        sidebar.remove(0);
     }
     parents.sort_by_cached_key(|(_, name, _)| name.to_lowercase());
     for (parent, name, members) in parents {
@@ -82,14 +85,24 @@ pub(super) fn push_placed(
         RoomPlace::LowPriority => LOW_PRIORITY,
         RoomPlace::Normal => return,
     };
-    let mut placed = rooms
+    push_section(sidebar, rooms, place, title, rules);
+}
+
+fn push_section(
+    sidebar: &mut Vec<SidebarRow>,
+    rooms: &[&RoomSummary],
+    place: RoomPlace,
+    title: &'static str,
+    rules: &NotificationRules,
+) {
+    let mut section = rooms
         .iter()
         .filter(|room| !room.invited && room.place == place)
         .peekable();
-    if placed.peek().is_some() {
+    if section.peek().is_some() {
         sidebar.push(SidebarRow::Header(title.into()));
     }
-    for room in placed {
+    for room in section {
         push_room(sidebar, room, 0, rules);
     }
 }
@@ -104,8 +117,8 @@ fn outside_parent<'a>(room: &'a RoomSummary, joined: &FxHashSet<&str>) -> Option
 mod tests {
     use super::{
         super::{
-            Navigation,
-            tests::{DEVICES, INBOX, room, room_ids},
+            Navigation, RailPlace,
+            tests::{room, room_ids},
         },
         *,
     };
@@ -136,14 +149,14 @@ mod tests {
             &rooms,
             &[],
             &[],
-            None,
+            &RailPlace::Rooms,
             true,
             &NotificationRules::default(),
             &names,
         );
         assert_eq!(
             room_ids(&navigation.sidebar),
-            vec![INBOX, DEVICES, ROOMS, "first", "loose", "second", "inside"]
+            vec!["first", "loose", "second", "inside"]
         );
         assert_eq!(navigation.unnamed, vec![parent("!outside").unwrap()]);
         names.insert("!outside".into(), Some("Outside".into()));
@@ -151,19 +164,17 @@ mod tests {
             &rooms,
             &[],
             &[],
-            None,
+            &RailPlace::Rooms,
             true,
             &NotificationRules::default(),
             &names,
         );
         assert_eq!(
             room_ids(&navigation.sidebar),
-            vec![
-                INBOX, DEVICES, ROOMS, "loose", "inside", "Outside", "first", "second"
-            ]
+            vec!["loose", "inside", "Outside", "first", "second"]
         );
         assert!(matches!(
-            &navigation.sidebar[5],
+            &navigation.sidebar[2],
             SidebarRow::Parent { name, address }
                 if name.as_ref() == "Outside"
                     && &**address == "https://matrix.to/#/!outside?via=example.org"
@@ -174,12 +185,12 @@ mod tests {
             &rooms,
             &[],
             &[],
-            None,
+            &RailPlace::Rooms,
             true,
             &NotificationRules::default(),
             &names,
         );
-        assert_eq!(navigation.sidebar.len(), 7);
+        assert_eq!(navigation.sidebar.len(), 4);
         assert!(navigation.unnamed.is_empty());
     }
 }

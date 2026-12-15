@@ -51,8 +51,8 @@ fun Rail(view: RoomsView, actions: RoomsActions, modifier: Modifier = Modifier) 
         contentPadding = PaddingValues(vertical = Sizes.Gap / 2),
         verticalArrangement = Arrangement.spacedBy(Sizes.Gap / 4),
     ) {
-        items(view.navigation.rail, key = { it.id.orEmpty() }) { item ->
-            RailTile(item, open = item.id == view.space, actions)
+        items(view.navigation.rail, key = { it.place.toString() }) { item ->
+            RailTile(item, open = item.place == view.place, actions)
         }
         if (view.navigation.rail.isNotEmpty()) {
             item("add") {
@@ -75,23 +75,23 @@ private fun RailTile(item: RailItem, open: Boolean, actions: RoomsActions) {
             .height(ItemHeight)
             .combinedClickable(
                 role = Role.Tab,
-                onLongClick = item.id?.let {
+                onLongClick = item.place.space?.let {
                     {
-                        actions.selectSpace(it)
+                        actions.select(item.place)
                         actions.spaceMenu()
                     }
                 },
-            ) { actions.selectSpace(item.id) }
+            ) { actions.select(item.place) }
             .clearAndSetSemantics {
                 contentDescription = item.name + state
                 selected = open
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (item.id == null) {
-            Tile(Icons.Message, open, bright = open || item.unread)
-        } else {
-            SpaceTile(item.name, item.avatar, open)
+        when (item.place) {
+            RailPlace.Direct -> Tile(Icons.Message, open, bright = open || item.unread)
+            RailPlace.Rooms -> Tile(Icons.Channel, open, bright = open || item.unread)
+            is RailPlace.Space -> SpaceTile(item.name, item.avatar, open)
         }
         if (item.mentions > 0) {
             Line(

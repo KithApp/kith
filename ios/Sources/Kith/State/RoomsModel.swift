@@ -62,7 +62,7 @@ final class RoomsModel {
 
     func spacesChanged(_ found: [SpaceSummary]) {
         spaces = found
-        if let space = view.space, !found.contains(where: { $0.id == space }) { view.space = nil }
+        if let space = view.space, !found.contains(where: { $0.id == space }) { view.place = .direct }
         refresh()
     }
 
@@ -83,10 +83,10 @@ final class RoomsModel {
 
     func update(_ change: (inout RoomsView) -> Void) { change(&view) }
 
-    func select(_ space: String?) {
-        guard space != view.space else { return }
-        view.space = space
-        if let space { client.loadChannels(spaceId: space) }
+    func select(_ place: RailPlace) {
+        guard place != view.place else { return }
+        view.place = place
+        if let space = place.space { client.loadChannels(spaceId: space) }
         refresh()
     }
 
@@ -111,12 +111,12 @@ final class RoomsModel {
     }
 
     private func rebuild() async {
-        let space = view.space
+        let place = view.place
         let input = NavigationInput(
             rooms: all,
             spaces: spaces,
-            channels: space.flatMap { channels[$0] } ?? [],
-            space: space,
+            channels: place.space.flatMap { channels[$0] } ?? [],
+            place: place,
             showUnjoined: preferences.now.showUnjoinedRooms,
             hideMuted: preferences.now.hideMutedRooms,
             muted: muted,
@@ -125,7 +125,8 @@ final class RoomsModel {
             spaceNames: spaceNames
         )
         let built = await Task.detached(priority: .userInitiated) { navigation(input) }.value
-        if view.space == space, view.navigation != built { view.navigation = built }
+        if view.place == place, view.navigation != built { view.navigation = built }
+        if view.place == .rooms, !built.rail.contains(where: { $0.place == .rooms }) { select(.direct) }
         for unnamed in built.unnamed where namesAsked.insert(unnamed.id).inserted {
             client.explore(command: .spaceName(id: unnamed.id, via: unnamed.via))
         }

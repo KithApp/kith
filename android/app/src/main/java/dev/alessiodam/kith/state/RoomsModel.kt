@@ -14,6 +14,7 @@ import dev.alessiodam.kith.core.RoomChange
 import dev.alessiodam.kith.core.RoomSummary
 import dev.alessiodam.kith.core.SpaceSummary
 import dev.alessiodam.kith.rooms.NavigationInput
+import dev.alessiodam.kith.rooms.RailPlace
 import dev.alessiodam.kith.rooms.RoomsView
 import dev.alessiodam.kith.rooms.navigation
 import kotlinx.coroutines.CoroutineScope
@@ -72,7 +73,7 @@ class RoomsModel(
     fun spacesChanged(found: List<SpaceSummary>) {
         spaces = found
         if (view.space != null && found.none { it.id == view.space }) {
-            view = view.copy(space = null)
+            view = view.copy(place = RailPlace.Direct)
         }
         changed.trySend(Unit)
     }
@@ -104,12 +105,12 @@ class RoomsModel(
         view = change(view)
     }
 
-    fun select(space: String?) {
-        if (space == view.space) {
+    fun select(place: RailPlace) {
+        if (place == view.place) {
             return
         }
-        view = view.copy(space = space)
-        space?.let(client::loadChannels)
+        view = view.copy(place = place)
+        place.space?.let(client::loadChannels)
         changed.trySend(Unit)
     }
 
@@ -133,12 +134,12 @@ class RoomsModel(
     }
 
     private suspend fun rebuild() {
-        val space = view.space
+        val place = view.place
         val input = NavigationInput(
             all.map { if (it.directUser in offering) it.copy(markedUnread = true) else it },
             spaces,
-            space?.let(channels::get).orEmpty(),
-            space,
+            place.space?.let(channels::get).orEmpty(),
+            place,
             showUnjoined = preferences.now.showUnjoinedRooms,
             hideMuted = preferences.now.hideMutedRooms,
             muted = muted,
@@ -146,8 +147,11 @@ class RoomsModel(
             offeredByDevice = people.userId in offering,
         )
         val built = withContext(Dispatchers.Default) { navigation(input) }
-        if (view.space == space) {
+        if (view.place == place) {
             view = view.copy(navigation = built)
+        }
+        if (view.place == RailPlace.Rooms && built.rail.none { it.place == RailPlace.Rooms }) {
+            select(RailPlace.Direct)
         }
         built.unnamed.filter { namesAsked.add(it.id) }
             .forEach { client.explore(ExploreCommand.SpaceName(it.id, it.via)) }

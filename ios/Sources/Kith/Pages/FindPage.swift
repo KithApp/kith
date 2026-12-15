@@ -92,7 +92,7 @@ struct FindPage: View {
 
     private func open(_ entry: Found) {
         switch entry.kind {
-        case .space: state.rooms.select(entry.id)
+        case .space: state.rooms.select(.space(entry.id))
         case .person: state.join(entry.id)
         case .room, .direct: state.openRoom(entry.id)
         }

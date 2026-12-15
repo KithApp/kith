@@ -79,7 +79,7 @@ impl ChatView {
         } else if let SwitcherEvent::Picked { kind, id } = event {
             match kind {
                 Kind::Channel | Kind::Direct => self.open_anywhere(id.clone(), window, cx),
-                Kind::Server => self.select_space(Some(id.clone()), window, cx),
+                Kind::Server => self.select_space(id.clone(), window, cx),
                 Kind::Person => self
                     .client
                     .change_membership(MembershipChange::StartDirect(id.to_string())),

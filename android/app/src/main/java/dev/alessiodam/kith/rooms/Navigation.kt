@@ -10,10 +10,22 @@ import dev.alessiodam.kith.core.SpaceSummary
 import dev.alessiodam.kith.transfers.MY_DEVICES
 
 const val DIRECT_MESSAGES = "Direct messages"
+const val ROOMS = "Rooms"
+
+@Immutable
+sealed interface RailPlace {
+    val space: String? get() = null
+
+    data object Direct : RailPlace
+
+    data object Rooms : RailPlace
+
+    data class Space(override val space: String) : RailPlace
+}
 
 @Immutable
 data class RailItem(
-    val id: String?,
+    val place: RailPlace,
     val name: String,
     val avatar: MediaRef?,
     val unread: Boolean,
@@ -96,7 +108,7 @@ class NavigationInput(
     val rooms: List<RoomSummary>,
     val spaces: List<SpaceSummary>,
     val channels: List<Channel> = emptyList(),
-    val space: String? = null,
+    val place: RailPlace = RailPlace.Direct,
     val showUnjoined: Boolean = true,
     val hideMuted: Boolean = false,
     val muted: Set<String> = emptySet(),
@@ -108,22 +120,26 @@ fun navigation(input: NavigationInput): Navigation {
     val byId = input.rooms.associateBy { it.id }
     val spaces = withCategoryRooms(input.spaces, input.rooms)
     val home = homeRooms(input.rooms, byId, spaces)
-    val rail = buildList(spaces.size + 1) {
-        val direct = railItem(null, DIRECT_MESSAGES, null, home, input.muted)
+    val (people, loose) = home.partition { it.invited || it.isDirect }
+    val rail = buildList(spaces.size + 2) {
+        val direct = railItem(RailPlace.Direct, DIRECT_MESSAGES, null, people, input.muted)
         add(direct.copy(unread = direct.unread || input.offeredByDevice))
+        if (loose.isNotEmpty()) {
+            add(railItem(RailPlace.Rooms, ROOMS, null, loose, input.muted))
+        }
         spaces.forEach { space ->
             val members = space.rooms.mapNotNull(byId::get)
-            add(railItem(space.id, space.name, space.avatar, members, input.muted))
+            add(railItem(RailPlace.Space(space.id), space.name, space.avatar, members, input.muted))
         }
     }
     val invites = input.rooms.filter { it.invited }
         .map { InviteRow(roomRow(it, it.id in input.muted), inviteKind(it), it.invitedBy) }
         .sortedByDescending { it.room.direct }
     val rows = input.channels.filter { it.kind == ChannelKind.ROOM }
-    val hint = input.space != null && rows.isNotEmpty() && rows.none { it.id in byId }
+    val hint = input.place.space != null && rows.isNotEmpty() && rows.none { it.id in byId }
     val unnamed = mutableListOf<ParentSpace>()
-    val sidebar = if (input.space == null) {
-        buildList {
+    val sidebar = when (input.place) {
+        RailPlace.Direct -> buildList {
             if (input.rooms.isNotEmpty()) {
                 add(SidebarRow.Inbox)
             }
@@ -131,10 +147,14 @@ fun navigation(input: NavigationInput): Navigation {
             if (invites.isNotEmpty()) {
                 add(SidebarRow.Invites(invites.size))
             }
-            addHome(home, joinedSpaces(input.rooms, spaces), input, unnamed)
+            addDirect(people, input.muted)
         }
-    } else {
-        buildList { addSpace(input.channels, byId, input.showUnjoined || hint, input.muted) }
+        RailPlace.Rooms -> buildList {
+            addRooms(loose, joinedSpaces(input.rooms, spaces), input, unnamed)
+        }
+        is RailPlace.Space -> buildList {
+            addSpace(input.channels, byId, input.showUnjoined || hint, input.muted)
+        }
     }
     return Navigation(
         rail,
@@ -192,7 +212,7 @@ private fun homeRooms(
 }
 
 private fun railItem(
-    id: String?,
+    place: RailPlace,
     name: String,
     avatar: MediaRef?,
     rooms: List<RoomSummary>,
@@ -200,7 +220,7 @@ private fun railItem(
 ): RailItem {
     val audible = rooms.filter { it.id !in muted }
     return RailItem(
-        id,
+        place,
         name,
         avatar,
         unread = audible.any { it.markedUnread || it.unreadMessages > 0u },

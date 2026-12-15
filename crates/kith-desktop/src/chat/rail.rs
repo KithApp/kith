@@ -8,7 +8,10 @@ use crate::{
     ui::tooltip,
 };
 
-use super::{ChatView, navigation::RailItem};
+use super::{
+    ChatView,
+    navigation::{RailItem, RailPlace},
+};
 
 pub const WIDTH: f32 = 56.0;
 const TILE_SIZE: f32 = 40.0;
@@ -19,7 +22,8 @@ const PADDING_Y: f32 = 10.0;
 const DOT_SIZE: f32 = 6.0;
 const ICON_SIZE: f32 = 20.0;
 const COUNT_PADDING: f32 = 3.0;
-const HOME_TAG: &str = "DM";
+const DIRECT_TAG: &str = "DM";
+const ROOMS_TAG: &str = "#";
 
 pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement {
     div()
@@ -87,8 +91,14 @@ fn render_item(
     item: &RailItem,
     cx: &mut Context<ChatView>,
 ) -> AnyElement {
-    let selected = view.selected_space.as_ref() == item.id.as_ref();
-    let id = item.id.clone();
+    let selected = view.place == item.place;
+    let place = item.place.clone();
+    let last_home = item.place.space().is_none()
+        && view
+            .navigation
+            .rail
+            .get(index + 1)
+            .is_none_or(|next| next.place != RailPlace::Rooms);
     let radius = if selected {
         theme::PANEL_RADIUS
     } else {
@@ -120,7 +130,11 @@ fn render_item(
         None => tile
             .text_size(px(theme::TEXT_SIZE))
             .font_weight(gpui::FontWeight::SEMIBOLD)
-            .child(HOME_TAG),
+            .child(if item.place == RailPlace::Rooms {
+                ROOMS_TAG
+            } else {
+                DIRECT_TAG
+            }),
     };
     div()
         .id(("space", index))
@@ -129,13 +143,15 @@ fn render_item(
         .flex_none()
         .w_full()
         .pl(px(TILE_MARGIN))
-        .when(item.id.is_none(), |this| this.mb(px(HOME_GAP)))
+        .when(last_home, |this| this.mb(px(HOME_GAP)))
         .cursor_pointer()
         .tooltip(tooltip(item.name.clone()))
-        .when_some(item.id.clone(), |this, space_id| {
+        .when_some(item.place.space().cloned(), |this, space_id| {
             super::server::draggable_server(this, space_id, item.name.clone(), cx)
         })
-        .on_click(cx.listener(move |this, _, window, cx| this.select_space(id.clone(), window, cx)))
+        .on_click(
+            cx.listener(move |this, _, window, cx| this.select_place(place.clone(), window, cx)),
+        )
         .on_mouse_down(
             MouseButton::Right,
             cx.listener(move |this, event: &MouseDownEvent, window, cx| {
