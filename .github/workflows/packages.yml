@@ -102,15 +102,7 @@ jobs:
           path: screenshots
 
   macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-26
-            architecture: arm64
-          - runner: macos-26-intel
-            architecture: x86_64
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-26
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
@@ -124,7 +116,7 @@ jobs:
       - run: packaging/macos/package.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: kith-macos-${{ matrix.architecture }}
+          name: kith-macos-arm64
           path: dist/*.dmg
           if-no-files-found: error
       - name: Start the packaged app
@@ -134,7 +126,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: screenshots-macos-${{ matrix.architecture }}
+          name: screenshots-macos-arm64
           path: screenshots
 
   android:

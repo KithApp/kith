@@ -22,7 +22,7 @@ Download Kith from the [releases](https://github.com/alessiodam/kith/releases):
 | System | File |
 | --- | --- |
 | Windows | `KithApp-win-Setup.exe`, it keeps itself up to date |
-| macOS 13 or newer | `kith-<version>-macos-arm64.dmg` for Apple chips, `x86_64` for Intel |
+| macOS 13 or newer | `kith-<version>-macos-arm64.dmg` for Apple chips. On Intel, [build it yourself](#build-it-yourself) |
 | Debian and Ubuntu | `kith_<version>_amd64.deb` |
 | Arch Linux | Use the [package repository](#arch-linux) |
 | Other Linux | `kith-<version>-linux-x86_64.tar.gz`, needs GStreamer with its base, good and bad plugins |
