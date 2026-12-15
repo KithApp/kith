@@ -1,0 +1,37 @@
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "zensical.toml"
+      - "assets/kith-icon.svg"
+      - "assets/fonts/IBMPlex*"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: docs
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: pipx run zensical==0.1.6 build --clean --strict
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: publish
+        uses: actions/deploy-pages@v5

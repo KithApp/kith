@@ -22,6 +22,7 @@ The first build takes a while.
 | `crates/kith-desktop` | The desktop app, made with GPUI |
 | `crates/kith-mobile` | The bridge between the core and phones |
 | `android` | The Android app, made with Jetpack Compose |
+| `docs` | The documentation site |
 
 ## Local homeserver
 
@@ -48,6 +49,16 @@ If you changed `kith-core`, `kith-mobile` or `android`, run these too. They need
 cargo ndk -t x86_64 -P 29 clippy -p kith-mobile -- -D warnings
 cd android && ./gradlew testDebugUnitTest lintDebug
 ```
+
+## Documentation
+
+The site at [kith.alessiodam.dev](https://kith.alessiodam.dev) is built from `docs` with [Zensical](https://zensical.org). With [uv](https://docs.astral.sh/uv/) you can preview it while you write:
+
+```sh
+uvx zensical@0.1.6 serve
+```
+
+Add new pages to `nav` in `zensical.toml`. Every change on `main` is published.
 
 ## Pull requests
 

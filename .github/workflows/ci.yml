@@ -7,6 +7,8 @@ on:
       - "**.md"
       - ".github/**"
       - "dev/**"
+      - "docs/**"
+      - "zensical.toml"
       - ".gitignore"
   pull_request:
   workflow_dispatch:
@@ -37,7 +39,7 @@ jobs:
       - id: diff
         if: github.event_name == 'pull_request'
         run: |
-          if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!.github' ':!dev' ':!.gitignore'; then
+          if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!.github' ':!dev' ':!docs' ':!zensical.toml' ':!.gitignore'; then
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 

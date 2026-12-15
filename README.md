@@ -13,7 +13,7 @@ A Matrix client for text, voice and video, written in Rust.
 
 </div>
 
-Kith brings spaces, rooms, direct messages, calls and screen sharing into one small app that stays quiet in the background. It works with your own homeserver or a public one like matrix.org.
+Kith brings spaces, rooms, direct messages, calls and screen sharing into one small app that stays quiet in the background. It works with your own homeserver or a public one like matrix.org. Read more at [kith.alessiodam.dev](https://kith.alessiodam.dev).
 
 ## Install
 

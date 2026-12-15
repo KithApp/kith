@@ -3,7 +3,7 @@ import SwiftUI
 
 private let source = "https://github.com/alessiodam/kith"
 private let newBug = "\(source)/issues/new?template=bug.yml"
-private let privacy = "\(source)/blob/main/PRIVACY.md"
+private let privacy = "https://kith.alessiodam.dev/privacy/"
 private let unknown = "Unknown"
 
 private struct Fact: Hashable {
