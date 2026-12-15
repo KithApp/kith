@@ -7,11 +7,19 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-java@v6
+    - id: java
+      uses: actions/setup-java@v6
       with:
         distribution: temurin
         java-version: 21
         cache: gradle
+    # Some GitHub machines can't download every plugin, so older downloads have to do after a change.
+    - uses: actions/cache/restore@v6
+      if: steps.java.outputs.cache-hit != 'true'
+      with:
+        path: /home/runner/.gradle/caches
+        key: setup-java-Linux-x64-gradle-${{ github.run_id }}
+        restore-keys: setup-java-Linux-x64-gradle-
     - shell: bash
       env:
         TARGET: ${{ inputs.target }}
