@@ -17,7 +17,7 @@ pub use page::{
     PAGE_WIDTH, is_compact, nav_divider, nav_group, nav_head, nav_row, page_back, page_close,
     page_content, page_nav,
 };
-pub use picture::picture;
+pub use picture::{picture, skip_missed_frames};
 pub use popover::{divider, menu_row, menu_rows, popover, radio_row};
 pub use qr::code as qr_code;
 pub use slider::{SliderTrack, slider};

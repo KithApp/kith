@@ -340,8 +340,13 @@ impl ChatView {
             cx.notify();
         })
         .detach();
-        cx.observe_window_activation(window, |this, window, _| this.window_activated(window))
-            .detach();
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                crate::ui::skip_missed_frames(window, cx);
+            }
+            this.window_activated(window);
+        })
+        .detach();
         let switcher = switcher::create(window, cx);
         client.room(kith_core::RoomCommand::LoadPlaces);
         let search = search::Search::new(window, cx);
