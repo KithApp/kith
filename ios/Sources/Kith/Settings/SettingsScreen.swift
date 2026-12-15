@@ -65,7 +65,7 @@ struct SettingsScreen: View {
         } empty: {
             SectionPage(state: state, section: last, back: onBack)
         } above: {
-            SectionPage(state: state, section: last) { section = nil }
+            SectionPage(state: state, section: section ?? last) { section = nil }
         }
         .onChange(of: section) { _, now in if let now { last = now } }
         .task {

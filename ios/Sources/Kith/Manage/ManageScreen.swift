@@ -52,7 +52,7 @@ struct ManageScreen: View {
         } empty: {
             PartPage(state: state, model: model, part: last, back: onBack)
         } above: {
-            PartPage(state: state, model: model, part: last) { model.part = nil }
+            PartPage(state: state, model: model, part: model.part ?? last) { model.part = nil }
         }
         .onChange(of: model.part, initial: true) { _, part in if let part { last = part } }
         .task(id: ObjectIdentifier(model)) { model.load() }

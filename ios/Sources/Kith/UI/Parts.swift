@@ -136,11 +136,8 @@ struct Wordmark: View {
 
 extension View {
     func measuringRoom(_ room: Binding<CGFloat>) -> some View {
-        ZStack(alignment: .topLeading) {
-            Color.clear
-                .frame(maxWidth: .infinity, maxHeight: 0)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room.wrappedValue = max($0, 1) }
-            self
-        }
+        // Without minWidth, content wider than the room would widen the frame that measures it.
+        frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room.wrappedValue = max($0, 1) }
     }
 }
