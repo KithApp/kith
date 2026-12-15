@@ -2,6 +2,7 @@ import KithCore
 import UserNotifications
 
 private let messages = "messages"
+let invitesPlace = "invites"
 private let answerAction = "answer"
 private let readAction = "read"
 private let incomingCall = "incoming-call"
@@ -30,17 +31,18 @@ enum MessageNotifications {
 
     static func post(
         direct: Bool, roomId: String, threadId: String?, senderName: String, roomName: String, body: String,
-        quiet: Bool
+        quiet: Bool, invite: Bool
     ) {
         let content = UNMutableNotificationContent()
         content.title = direct ? senderName : roomName
         if !direct { content.subtitle = senderName }
         content.body = body
-        content.sound = quiet ? nil : .default
+        let sound = UNNotificationSoundName(invite ? "Invite.wav" : "Message.wav")
+        content.sound = quiet ? nil : UNNotificationSound(named: sound)
         content.interruptionLevel = quiet ? .passive : .active
         content.threadIdentifier = NotificationPlace(roomId: roomId, threadId: threadId).tag
-        content.categoryIdentifier = messages
-        content.userInfo = [roomKey: roomId, threadKey: threadId ?? ""]
+        if !invite { content.categoryIdentifier = messages }
+        content.userInfo = [roomKey: invite ? invitesPlace : roomId, threadKey: threadId ?? ""]
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }

@@ -70,14 +70,24 @@ impl SettingsView {
             vec![
                 group(
                     "Desktop notifications",
-                    vec![toggle(
-                        "notifications",
-                        "Show desktop notifications",
-                        "While the window is not focused or another room is open. Only on this computer.",
-                        settings.notifications,
-                        |s| &mut s.notifications,
-                        cx,
-                    )],
+                    vec![
+                        toggle(
+                            "notifications",
+                            "Show desktop notifications",
+                            "While the window is not focused or another room is open. Only on this computer.",
+                            settings.notifications,
+                            |s| &mut s.notifications,
+                            cx,
+                        ),
+                        toggle(
+                            "notification-sounds",
+                            "Play a sound",
+                            "With each notification, for messages and invites. Several at once make one sound.",
+                            settings.notification_sounds,
+                            |s| &mut s.notification_sounds,
+                            cx,
+                        ),
+                    ],
                 ),
                 group(
                     "Notify me about",

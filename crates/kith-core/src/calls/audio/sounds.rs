@@ -1,4 +1,8 @@
-use std::{sync::mpsc, thread};
+use std::{
+    sync::{Mutex, PoisonError, mpsc},
+    thread,
+    time::{Duration, Instant},
+};
 
 use cpal::{
     StreamConfig,
@@ -11,9 +15,49 @@ use crate::{
     soundboard::decode::decode,
 };
 
-const SOUND: &[u8] = include_bytes!("../../../../../assets/sounds/raw/ringtone.ogg");
+const RINGTONE: &[u8] = include_bytes!("../../../../../assets/sounds/raw/ringtone.ogg");
+const MESSAGE: &[u8] = include_bytes!("../../../../../assets/sounds/raw/message.ogg");
+const INVITE: &[u8] = include_bytes!("../../../../../assets/sounds/raw/invite.ogg");
 const LONGEST_SECONDS: usize = 20;
 const VOLUME: f32 = 0.5;
+const QUIET_AFTER_A_SOUND: Duration = Duration::from_secs(3);
+const OUTPUT_DELAY: Duration = Duration::from_millis(300);
+
+static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chime {
+    Message,
+    Invite,
+}
+
+impl Chime {
+    pub fn play(self) {
+        let now = Instant::now();
+        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+        if !is_due(*last, now) {
+            return;
+        }
+        *last = Some(now);
+        drop(last);
+        let bytes = match self {
+            Self::Message => MESSAGE,
+            Self::Invite => INVITE,
+        };
+        thread::spawn(move || {
+            let sound = samples(bytes);
+            let length = sound.len() / CHANNELS;
+            if let Ok(_stream) = play(sound, false) {
+                let seconds = length as f64 / f64::from(SAMPLE_RATE);
+                thread::sleep(Duration::from_secs_f64(seconds) + OUTPUT_DELAY);
+            }
+        });
+    }
+}
+
+fn is_due(last: Option<Instant>, now: Instant) -> bool {
+    last.is_none_or(|last| now.duration_since(last) >= QUIET_AFTER_A_SOUND)
+}
 
 pub struct Ringtone {
     _playing: mpsc::Sender<()>,
@@ -23,7 +67,7 @@ impl Ringtone {
     pub fn start() -> Self {
         let (playing, stopped) = mpsc::channel();
         thread::spawn(move || {
-            if let Ok(_stream) = play() {
+            if let Ok(_stream) = play(samples(RINGTONE), true) {
                 let _ = stopped.recv();
             }
         });
@@ -31,8 +75,7 @@ impl Ringtone {
     }
 }
 
-fn play() -> Result<cpal::Stream, cpal::Error> {
-    let sound = sound();
+fn play(sound: Vec<i16>, repeats: bool) -> Result<cpal::Stream, cpal::Error> {
     let device = devices::find(
         Direction::Output,
         devices::chosen(Direction::Output).as_deref(),
@@ -48,11 +91,18 @@ fn play() -> Result<cpal::Stream, cpal::Error> {
         move |samples: &mut [f32], _| {
             let gain = VOLUME * settings::output_gain();
             for frame in samples.chunks_mut(channels) {
+                if position >= length {
+                    frame.fill(0.0);
+                    continue;
+                }
                 let heard = frame_at(&sound, position);
                 for (channel, sample) in frame.iter_mut().enumerate() {
                     *sample = heard[channel % CHANNELS] * gain;
                 }
-                position = (position + step) % length;
+                position += step;
+                if repeats {
+                    position %= length;
+                }
             }
         },
         |_| {},
@@ -62,8 +112,8 @@ fn play() -> Result<cpal::Stream, cpal::Error> {
     Ok(stream)
 }
 
-fn sound() -> Vec<i16> {
-    decode(SOUND.to_vec(), LONGEST_SECONDS).expect("the bundled ringtone is a playable sound")
+fn samples(sound: &[u8]) -> Vec<i16> {
+    decode(sound.to_vec(), LONGEST_SECONDS).expect("the bundled sounds are playable")
 }
 
 fn frame_at(sound: &[i16], position: f64) -> [f32; CHANNELS] {
@@ -85,12 +135,24 @@ mod tests {
 
     #[test]
     fn the_ringtone_is_heard_and_fades_out_before_it_repeats() {
-        let sound = sound();
+        let sound = samples(RINGTONE);
         let seconds = sound.len() / CHANNELS / SAMPLE_RATE as usize;
         assert!((10..LONGEST_SECONDS).contains(&seconds));
         assert!(sound.iter().any(|sample| sample.unsigned_abs() > 10_000));
         let end = sound.last_chunk::<CHANNELS>().unwrap();
         assert!(end.iter().all(|sample| sample.abs() < SILENCE));
+    }
+
+    #[test]
+    fn sounds_for_messages_are_short_and_not_played_back_to_back() {
+        for sound in [MESSAGE, INVITE] {
+            let length = samples(sound).len() / CHANNELS;
+            assert!((SAMPLE_RATE as usize..2 * SAMPLE_RATE as usize).contains(&length));
+        }
+        let now = Instant::now();
+        assert!(is_due(None, now));
+        assert!(!is_due(Some(now), now + QUIET_AFTER_A_SOUND / 2));
+        assert!(is_due(Some(now), now + QUIET_AFTER_A_SOUND));
     }
 
     #[test]

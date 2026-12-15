@@ -125,7 +125,7 @@ choice! {
         Typing { room_id: String, users: Vec<NamePair> },
         Recovery(value: RecoveryStatus),
         RecoveryKey(value: String),
-        Notification { direct: bool, room_id: String, sender_id: String, sender_name: String, room_name: String, body: String, avatar: Option<KeyedBytes>, thread_id: Option<String>, quiet: bool },
+        Notification { direct: bool, room_id: String, sender_id: String, sender_name: String, room_name: String, body: String, avatar: Option<KeyedBytes>, thread_id: Option<String>, quiet: bool, invite: bool },
         NotificationRules(value: NotificationRules),
         Call(value: Option<CallState>),
         IncomingCall(value: Option<IncomingCall>),

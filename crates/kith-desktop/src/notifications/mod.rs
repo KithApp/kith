@@ -17,6 +17,8 @@ pub use system::Notifier;
 
 pub const INBOX: &str = "inbox";
 pub const DEVICES: &str = "my-devices";
+pub const INVITES: &str = "invites";
+pub const PAGES: [&str; 3] = [INBOX, DEVICES, INVITES];
 
 pub struct Post {
     pub room_id: Arc<str>,

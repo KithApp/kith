@@ -124,7 +124,7 @@ final class AppState {
     }
 
     func mayNotify(_ event: Event) -> Bool {
-        guard case .notification(_, _, let senderId, _, _, _, _, _, _) = event else { return true }
+        guard case .notification(_, _, let senderId, _, _, _, _, _, _, _) = event else { return true }
         return preferences.now.notifications && blocks.person(senderId) == nil
     }
 

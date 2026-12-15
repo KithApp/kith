@@ -149,6 +149,7 @@ pub enum Event {
         avatar: Option<(Arc<str>, Arc<[u8]>)>,
         thread_id: Option<Arc<str>>,
         quiet: bool,
+        invite: bool,
     },
     NotificationRules(Arc<crate::NotificationRules>),
     Call(Option<CallState>),

@@ -120,6 +120,7 @@ async fn run(
         let mut hints: HashMap<&str, Variant> = HashMap::from([
             ("desktop-entry", Variant::Str(DESKTOP_ENTRY.into())),
             ("category", Variant::Str(CATEGORY.into())),
+            ("suppress-sound", Variant::Bool(true)),
         ]);
         if let Some(picture) = &picture {
             hints.insert(

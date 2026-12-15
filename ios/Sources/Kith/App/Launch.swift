@@ -91,6 +91,8 @@ final class Launch {
         } else if MessageNotifications.markedRead(response) {
             state.client.changeMembership(change: .markRead(value: [place.roomId]))
             MessageNotifications.clear(place.roomId)
+        } else if place.roomId == invitesPlace {
+            state.page = .invites
         } else if place.roomId == state.people.userId {
             state.page = .myDevices
         } else {

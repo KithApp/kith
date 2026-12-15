@@ -14,5 +14,7 @@ resources:
   - .resources/IBMPlexSans-SemiBold.ttf
   - .resources/KithIcons.ttf
   - .resources/Ringtone.wav
+  - .resources/Message.wav
+  - .resources/Invite.wav
   - .resources/Wordmark.png
   - .resources/PrivacyInfo.xcprivacy

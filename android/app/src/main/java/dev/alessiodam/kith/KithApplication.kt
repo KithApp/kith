@@ -26,11 +26,13 @@ import dev.alessiodam.kith.device.KeystoreSecrets
 import dev.alessiodam.kith.device.KithDevice
 import dev.alessiodam.kith.device.Native
 import dev.alessiodam.kith.device.allowCrashReports
+import dev.alessiodam.kith.device.notifications.INVITES
 import dev.alessiodam.kith.device.notifications.MessageNotifications
 import dev.alessiodam.kith.device.notifications.Place
 import dev.alessiodam.kith.device.notifications.createChannels
 import dev.alessiodam.kith.device.reportExits
 import dev.alessiodam.kith.state.AppState
+import dev.alessiodam.kith.state.Page
 import dev.alessiodam.kith.state.Preferences
 import dev.alessiodam.kith.state.openDevices
 import dev.alessiodam.kith.state.openWhenJoined
@@ -138,7 +140,11 @@ class KithApplication : Application(), KithDevice {
 
     fun openRoom(place: Place) = whenReady { opened ->
         opened.page = null
-        if (place.roomId == MY_DEVICES) opened.openDevices() else opened.openWhenJoined(place.roomId)
+        when (place.roomId) {
+            MY_DEVICES -> opened.openDevices()
+            INVITES -> opened.page = Page.Invites
+            else -> opened.openWhenJoined(place.roomId)
+        }
         device?.messages?.clear(place)
     }
 

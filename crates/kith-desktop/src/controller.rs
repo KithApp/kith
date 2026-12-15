@@ -5,7 +5,7 @@ use gpui::{
     WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle, WindowOptions,
     prelude::*, px, size,
 };
-use kith_core::{Client, Event, Handled, ProfileCommand};
+use kith_core::{Chime, Client, Event, Handled, ProfileCommand};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::{
@@ -167,7 +167,7 @@ impl Controller {
                     this.client.clone(),
                     this.snapshot.replay(),
                     this.target.take().filter(|target| {
-                        [notifications::INBOX, notifications::DEVICES].contains(&&*target.room_id)
+                        notifications::PAGES.contains(&&*target.room_id)
                             || this.snapshot.has_room(&target.room_id)
                     }),
                 )
@@ -253,6 +253,7 @@ impl Controller {
                 avatar,
                 thread_id,
                 quiet: _,
+                invite,
             } => {
                 if !self.is_silent(&room_id, cx) && block_lists::person(&sender_id, cx).is_none() {
                     let title = people::notification_title(
@@ -262,6 +263,19 @@ impl Controller {
                         direct,
                         cx,
                     );
+                    if cx.global::<Settings>().notification_sounds {
+                        let sound = if invite {
+                            Chime::Invite
+                        } else {
+                            Chime::Message
+                        };
+                        sound.play();
+                    }
+                    let room_id = if invite {
+                        notifications::INVITES.into()
+                    } else {
+                        room_id
+                    };
                     self.notifier.post(
                         Post {
                             room_id,

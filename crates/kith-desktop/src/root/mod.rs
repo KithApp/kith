@@ -139,6 +139,10 @@ impl Root {
                     chat.show_missed(window, cx);
                     return;
                 }
+                if &*room_id == crate::notifications::INVITES {
+                    chat.show_invite_page(window, cx);
+                    return;
+                }
                 chat.open_anywhere(room_id, window, cx);
                 if let Some(thread_id) = thread_id {
                     chat.open_thread(thread_id, window, cx);

@@ -45,6 +45,8 @@ use tokio::{
 
 use crate::{Error, Event};
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub use audio::Chime;
 pub use audio::settings::{DEFAULT_VOLUME, MAX_VOLUME};
 pub(crate) use audio::{CHANNELS, SAMPLE_RATE};
 pub(crate) use camera::watch as watch_camera;

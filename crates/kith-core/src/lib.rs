@@ -95,6 +95,8 @@ pub use account::{
 pub use admin::{AdminCommand, AdminConnection, AdminEvent, AdminUser};
 pub use attachment::decode_blurhash;
 pub use auth::{AuthAnswer, AuthPrompt, AuthStage, Policy};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub use calls::Chime;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub use calls::phone;
 pub use calls::{

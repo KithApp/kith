@@ -136,12 +136,12 @@ final class DeviceEvents {
                 return named
             }
             calls.ring(incoming, visible: visible)
-        case .notification(let direct, let roomId, let senderId, let senderName, let roomName, let body, _, let threadId, let quiet):
+        case .notification(let direct, let roomId, let senderId, let senderName, let roomName, let body, _, let threadId, let quiet, let invite):
             guard !visible || state.chat?.room.id != roomId else { return }
             MessageNotifications.post(
                 direct: direct, roomId: roomId, threadId: threadId,
                 senderName: state.people.name(senderId, senderName), roomName: roomName, body: body,
-                quiet: quiet
+                quiet: quiet, invite: invite
             )
         case .transfer(let value):
             state.keepScreenOn()

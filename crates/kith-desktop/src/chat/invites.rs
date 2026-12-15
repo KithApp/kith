@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui::{AnyElement, Context, FontWeight, SharedString, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, FontWeight, SharedString, Window, div, prelude::*, px, rgb};
 
 use crate::{
     block_lists, icons, people, theme,
@@ -26,6 +26,11 @@ pub enum Page {
 }
 
 impl ChatView {
+    pub fn show_invite_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.switch_place(RailPlace::Direct, false, window, cx);
+        self.show_invites(cx);
+    }
+
     pub fn show_invites(&mut self, cx: &mut Context<Self>) {
         self.leave_pages();
         self.close_room();

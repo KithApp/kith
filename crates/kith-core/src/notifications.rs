@@ -1,3 +1,5 @@
+mod invites;
+
 use std::{collections::VecDeque, sync::Arc, time::Duration};
 
 use futures_util::future;
@@ -72,6 +74,9 @@ pub(crate) async fn register(client: &Client, notifier: Notifier) {
                 let notifier = notifier.clone();
                 async move {
                     let RawAnySyncOrStrippedTimelineEvent::Sync(raw) = notification.event else {
+                        if notifies(&notification.actions) {
+                            tokio::spawn(invites::post(notifier, client, room));
+                        }
                         return;
                     };
                     if notifies(&notification.actions)
@@ -209,6 +214,7 @@ impl Notifier {
             avatar: load_avatar(&client, picture).await,
             thread_id,
             quiet,
+            invite: false,
         });
     }
 }

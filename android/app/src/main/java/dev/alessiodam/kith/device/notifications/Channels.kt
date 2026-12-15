@@ -6,14 +6,16 @@ import android.content.ContentResolver
 import android.content.Context
 import android.media.AudioAttributes
 import android.net.Uri
+import androidx.annotation.RawRes
 import dev.alessiodam.kith.R
 
-const val MESSAGES = "messages"
+const val MESSAGES = "messages-kith"
+const val INVITES = "invites"
 const val INCOMING_CALLS = "incoming-calls-kith"
 const val CALLS_IN_APP = "calls-in-app-kith"
 const val RUNNING_CALL = "running-call"
 const val TRANSFERS = "transfers"
-private val PreviousChannels = listOf("incoming-calls", "calls-in-app")
+private val PreviousChannels = listOf("messages", "incoming-calls", "calls-in-app")
 private val RingPattern = longArrayOf(0, 800, 1200)
 
 fun createChannels(context: Context) {
@@ -21,8 +23,13 @@ fun createChannels(context: Context) {
         MESSAGES,
         "Messages",
         NotificationManager.IMPORTANCE_HIGH,
-    )
-    val ringtone = ringtone(context)
+    ).apply { setSound(sound(context, R.raw.message), attributes(AudioAttributes.USAGE_NOTIFICATION)) }
+    val invites = NotificationChannel(
+        INVITES,
+        "Invites",
+        NotificationManager.IMPORTANCE_HIGH,
+    ).apply { setSound(sound(context, R.raw.invite), attributes(AudioAttributes.USAGE_NOTIFICATION)) }
+    val ringtone = sound(context, R.raw.ringtone)
     val incoming = ringing(INCOMING_CALLS, "Incoming calls", NotificationManager.IMPORTANCE_HIGH, ringtone)
     val inApp = ringing(
         CALLS_IN_APP,
@@ -42,22 +49,23 @@ fun createChannels(context: Context) {
     )
     val manager = context.getSystemService(NotificationManager::class.java)
     PreviousChannels.forEach(manager::deleteNotificationChannel)
-    manager.createNotificationChannels(listOf(messages, incoming, inApp, running, transfers))
+    manager.createNotificationChannels(listOf(messages, invites, incoming, inApp, running, transfers))
 }
 
-private fun ringtone(context: Context): Uri = Uri.Builder()
+private fun sound(context: Context, @RawRes id: Int): Uri = Uri.Builder()
     .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
     .authority(context.packageName)
-    .appendPath(context.resources.getResourceTypeName(R.raw.ringtone))
-    .appendPath(context.resources.getResourceEntryName(R.raw.ringtone))
+    .appendPath(context.resources.getResourceTypeName(id))
+    .appendPath(context.resources.getResourceEntryName(id))
     .build()
 
 private fun ringing(id: String, name: String, importance: Int, ringtone: Uri) =
     NotificationChannel(id, name, importance).apply {
-        val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        setSound(ringtone, attributes)
+        setSound(ringtone, attributes(AudioAttributes.USAGE_NOTIFICATION_RINGTONE))
         vibrationPattern = RingPattern
     }
+
+private fun attributes(usage: Int): AudioAttributes = AudioAttributes.Builder()
+    .setUsage(usage)
+    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+    .build()

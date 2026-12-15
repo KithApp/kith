@@ -24,6 +24,7 @@ import dev.alessiodam.kith.core.Event
 
 private const val MESSAGE = 1
 private const val OFFER = 4
+private const val INVITE = 5
 private const val AVATAR_SIDE = 128
 private const val UNKNOWN = "unknown"
 
@@ -36,6 +37,10 @@ class MessageNotifications(private val context: Context) {
 
     fun post(message: Event.Notification, senderName: String) {
         if (!mayPost()) return
+        if (message.invite) {
+            invited(message, senderName)
+            return
+        }
         val place = Place(message.roomId, message.threadId)
         val tag = tag(place)
         val sender = Person.Builder()
@@ -50,6 +55,20 @@ class MessageNotifications(private val context: Context) {
             style.isGroupConversation = true
         }
         manager.notify(tag, MESSAGE, build(place, style, message.quiet))
+    }
+
+    private fun invited(invite: Event.Notification, inviter: String) {
+        val notification = NotificationCompat.Builder(context, INVITES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(if (invite.direct) inviter else invite.roomName)
+            .setContentText(if (invite.direct) invite.body else "$inviter: ${invite.body}")
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(opening(context, Place(INVITES, null)))
+            .setAutoCancel(true)
+            .setSilent(invite.quiet)
+            .build()
+        manager.notify(invite.roomId, INVITE, notification)
     }
 
     fun answered(place: Place, body: String) {
@@ -96,7 +115,7 @@ class MessageNotifications(private val context: Context) {
 
     fun clearAll() {
         manager.activeNotifications
-            .filter { it.notification.channelId == MESSAGES }
+            .filter { it.notification.channelId in setOf(MESSAGES, INVITES) }
             .forEach { manager.cancel(it.tag, it.id) }
     }
 

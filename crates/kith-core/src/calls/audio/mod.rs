@@ -5,9 +5,9 @@ pub(super) mod mixer;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub(super) mod phone;
 mod processor;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-mod ringtone;
 pub(super) mod settings;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod sounds;
 mod speaker;
 
 use std::sync::{
@@ -38,7 +38,9 @@ use phone::Open;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub(super) use phone::Ringtone;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub(super) use ringtone::Ringtone;
+pub use sounds::Chime;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub(super) use sounds::Ringtone;
 
 pub(crate) const SAMPLE_RATE: u32 = 48_000;
 pub(super) const CHUNKS_PER_SECOND: u32 = 100;
