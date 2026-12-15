@@ -1,0 +1,49 @@
+import KithCore
+import SwiftUI
+
+struct ChatsScreen: View {
+    let state: AppState
+    @State private var lastPage: Page?
+    @State private var lastChat: ChatModel?
+
+    var body: some View {
+        SlidingPane(open: state.page != nil, onClose: close) {
+            Panes(open: state.chat != nil, onClose: { state.closeRoom() }) {
+                RoomsScreen(state: state)
+            } empty: {
+                PageIntro(title: "No room is open", hint: "Pick a room or a person on the left.")
+            } above: {
+                if let chat = state.chat ?? lastChat {
+                    ChatScreen(state: state, chat: chat).id(ObjectIdentifier(chat))
+                }
+            }
+        } above: {
+            if let page = state.page ?? lastPage { shown(page) }
+        }
+        .onChange(of: state.page) { _, page in if let page { lastPage = page } }
+        .onChange(of: state.chat.map(ObjectIdentifier.init)) { _, _ in
+            if let chat = state.chat { lastChat = chat }
+        }
+    }
+
+    @ViewBuilder private func shown(_ page: Page) -> some View {
+        switch page {
+        case .find: FindPage(state: state, onBack: close)
+        case .explore: ExplorePage(state: state, onBack: close)
+        case .inbox: InboxScreen(state: state, onBack: close)
+        case .invites: InvitesPage(state: state, onBack: close)
+        case .settings: SettingsScreen(state: state, onBack: close)
+        case .roomSettings(let id, let back):
+            ManageScreen(state: state, model: state.manage(id)) { state.page = back }
+        case .invite(let id, let back):
+            InvitePage(state: state, model: state.manage(id)) { state.page = back }
+        }
+    }
+
+    private func close() {
+        switch state.page {
+        case .roomSettings(_, let back), .invite(_, let back): state.page = back
+        default: state.page = nil
+        }
+    }
+}

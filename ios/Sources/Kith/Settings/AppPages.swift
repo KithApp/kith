@@ -1,0 +1,170 @@
+import KithCore
+import SwiftUI
+
+struct ChoiceToggle: View {
+    let state: AppState
+    let title: String
+    let detail: String
+    let choice: WritableKeyPath<Choices, Bool>
+
+    init(_ state: AppState, _ title: String, _ detail: String, _ choice: WritableKeyPath<Choices, Bool>) {
+        self.state = state
+        self.title = title
+        self.detail = detail
+        self.choice = choice
+    }
+
+    var body: some View {
+        SwitchRow(title, on: state.preferences.now[keyPath: choice], detail: detail) { wanted in
+            state.change { $0[keyPath: choice] = wanted }
+        }
+    }
+}
+
+struct PrivacyPage: View {
+    let state: AppState
+    let back: () -> Void
+
+    var body: some View {
+        SettingsPage(
+            "Privacy",
+            hint: "Control what other people can see about your activity.",
+            onBack: back
+        ) {
+            SettingsGroup("What others see") {
+                ChoiceToggle(state, "Send read receipts", "Others see how far you have read.", \.readReceipts)
+                ChoiceToggle(state, "Send typing notices", "Others see when you are typing.", \.typingNotices)
+            }
+            SettingsGroup("Ignored people") {
+                let ignored = state.people.ignored.sorted()
+                if ignored.isEmpty {
+                    Note("You aren't ignoring anyone. Open the profile of a person to ignore them, and their messages and invites disappear.")
+                }
+                ForEach(ignored, id: \.self) { userId in
+                    let known = state.directory.ignored.first { $0.userId == userId }
+                    ActionRow(
+                        state.people.name(userId, known?.name ?? userId),
+                        detail: userId,
+                        action: "Stop ignoring"
+                    ) { state.client.setIgnored(userId: userId, ignored: false) }
+                }
+            }
+            SettingsGroup("Links") {
+                ChoiceToggle(
+                    state,
+                    "Show link previews and GIFs",
+                    "GIF links load from the GIF site. Other previews come from your homeserver, so the site does not see you.",
+                    \.linkPreviews
+                )
+                ChoiceToggle(
+                    state,
+                    "Preview links in encrypted rooms",
+                    "Your homeserver sees the link when it makes the preview. The rest of the message stays encrypted.",
+                    \.encryptedLinkPreviews
+                )
+            }
+        }
+    }
+}
+
+struct AppearancePage: View {
+    let state: AppState
+    let back: () -> Void
+
+    var body: some View {
+        SettingsPage(
+            "Appearance",
+            hint: "Text follows the font size in the settings of your phone.",
+            onBack: back
+        ) {
+            SettingsGroup("Messages") {
+                ChoiceToggle(state, "24-hour clock", "Show times like 14:05 instead of 2:05 PM.", \.clock24h)
+                ChoiceToggle(state, "Compact mode", "Less space between message groups.", \.compact)
+                ChoiceToggle(state, "Show avatars", "Profile pictures next to messages.", \.showAvatars)
+                ChoiceToggle(
+                    state,
+                    "Animate GIFs",
+                    "Play GIFs in the chat. When off they show their first frame.",
+                    \.animateGifs
+                )
+            }
+            SettingsGroup("Spaces") {
+                ChoiceToggle(
+                    state,
+                    "Show rooms you have not joined",
+                    "List every room of a space, dimmed until you join it.",
+                    \.showUnjoinedRooms
+                )
+                ChoiceToggle(
+                    state,
+                    "Hide muted rooms",
+                    "Rooms that never notify you are not in the list.",
+                    \.hideMutedRooms
+                )
+            }
+        }
+    }
+}
+
+struct GifsPage: View {
+    let state: AppState
+    let back: () -> Void
+    @State private var key = ""
+
+    var body: some View {
+        SettingsPage(
+            "GIFs",
+            hint: "Search and send GIFs from Klipy, and keep your own library.",
+            onBack: back
+        ) {
+            SettingsGroup("Klipy") {
+                Note("Needed for Klipy search and trending. Get a free key at partner.klipy.com. It is kept in the key store of your phone.")
+                Field(text: $key, "API key", onDone: save) { KithButton("Save", onClick: save) }
+                ActionRow(
+                    "Remove the key",
+                    detail: "Klipy search stops working until you add a key again. Your GIF library stays.",
+                    action: "Remove",
+                    danger: true
+                ) {
+                    state.client.setKlipyKey(key: nil)
+                    state.toasts.info("Klipy key removed.")
+                }
+            }
+            TagGroup(state: state)
+            GifLibraryGroup(state: state)
+        }
+    }
+
+    private func save() {
+        if key.trimmed.isEmpty {
+            state.toasts.error("Paste a Klipy API key first.")
+        } else {
+            state.client.setKlipyKey(key: key.trimmed)
+            key = ""
+            state.toasts.info("Klipy key saved.")
+        }
+    }
+}
+
+struct AdvancedPage: View {
+    let state: AppState
+    let back: () -> Void
+
+    var body: some View {
+        SettingsPage("Advanced", hint: "Settings you rarely need to change.", onBack: back) {
+            AdminGroup(state: state)
+            SettingsGroup("Files") {
+                KithButton("Delete cached files", kind: .quiet) {
+                    state.show(
+                        .confirm(
+                            title: "Delete cached files?",
+                            accept: "Delete",
+                            hint: "Pictures and files load again when you open them. Messages and logins stay.",
+                            onAccept: { state.clearCache() }
+                        )
+                    )
+                }
+            }
+        }
+    }
+}

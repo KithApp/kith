@@ -1,0 +1,6 @@
+/.build/
+/.library/
+/.resources/
+/Sources/KithCore/
+/Sources/kithFFI/
+/xtool/

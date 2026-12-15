@@ -1,0 +1,145 @@
+import SwiftUI
+
+private let handle = CGSize(width: 32, height: 4)
+private let sheetWidth: CGFloat = 560
+private let topGap: CGFloat = 48
+
+@MainActor
+final class SheetScope {
+    fileprivate var leave: (@escaping () -> Void) -> Void = { $0() }
+
+    func close(then act: @escaping () -> Void = {}) { leave(act) }
+}
+
+struct Sheet<Content: View>: View {
+    var title: String?
+    var scrolls = true
+    let onClosed: () -> Void
+    @ViewBuilder let content: (SheetScope) -> Content
+
+    init(
+        title: String? = nil,
+        scrolls: Bool = true,
+        onClosed: @escaping () -> Void,
+        @ViewBuilder content: @escaping (SheetScope) -> Content
+    ) {
+        self.title = title
+        self.scrolls = scrolls
+        self.onClosed = onClosed
+        self.content = content
+    }
+
+    var body: some View {
+        Portal {
+            SheetBody(title: title, scrolls: scrolls, onClosed: onClosed, content: content)
+        }
+    }
+}
+
+private struct SheetBody<Content: View>: View {
+    let title: String?
+    let scrolls: Bool
+    let onClosed: () -> Void
+    @ViewBuilder let content: (SheetScope) -> Content
+    @State private var scope = SheetScope()
+    @State private var away: CGFloat = 1
+    @State private var height: CGFloat = 1
+    @State private var contentHeight: CGFloat = 0
+    @State private var atTop = true
+    @State private var leaving = false
+
+    var body: some View {
+        let _ = scope.leave = leave
+        ZStack(alignment: .bottom) {
+            Palette.scrim
+                .opacity(1 - away)
+                .ignoresSafeArea()
+                .onTapGesture { leave {} }
+                .accessibilityLabel("Close")
+                .accessibilityAddTraits(.isButton)
+            panel
+                .frame(maxWidth: sheetWidth)
+                .padding(.top, topGap)
+                .geometryGroup()
+                .offset(y: away * (height + topGap))
+                .opacity(contentHeight == 0 && scrolls ? 0 : 1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { leave {} }
+        .onAppear {
+            UIApplication.shared.hideKeyboard()
+            DispatchQueue.main.async { withAnimation(Slide.animation) { away = 0 } }
+        }
+    }
+
+    private var panel: some View {
+        VStack(spacing: 0) {
+            Shapes.small
+                .fill(Palette.dim)
+                .frame(width: handle.width, height: handle.height)
+                .padding(.vertical, Sizes.gap)
+            if let title {
+                KithText(title, style: .title, lines: 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Sizes.padding + Sizes.gap / 2)
+                    .padding(.bottom, Sizes.gap)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if scrolls {
+                ScrollView {
+                    inner.onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                        contentHeight = $0
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDisabled(away > 0 && !leaving)
+                .onScrollGeometryChange(for: Bool.self) {
+                    $0.contentOffset.y + $0.contentInsets.top <= 0.5
+                } action: { _, top in
+                    atTop = top
+                }
+                .frame(maxHeight: contentHeight)
+            } else {
+                inner
+            }
+        }
+        .background(Palette.surface, in: Shapes.sheet)
+        .background(alignment: .bottom) {
+            Palette.surface.frame(height: Sizes.sidePane).offset(y: Sizes.sidePane)
+        }
+        .overlay { Shapes.sheet.strokeBorder(Palette.popoverLine, lineWidth: Sizes.line) }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = max($0, 1) }
+        .gesture(
+            Pan(
+                axis: .vertical,
+                allowed: { atTop && !leaving },
+                onChanged: { away = min(max($0 / height, 0), 1) },
+                onEnded: { velocity in
+                    if Slide.leaves(away: away, velocity: velocity) {
+                        leave {}
+                    } else {
+                        withAnimation(Slide.animation) { away = 0 }
+                    }
+                }
+            )
+        )
+    }
+
+    private var inner: some View {
+        VStack(alignment: .leading, spacing: 0) { content(scope) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Sizes.gap)
+            .padding(.bottom, Sizes.gap)
+    }
+
+    private func leave(_ act: @escaping () -> Void) {
+        guard !leaving else { return }
+        leaving = true
+        UIApplication.shared.hideKeyboard()
+        withAnimation(Slide.animation) { away = 1 } completion: {
+            onClosed()
+            act()
+        }
+    }
+}

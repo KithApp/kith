@@ -1,0 +1,49 @@
+name: ios screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: rustup target add aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: brew install xtool-org/tap/xtool facebook/fb/idb-companion
+      - run: python3 -m pip install --break-system-packages fb-idb
+      - run: ios/prepare.sh debug aarch64-apple-ios-sim
+      - name: Build
+        working-directory: ios
+        run: |
+          xtool dev build --triple arm64-apple-ios18.0-simulator || true
+          out=.build/arm64-apple-ios-simulator/debug
+          ls "$out" | grep -v '\.' | head -20
+          ci/pack.sh "$out" xtool/Kith.app
+      - run: ios/ci/homeserver.sh
+      - run: python3 ios/ci/seed.py
+      - name: Screenshots
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']))")
+          xcrun simctl boot "$device"
+          idb connect "$device"
+          xcrun simctl install "$device" ios/xtool/Kith.app
+          xcrun simctl launch "$device" dev.alessiodam.kith
+          mkdir -p shots
+          python3 ios/ci/drive.py shots
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: shots

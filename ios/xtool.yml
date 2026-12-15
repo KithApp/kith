@@ -1,0 +1,17 @@
+version: 1
+bundleID: dev.alessiodam.kith
+product: Kith
+extensions:
+  - product: KithWidget
+    infoPath: KithWidget-Info.plist
+infoPath: Info.plist
+iconPath: .resources/AppIcon.png
+resources:
+  - .resources/IBMPlexMono-Regular.ttf
+  - .resources/IBMPlexSans-Italic.ttf
+  - .resources/IBMPlexSans-Medium.ttf
+  - .resources/IBMPlexSans-Regular.ttf
+  - .resources/IBMPlexSans-SemiBold.ttf
+  - .resources/KithIcons.ttf
+  - .resources/Wordmark.png
+  - .resources/PrivacyInfo.xcprivacy

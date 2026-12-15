@@ -125,7 +125,21 @@ A build without your own Firebase settings has no push notifications.
 
 </details>
 
-**iOS** is coming soon.
+<details>
+<summary><b>iOS</b></summary>
+
+Needs iOS 18 or newer. Kith builds with [xtool](https://github.com/xtool-org/xtool), on macOS or on Linux. On Linux, install [Swift](https://www.swift.org/install/linux/) too, run `xtool setup` once with a downloaded Xcode `.xip`, and point `SWIFT_TOOLS` at the `bin` folder of Swift if it is not in `~/.local/share/swift`. Then connect your iPhone with USB and run:
+
+```sh
+rustup target add aarch64-apple-ios
+ios/prepare.sh release
+cd ios
+xtool dev run --usb
+```
+
+xtool asks you to log in with your Apple ID the first time. With a free Apple ID, Kith has to be installed again every 7 days. There are no push notifications on iOS yet.
+
+</details>
 
 ## Contributing
 

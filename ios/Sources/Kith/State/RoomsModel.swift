@@ -1,0 +1,121 @@
+import KithCore
+import SwiftUI
+
+@MainActor @Observable
+final class RoomsModel {
+    @ObservationIgnored private let client: Client
+    @ObservationIgnored private let people: PeopleModel
+    @ObservationIgnored private let preferences: Preferences
+    private(set) var view = RoomsView(loading: true)
+    private(set) var all: [RoomSummary] = []
+    private(set) var spaces: [SpaceSummary] = []
+    @ObservationIgnored private var channels: [String: [Channel]] = [:]
+    @ObservationIgnored private var spaceNames: [String: String?] = [:]
+    @ObservationIgnored private var namesAsked: Set<String> = []
+    @ObservationIgnored private var muted: Set<String> = []
+    @ObservationIgnored private var building: Task<Void, Never>?
+    @ObservationIgnored private var stale = false
+
+    init(_ client: Client, _ people: PeopleModel, _ preferences: Preferences) {
+        self.client = client
+        self.people = people
+        self.preferences = preferences
+    }
+
+    func close() { building?.cancel() }
+
+    func refresh() {
+        stale = true
+        guard building == nil else { return }
+        building = Task {
+            while stale, !Task.isCancelled {
+                stale = false
+                await rebuild()
+            }
+            building = nil
+        }
+    }
+
+    func channelsOf(_ spaceId: String) -> [Channel] { channels[spaceId] ?? [] }
+
+    func room(_ id: String) -> RoomSummary? { all.first { $0.id == id } }
+
+    func roomsChanged(_ changes: [RoomChange]) {
+        var rooms = all
+        for change in changes { rooms.apply(change) }
+        all = rooms
+        refresh()
+    }
+
+    func loaded() { view.loading = false }
+
+    func spacesChanged(_ found: [SpaceSummary]) {
+        spaces = found
+        if let space = view.space, !found.contains(where: { $0.id == space }) { view.space = nil }
+        refresh()
+    }
+
+    func channelsChanged(_ spaceId: String, _ found: [Channel]) {
+        channels[spaceId] = found
+        refresh()
+    }
+
+    func rulesChanged(_ rules: NotificationRules) {
+        muted = Set(rules.rooms.filter { $0.value == .mute }.keys).union(rules.mutedUntil.keys)
+        refresh()
+    }
+
+    func spaceNamed(_ id: String, _ name: String?) {
+        spaceNames[id] = .some(name)
+        refresh()
+    }
+
+    func update(_ change: (inout RoomsView) -> Void) { change(&view) }
+
+    func select(_ space: String?) {
+        guard space != view.space else { return }
+        view.space = space
+        if let space { client.loadChannels(spaceId: space) }
+        refresh()
+    }
+
+    func join(_ id: String) {
+        view.joining.insert(id)
+        client.changeMembership(change: .join(value: id))
+    }
+
+    func joinAddress(_ address: String) {
+        view.joining.insert(address)
+        client.changeMembership(change: .joinAddress(value: address))
+    }
+
+    func find(_ address: String) -> String? {
+        all.first { $0.id == address || $0.address == address }?.id
+            ?? spaces.first { $0.id == address }?.id
+    }
+
+    func joinFinished(_ id: String?) {
+        if let id { view.joining.remove(id) } else { view.joining.removeAll() }
+        if let space = view.space { client.loadChannels(spaceId: space) }
+    }
+
+    private func rebuild() async {
+        let space = view.space
+        let input = NavigationInput(
+            rooms: all,
+            spaces: spaces,
+            channels: space.flatMap { channels[$0] } ?? [],
+            space: space,
+            showUnjoined: preferences.now.showUnjoinedRooms,
+            hideMuted: preferences.now.hideMutedRooms,
+            muted: muted,
+            spaceNames: spaceNames
+        )
+        let built = await Task.detached(priority: .userInitiated) { navigation(input) }.value
+        if view.space == space, view.navigation != built { view.navigation = built }
+        for unnamed in built.unnamed where namesAsked.insert(unnamed.id).inserted {
+            client.explore(command: .spaceName(id: unnamed.id, via: unnamed.via))
+        }
+        people.watch("rooms", Set(all.compactMap(\.directUser)))
+    }
+}

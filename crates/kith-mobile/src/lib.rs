@@ -6,6 +6,8 @@ mod android;
 mod client;
 mod composer;
 mod helpers;
+#[cfg(target_os = "ios")]
+mod ios;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 mod phone;
 mod types;

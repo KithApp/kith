@@ -1,0 +1,150 @@
+import KithCore
+import SwiftUI
+
+struct ConversationView: View {
+    let state: AppState
+    let chat: ChatModel
+    let conversation: Conversation
+    let placeholder: String
+    @State private var actions: ChatActions?
+    @State private var scroll = TimelineScroll()
+    @State private var highlighted: String?
+    @State private var unreadSeen: String?
+    @Environment(\.people) private var people
+
+    var body: some View {
+        let composer = conversation.composer
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                timeline
+                overlays
+            }
+            .frame(maxHeight: .infinity)
+            if conversation.rootId == nil, let typing = typingText(chat.typing.map { people?.name($0.id, $0.name) ?? $0.name }) {
+                Line(typing, style: .small)
+                    .padding(.horizontal, Sizes.padding)
+                    .padding(.vertical, Sizes.gap / 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let completion = composer.completion {
+                CompletionList(completion: completion) { composer.accept($0) }
+            }
+            if let error = composer.error {
+                KithText(error, style: .label, color: Palette.error)
+                    .padding(.horizontal, Sizes.padding)
+                    .padding(.vertical, Sizes.gap / 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if conversation.rootId == nil, chat.room.replacedBy != nil {
+                ReplacedBanner(state: state, room: chat.room)
+            } else if let recorder = composer.recorder {
+                VoiceBar(recorder: recorder, onDiscard: { composer.discardVoice() }, onSend: { composer.sendVoice() })
+            } else {
+                Composer(
+                    composer: composer,
+                    placeholder: placeholder,
+                    task: task,
+                    onAdd: { state.show(.add(composer)) },
+                    onEmoji: openPicker,
+                    onRecord: { startRecording(composer, state.toasts) }
+                )
+            }
+        }
+        .onAppear { if actions == nil { actions = ChatActions(state, chat, conversation) } }
+        .onChange(of: conversation.target) { _, _ in land() }
+        .onChange(of: conversation.rows) { _, rows in
+            land()
+            state.device?.calls.activities.uploads(rows, room: chat.room.name)
+        }
+        .onChange(of: composer.sent) { _, _ in scroll.toNewest() }
+    }
+
+    @ViewBuilder private var timeline: some View {
+        let empty = conversation.rootId == nil && conversation.reachedStart
+            && !conversation.rows.contains { $0.text != nil }
+        if empty {
+            RoomStart(state: state, room: chat.room)
+        } else if conversation.loaded, let actions {
+            TimelineTable(
+                state: state,
+                actions: actions,
+                rows: conversation.rows,
+                revealed: conversation.revealed,
+                expandedRuns: conversation.expandedRuns,
+                histories: chat.histories,
+                highlighted: highlighted,
+                reachedStart: conversation.reachedStart,
+                showThread: conversation.rootId == nil,
+                scroll: scroll,
+                onNearStart: { conversation.loadOlder() },
+                onNearEnd: { if conversation.focus != nil { conversation.loadNewer() } },
+                onReading: { last in
+                    if conversation.rootId == nil && conversation.focus == nil { chat.scrolledTo(last) }
+                }
+            )
+        } else {
+            MessageSkeleton().frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+
+    @ViewBuilder private var overlays: some View {
+        let newestFirst = Array(conversation.rows.reversed())
+        let unread = newestFirst.firstIndex { $0.text?.unreadStart == true }
+        VStack(spacing: 0) {
+            if let unread, let row = newestFirst[unread].text, unreadSeen != row.key {
+                if scroll.lastVisible < unread {
+                    UnreadBar(time: row.time) { conversation.jumpToUnread() }
+                } else {
+                    Color.clear.frame(height: 0).onAppear { unreadSeen = row.key }
+                }
+            }
+            Spacer(minLength: 0)
+            if scroll.firstVisible > 3 || conversation.focus != nil {
+                HStack {
+                    Spacer()
+                    IconButton(Icons.arrowDown, "Go to the newest message", selected: true) {
+                        if conversation.focus != nil { conversation.toNewest() } else { scroll.toNewest() }
+                    }
+                    .background(Palette.selected, in: Shapes.small)
+                    .padding(Sizes.padding)
+                }
+            }
+        }
+    }
+
+    private var task: ComposerTask? {
+        switch conversation.composer.target {
+        case .new: return nil
+        case .edit: return ComposerTask(icon: Icons.edit, title: "Edit message", text: "")
+        case .reply(let id):
+            let message = conversation.message(id.value)?.message
+            let text = message.map(plainOf)?.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init) ?? ""
+            return ComposerTask(icon: Icons.reply, title: "Reply to \(message?.senderName ?? "a message")", text: text)
+        }
+    }
+
+    private func openPicker() {
+        let composer = conversation.composer
+        state.show(
+            .picker(
+                PickerTarget(
+                    emoji: { composer.insert(insertedText($0)) },
+                    gif: { gif, view in state.sendGif(gif, view, chat.room, conversation) },
+                    sticker: { composer.sticker($0) }
+                )
+            )
+        )
+    }
+
+    private func land() {
+        guard let target = conversation.target,
+              let row = conversation.rows.lazy.compactMap(\.text).first(where: { $0.message.id.value == target })
+        else { return }
+        highlighted = row.key
+        conversation.landed()
+        Task {
+            try? await Task.sleep(for: .milliseconds(2500))
+            if highlighted == row.key { highlighted = nil }
+        }
+    }
+}
