@@ -45,10 +45,10 @@ use tokio::{
 
 use crate::{Error, Event};
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub use audio::Chime;
 pub use audio::settings::{DEFAULT_VOLUME, MAX_VOLUME};
 pub(crate) use audio::{CHANNELS, SAMPLE_RATE};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub use audio::{Chime, set_rings};
 pub(crate) use camera::watch as watch_camera;
 pub use devices::{CameraResolution, DeviceChoice, MediaDevice, MediaDevices};
 pub(crate) use devices::{choose as choose_devices, list as list_devices};

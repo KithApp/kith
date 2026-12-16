@@ -22,7 +22,11 @@ use crate::{
     media, mentions, threads,
 };
 
-use super::{OpenRoom, SEND_ACTION, UPLOAD_ACTION, event_id, report};
+use super::{
+    OpenRoom, SEND_ACTION, UPLOAD_ACTION,
+    edits::{self, Edit},
+    event_id, report,
+};
 
 const SHORTCODE_FIELDS: [&str; 2] = ["shortcode", "com.beeper.reaction.shortcode"];
 
@@ -109,26 +113,6 @@ pub(crate) async fn upload(
     media::upload(&timeline, source, caption, details).await
 }
 
-async fn is_media(timeline: &Timeline, id: &MessageId) -> bool {
-    let TimelineEventItemId::EventId(event_id) = &id.0 else {
-        return false;
-    };
-    timeline
-        .item_by_event_id(event_id)
-        .await
-        .is_some_and(|item| {
-            item.content().as_message().is_some_and(|message| {
-                matches!(
-                    message.msgtype(),
-                    MessageType::Image(_)
-                        | MessageType::Video(_)
-                        | MessageType::Audio(_)
-                        | MessageType::File(_)
-                )
-            })
-        })
-}
-
 fn reaction_extra(emoji: &Emoji) -> Option<serde_json::Map<String, serde_json::Value>> {
     let shortcode = emoji
         .shortcode
@@ -185,18 +169,32 @@ impl OpenRoom {
         &self,
         id: MessageId,
         body: String,
-        mentions: Vec<Mention>,
+        drafted: Vec<Mention>,
         events: &UnboundedSender<Event>,
     ) {
         let packs = self.packs.clone();
         let thread = self.threads.timeline();
         self.spawn("edit the message", events, move |timeline| async move {
             let timeline = threads::owner(timeline, thread, &id).await;
-            let (message, mentions) = compose(&timeline, &packs, &body, &mentions).await;
-            let content = if is_media(&timeline, &id).await {
-                let MessageType::Text(text) = message else {
-                    return Ok(());
-                };
+            let (message, mentions) = compose(&timeline, &packs, &body, &drafted).await;
+            let MessageType::Text(text) = message else {
+                return Ok(());
+            };
+            let item = edits::find(&timeline, &id).await;
+            let original = item.as_ref().and_then(|item| item.content().as_message());
+            let edit = Edit {
+                typed: &body,
+                drafted: &drafted,
+                body: &text.body,
+                formatted: text.formatted.as_ref(),
+                mentions: &mentions,
+            };
+            if original
+                .is_some_and(|original| !edit.changes(original.msgtype(), original.mentions()))
+            {
+                return Ok(());
+            }
+            let content = if original.is_some_and(|original| edits::is_media(original.msgtype())) {
                 EditedContent::MediaCaption {
                     caption: Some(text.body).filter(|caption| !caption.trim().is_empty()),
                     formatted_caption: text.formatted,
@@ -204,7 +202,8 @@ impl OpenRoom {
                 }
             } else {
                 EditedContent::RoomMessage(
-                    RoomMessageEventContentWithoutRelation::new(message).add_mentions(mentions),
+                    RoomMessageEventContentWithoutRelation::new(MessageType::Text(text))
+                        .add_mentions(mentions),
                 )
             };
             timeline.edit(&id.0, content).await

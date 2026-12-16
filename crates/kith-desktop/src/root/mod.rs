@@ -20,6 +20,7 @@ use crate::{
     icons,
     login::{Answered, AuthDialog, LockedView, LoginView, QrClosed, QrDialog, UnlockView},
     logo,
+    motion::Wheel,
     settings::{
         AddAccount, EditProfile, GifSettings, OpenSettings, Section, Settings, SettingsEvent,
         SettingsView, VoiceSettings,
@@ -67,6 +68,7 @@ pub struct Root {
     locked: Option<Entity<LockedView>>,
     emoji_dialog: bool,
     focus_handle: FocusHandle,
+    wheel: Wheel,
     _focus_lost: Subscription,
     font_fallbacks: Option<FontFallbacks>,
     _settings_subscription: Option<Subscription>,
@@ -106,6 +108,7 @@ impl Root {
         Self {
             emoji_dialog: false,
             focus_handle,
+            wheel: Wheel::new(),
             _focus_lost: focus_lost,
             client,
             title_bar,
@@ -364,6 +367,7 @@ impl Render for Root {
             .flex_col()
             .size_full()
             .child(crate::ui::track_presses())
+            .child(self.wheel.listen())
             .key_context(CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {

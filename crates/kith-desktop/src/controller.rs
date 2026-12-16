@@ -263,12 +263,13 @@ impl Controller {
                         direct,
                         cx,
                     );
-                    if cx.global::<Settings>().notification_sounds {
-                        let sound = if invite {
-                            Chime::Invite
-                        } else {
-                            Chime::Message
-                        };
+                    let settings = cx.global::<Settings>();
+                    let (sound, wanted) = if invite {
+                        (Chime::Invite, settings.invite_sounds)
+                    } else {
+                        (Chime::Message, settings.message_sounds)
+                    };
+                    if wanted && settings.plays_notification_sounds() {
                         sound.play();
                     }
                     let room_id = if invite {

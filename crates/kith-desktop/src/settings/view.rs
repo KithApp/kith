@@ -47,6 +47,7 @@ pub enum Section {
     Identity,
     BlockLists,
     Appearance,
+    Customization,
     Notifications,
     Voice,
     Gifs,
@@ -76,6 +77,7 @@ const NAV_GROUPS: [(&str, &[NavItem]); 2] = [
         "App",
         &[
             (Section::Appearance, "Appearance"),
+            (Section::Customization, "Customization"),
             (Section::Notifications, "Notifications"),
             (Section::Voice, "Voice and video"),
             (Section::Gifs, "GIFs"),
@@ -222,6 +224,7 @@ impl SettingsView {
         self.client
             .set_privacy(settings.read_receipts, settings.typing_notices);
         self.client.set_shows_notifications(settings.notifications);
+        kith_core::set_rings(settings.call_sounds);
         self.client
             .set_hides_address(settings.hide_address_in_calls, settings.hide_address);
         self.status = settings

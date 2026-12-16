@@ -1,3 +1,4 @@
+mod chime;
 mod controls;
 mod elsewhere;
 pub mod incoming;
@@ -22,9 +23,11 @@ use kith_core::{CallState, Client, IncomingCall, RoomSummary};
 use crate::{
     avatar::Avatars,
     icons::{self, Icon},
+    settings::Settings,
     theme,
     ui::tooltip,
 };
+use chime::{Audio, chime};
 use stage::CallStage;
 
 pub use elsewhere::{Elsewhere, ToggleSounds};
@@ -94,6 +97,7 @@ pub struct CallView {
     clock: Option<Entity<panel::CallClock>>,
     muted: bool,
     deafened: bool,
+    asked: Option<Audio>,
 }
 
 impl EventEmitter<ShowCall> for CallView {}
@@ -132,6 +136,7 @@ impl CallView {
             clock: None,
             muted: false,
             deafened: false,
+            asked: None,
         }
     }
 
@@ -173,8 +178,12 @@ impl CallView {
                 }
             }
         }
+        if !new_call {
+            self.answer_asked(state.as_ref(), cx);
+        }
         self.state = state;
         if new_call {
+            self.asked = None;
             self.video_shown = true;
         }
         self.sync_video();
@@ -255,7 +264,22 @@ impl CallView {
         muted || deafened
     }
 
-    fn audio(&self) -> (bool, bool) {
+    fn answer_asked(&mut self, state: Option<&CallState>, cx: &App) {
+        let Some(audio) = state.map(|state| (state.muted, state.deafened)) else {
+            return;
+        };
+        if self.asked != Some(audio) {
+            return;
+        }
+        self.asked = None;
+        if cx.global::<Settings>().mute_sounds
+            && let Some(chime) = chime(self.audio(), audio)
+        {
+            chime.play();
+        }
+    }
+
+    fn audio(&self) -> Audio {
         self.state
             .as_ref()
             .map_or((self.muted, self.deafened), |state| {
@@ -271,6 +295,7 @@ impl CallView {
         self.muted = !self.audio().0;
         if self.state.is_some() {
             self.client.set_muted(self.muted);
+            self.asked = Some((self.muted, self.audio().1));
         }
         cx.notify();
     }
@@ -279,6 +304,7 @@ impl CallView {
         self.deafened = !self.audio().1;
         if self.state.is_some() {
             self.client.set_deafened(self.deafened);
+            self.asked = Some((self.audio().0, self.deafened));
         }
         cx.notify();
     }

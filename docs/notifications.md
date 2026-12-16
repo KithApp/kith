@@ -22,7 +22,7 @@ The **Inbox** collects your mentions and notifications from all rooms, so you ca
 
 ## On a computer
 
-Kith notifies you as long as it runs, also with its window closed. Set your status to **Do not disturb** for some quiet.
+Kith notifies you as long as it runs, also with its window closed. Set your status to **Do not disturb** for some quiet. Under **Settings**, **Customization** you choose which sounds Kith plays.
 
 ## On Android
 

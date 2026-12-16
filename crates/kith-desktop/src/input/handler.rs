@@ -1,8 +1,12 @@
-use std::ops::Range;
+use std::{ops::Range, time::Instant};
 
 use gpui::{Bounds, Context, EntityInputHandler, Pixels, Point, UTF16Selection, Window, point};
 
-use super::{TextInput, text::normalize_newlines};
+use super::{
+    TextInput,
+    history::{Change, History, Snapshot},
+    text::normalize_newlines,
+};
 
 impl TextInput {
     pub(super) fn replace_selection(
@@ -11,7 +15,71 @@ impl TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.replace_text_in_range(None, text, window, cx);
+        self.record(Change::Single, text);
+        self.replace(None, text, window, cx);
+    }
+
+    pub(super) fn replace(
+        &mut self,
+        range_utf16: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = normalize_newlines(text, self.multi_line);
+        let range = self.target_range(range_utf16.as_ref());
+        self.splice_content(&range, &text);
+        let cursor = range.start + text.len();
+        self.selected_range = cursor..cursor;
+        self.selection_reversed = false;
+        self.marked_range = None;
+        window.notify_text_input_changed(&self.focus_handle);
+        cx.notify();
+    }
+
+    pub(super) fn record(&mut self, change: Change, text: &str) {
+        self.restored = false;
+        if self.masked {
+            return;
+        }
+        let now = Instant::now();
+        if self.marked_range.is_some() {
+            self.history.keep_group(now);
+        } else {
+            self.history.record(self.snapshot(), change, text, now);
+        }
+    }
+
+    pub(super) fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            content: self.content.clone(),
+            selected_range: self.selected_range.clone(),
+            selection_reversed: self.selection_reversed,
+        }
+    }
+
+    pub(super) fn restore(
+        &mut self,
+        step: Option<Snapshot>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(step) = step else {
+            return;
+        };
+        self.content = step.content;
+        self.selected_range = step.selected_range;
+        self.selection_reversed = step.selection_reversed;
+        self.scroll_to_cursor = true;
+        self.vertical_goal = None;
+        self.restored = true;
+        window.notify_text_input_changed(&self.focus_handle);
+        cx.notify();
+    }
+
+    pub(super) fn forget_history(&mut self) {
+        self.history = History::default();
+        self.restored = false;
     }
 
     fn offset_from_utf16(&self, offset: usize) -> usize {
@@ -101,15 +169,8 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let text = normalize_newlines(text, self.multi_line);
-        let range = self.target_range(range_utf16.as_ref());
-        self.splice_content(&range, &text);
-        let cursor = range.start + text.len();
-        self.selected_range = cursor..cursor;
-        self.selection_reversed = false;
-        self.marked_range = None;
-        window.notify_text_input_changed(&self.focus_handle);
-        cx.notify();
+        self.record(Change::Typing, text);
+        self.replace(range_utf16, text, window, cx);
     }
 
     fn replace_and_mark_text_in_range(
@@ -120,6 +181,7 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.record(Change::Typing, text);
         let text = normalize_newlines(text, self.multi_line);
         let range = self.target_range(range_utf16.as_ref());
         self.splice_content(&range, &text);

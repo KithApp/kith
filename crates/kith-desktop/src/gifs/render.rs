@@ -115,7 +115,7 @@ impl Render for GifBrowser {
         };
         let content = match instead {
             Some(sidebar) => div().flex_1().min_h_0().child(sidebar).into_any_element(),
-            None => self.render_grid(cx),
+            None => self.render_grid(window, cx),
         };
         div()
             .id("gif-browser")

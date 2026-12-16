@@ -133,14 +133,6 @@ impl SettingsView {
                             |s| &mut s.animate_gifs,
                             cx,
                         ),
-                        toggle(
-                            "animations",
-                            "Animations",
-                            "Pictures, messages and call tiles move to their new place.",
-                            settings.animations,
-                            |s| &mut s.animations,
-                            cx,
-                        ),
                     ],
                 ),
                 group(

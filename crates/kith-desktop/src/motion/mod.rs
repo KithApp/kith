@@ -2,12 +2,15 @@
 mod portal;
 #[cfg(target_os = "windows")]
 mod registry;
+mod wheel;
 
 use std::time::{Duration, Instant};
 
 use gpui::{App, Bounds, Global, Pixels, point, px, size};
 
 use crate::settings::Settings;
+
+pub use wheel::Wheel;
 
 pub const PICTURE_OPENS: Duration = Duration::from_millis(220);
 pub const PICTURE_CLOSES: Duration = Duration::from_millis(180);

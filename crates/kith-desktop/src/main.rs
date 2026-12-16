@@ -106,6 +106,7 @@ fn main() -> ExitCode {
         reports::send_waiting(&client, settings.problem_reports == Some(true));
         client.set_privacy(settings.read_receipts, settings.typing_notices);
         client.set_shows_notifications(settings.notifications);
+        kith_core::set_rings(settings.call_sounds);
         client.set_hides_address(settings.hide_address_in_calls, settings.hide_address);
         client.set_call_devices(settings.device_choice());
         cx.set_global(settings);

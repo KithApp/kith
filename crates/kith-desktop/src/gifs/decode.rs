@@ -12,26 +12,15 @@ const BYTES_PER_PIXEL: usize = 4;
 const MIN_FRAME_DELAY_MS: u32 = 20;
 const DEFAULT_FRAME_DELAY_MS: u32 = 100;
 
-pub struct Decoded {
-    pub image: Arc<RenderImage>,
-    pub bytes: usize,
-}
-
 struct Frames {
     frames: Vec<(RgbaImage, u32)>,
     bytes: usize,
     step: usize,
     seen: usize,
-    width: u32,
 }
 
 impl Frames {
     fn push(&mut self, image: RgbaImage, delay_ms: u32) {
-        let delay_ms = if delay_ms < MIN_FRAME_DELAY_MS {
-            DEFAULT_FRAME_DELAY_MS
-        } else {
-            delay_ms
-        };
         let keep = self.seen.is_multiple_of(self.step);
         self.seen += 1;
         if !keep {
@@ -40,7 +29,6 @@ impl Frames {
             }
             return;
         }
-        let image = scale(image, self.width);
         self.bytes += image.len();
         self.frames.push((image, delay_ms));
         if self.bytes > FRAME_BUDGET_BYTES && self.frames.len() > 1 {
@@ -51,54 +39,72 @@ impl Frames {
     }
 }
 
-pub fn decode(bytes: &[u8], width: u32) -> Option<Decoded> {
+pub fn decode(bytes: &[u8], width: u32) -> Option<Arc<RenderImage>> {
     let mut frames = Frames {
         frames: Vec::new(),
         bytes: 0,
         step: 1,
         seen: 0,
-        width: width.max(1),
     };
-    match image::guess_format(bytes).ok()? {
-        ImageFormat::Gif => animate(GifDecoder::new(Cursor::new(bytes)).ok()?, &mut frames)?,
-        ImageFormat::WebP => {
-            let decoder = WebPDecoder::new(Cursor::new(bytes)).ok()?;
-            if decoder.has_animation() {
-                animate(decoder, &mut frames)?;
-            } else {
-                frames.push(image::load_from_memory(bytes).ok()?.into_rgba8(), 0);
-            }
-        }
-        _ => frames.push(image::load_from_memory(bytes).ok()?.into_rgba8(), 0),
-    }
+    each_frame(bytes, width, |image, delay_ms| {
+        frames.push(image, delay_ms);
+        true
+    });
     if frames.frames.is_empty() {
         return None;
     }
-    let bytes = frames.bytes;
     let frames: Vec<Frame> = frames
         .frames
         .into_iter()
-        .map(|(mut image, delay_ms)| {
-            for pixel in image.as_chunks_mut::<BYTES_PER_PIXEL>().0 {
-                pixel.swap(0, 2);
-            }
+        .map(|(image, delay_ms)| {
             Frame::from_parts(image, 0, 0, Delay::from_numer_denom_ms(delay_ms, 1))
         })
         .collect();
-    Some(Decoded {
-        image: Arc::new(RenderImage::new(frames)),
-        bytes,
-    })
+    Some(Arc::new(RenderImage::new(frames)))
 }
 
-fn animate<'a>(decoder: impl AnimationDecoder<'a>, frames: &mut Frames) -> Option<()> {
-    for frame in decoder.into_frames() {
-        let frame = frame.ok()?;
+pub(super) fn each_frame(bytes: &[u8], width: u32, mut visit: impl FnMut(RgbaImage, u32) -> bool) {
+    let mut show = |image: RgbaImage, delay_ms: u32| {
+        let mut image = scale(image, width.max(1));
+        for pixel in image.as_chunks_mut::<BYTES_PER_PIXEL>().0 {
+            pixel.swap(0, 2);
+        }
+        let delay_ms = if delay_ms < MIN_FRAME_DELAY_MS {
+            DEFAULT_FRAME_DELAY_MS
+        } else {
+            delay_ms
+        };
+        visit(image, delay_ms)
+    };
+    let reader = Cursor::new(bytes);
+    match image::guess_format(bytes) {
+        Ok(ImageFormat::Gif) => {
+            if let Ok(decoder) = GifDecoder::new(reader) {
+                animate(decoder, show);
+            }
+        }
+        Ok(ImageFormat::WebP)
+            if let Ok(decoder) = WebPDecoder::new(reader)
+                && decoder.has_animation() =>
+        {
+            animate(decoder, show);
+        }
+        _ => {
+            if let Ok(image) = image::load_from_memory(bytes) {
+                show(image.into_rgba8(), 0);
+            }
+        }
+    }
+}
+
+fn animate<'a>(decoder: impl AnimationDecoder<'a>, mut show: impl FnMut(RgbaImage, u32) -> bool) {
+    for frame in decoder.into_frames().map_while(Result::ok) {
         let (numerator, denominator) = frame.delay().numer_denom_ms();
         let delay_ms = numerator.checked_div(denominator).unwrap_or(0);
-        frames.push(frame.into_buffer(), delay_ms);
+        if !show(frame.into_buffer(), delay_ms) {
+            return;
+        }
     }
-    Some(())
 }
 
 fn scale(image: RgbaImage, width: u32) -> RgbaImage {
@@ -151,7 +157,6 @@ mod tests {
             bytes: 0,
             step: 1,
             seen: 0,
-            width: side,
         };
         for _ in 0..40 {
             frames.push(RgbaImage::new(side, side), 50);

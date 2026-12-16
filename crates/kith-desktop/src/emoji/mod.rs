@@ -345,7 +345,7 @@ fn decode(bytes: &[u8], size: u32) -> Option<Arc<RenderImage>> {
         image::guess_format(bytes),
         Ok(ImageFormat::Gif | ImageFormat::WebP)
     ) {
-        return gifs::decode(bytes, ANIMATED_PIXELS).map(|decoded| decoded.image);
+        return gifs::decode(bytes, ANIMATED_PIXELS);
     }
     let image = image::load_from_memory(bytes).ok()?;
     let mut image = if image.width() > size || image.height() > size {

@@ -5,6 +5,7 @@ mod admin;
 mod appearance;
 mod block_lists;
 pub mod controls;
+mod customization;
 mod emoji;
 mod encryption;
 mod gifs;
@@ -66,6 +67,11 @@ pub struct Settings {
     pub show_avatars: bool,
     pub animate_gifs: bool,
     pub animations: bool,
+    pub smooth_scrolling: bool,
+    pub message_sounds: bool,
+    pub invite_sounds: bool,
+    pub call_sounds: bool,
+    pub mute_sounds: bool,
     pub show_unjoined_channels: bool,
     pub hide_muted_rooms: bool,
     pub show_members: bool,
@@ -105,6 +111,11 @@ impl Default for Settings {
             show_avatars: true,
             animate_gifs: true,
             animations: true,
+            smooth_scrolling: true,
+            message_sounds: true,
+            invite_sounds: true,
+            call_sounds: true,
+            mute_sounds: true,
             show_unjoined_channels: true,
             hide_muted_rooms: false,
             show_members: true,
@@ -136,6 +147,10 @@ pub fn apply_problem_reports(client: &kith_core::Client, allowed: bool) {
 impl Global for Settings {}
 
 impl Settings {
+    pub fn plays_notification_sounds(&self) -> bool {
+        self.notifications && self.notification_sounds
+    }
+
     pub fn device_choice(&self) -> kith_core::DeviceChoice {
         kith_core::DeviceChoice {
             microphone: self.call_microphone.as_deref().map(Into::into),
@@ -217,7 +232,7 @@ mod tests {
         assert_eq!(settings.text_size, MAX_TEXT_SIZE);
         assert!(!settings.notifications);
         assert!(settings.read_receipts);
-        assert!(settings.animations);
+        assert!(settings.animations && settings.smooth_scrolling && settings.mute_sounds);
         assert_eq!(settings.font_family, theme::TEXT_FONT);
     }
 

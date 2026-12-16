@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Kith uses the same keys on Linux, Windows and macOS. On a Mac, too, it is ++ctrl++ and not ++cmd++. The list is also in Kith under **Settings**, **Keyboard shortcuts**.
+Kith uses the same keys on Linux, Windows and macOS. On a Mac, too, it is ++ctrl++ and not ++cmd++. Only undo and redo also work with ++cmd+z++ and ++cmd+shift+z++. The list is also in Kith under **Settings**, **Keyboard shortcuts**.
 
 ## Navigation
 
@@ -26,6 +26,8 @@ In ++ctrl+k++, start with `#` for rooms, `@` for people or `*` for spaces.
 | ++shift+enter++ | New line |
 | ++up++ / ++ctrl+up++ | Edit your last message, from an empty message box |
 | ++ctrl+v++ | Paste text, images or files |
+| ++ctrl+z++ | Undo what you typed |
+| ++ctrl+shift+z++ / ++ctrl+y++ | Redo what you undid |
 | ++ctrl+shift+r++ | Record a voice message |
 | ++ctrl+shift+g++ | Open the GIF browser |
 | ++escape++ | Cancel a reply or edit, close a dialog |

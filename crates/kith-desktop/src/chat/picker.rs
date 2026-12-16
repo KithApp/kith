@@ -129,11 +129,12 @@ impl ChatView {
         cx: &mut Context<Self>,
     ) -> bool {
         let tone = cx.global::<EmojiStore>().settings().skin_tone;
-        let (text, cursor) = {
+        let (text, cursor, restored) = {
             let composer = composer.read(cx);
-            (composer.text().to_string(), composer.cursor())
+            let text = composer.text().to_string();
+            (text, composer.cursor(), composer.was_restored())
         };
-        if let Some((range, emoji)) = finished_shortcode(&text, cursor, tone) {
+        if !restored && let Some((range, emoji)) = finished_shortcode(&text, cursor, tone) {
             self.completion = None;
             composer.update(cx, |composer, cx| {
                 composer.replace_range(range, emoji, window, cx)

@@ -16,7 +16,9 @@ use matrix_sdk::ruma::{
         },
     },
 };
-use matrix_sdk_ui::timeline::{PollState, Timeline, TimelineEventItemId};
+use matrix_sdk_ui::timeline::{
+    MsgLikeKind, PollState, Timeline, TimelineEventItemId, TimelineItemContent,
+};
 use rustc_hash::FxHashSet;
 
 use crate::MessageId;
@@ -159,6 +161,14 @@ pub(crate) async fn send(timeline: &Timeline, command: PollCommand) -> Result<()
             question,
             answers,
         } => {
+            let item = crate::timeline::find(timeline, &id).await;
+            if let Some(TimelineItemContent::MsgLike(content)) =
+                item.as_ref().map(|item| item.content())
+                && let MsgLikeKind::Poll(poll) = &content.kind
+                && offers(poll, &question, &answers)
+            {
+                return Ok(());
+            }
             let fallback_text = fallback_text(&question, &answers);
             let new_content = start(question, answers)?.poll_start;
             let edited = EditedContent::PollStart {
@@ -177,6 +187,16 @@ pub(crate) async fn send(timeline: &Timeline, command: PollCommand) -> Result<()
         .await
         .map(drop)
         .map_err(PollError::Matrix)
+}
+
+fn offers(poll: &PollState, question: &str, answers: &[String]) -> bool {
+    let poll = poll.results();
+    *name_or(&poll.question, UNTITLED) == *question
+        && poll
+            .answers
+            .iter()
+            .map(|answer| name_or(&answer.text, BLANK_ANSWER))
+            .eq(answers.iter().map(|answer| Arc::from(answer.as_str())))
 }
 
 fn event_id(id: &MessageId) -> Result<matrix_sdk::ruma::OwnedEventId, PollError> {

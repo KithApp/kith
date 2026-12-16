@@ -95,8 +95,6 @@ pub use account::{
 pub use admin::{AdminCommand, AdminConnection, AdminEvent, AdminUser};
 pub use attachment::decode_blurhash;
 pub use auth::{AuthAnswer, AuthPrompt, AuthStage, Policy};
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub use calls::Chime;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub use calls::phone;
 pub use calls::{
@@ -106,6 +104,8 @@ pub use calls::{
     PersonVolume, ScreenShare, ShareAudio, ShareFrameRate, ShareOptions, ShareResolution,
     ShareSettings, ShareSource, VideoFeed, VideoFrame,
 };
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub use calls::{Chime, set_rings};
 pub use client::Client;
 pub use composer::{
     CommandAction, Composed, SUGGESTION_LIMIT, SlashCommand, Suggestion, command_query,

@@ -1,5 +1,9 @@
 use std::{
-    sync::{Mutex, PoisonError, mpsc},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -18,41 +22,78 @@ use crate::{
 const RINGTONE: &[u8] = include_bytes!("../../../../../assets/sounds/raw/ringtone.ogg");
 const MESSAGE: &[u8] = include_bytes!("../../../../../assets/sounds/raw/message.ogg");
 const INVITE: &[u8] = include_bytes!("../../../../../assets/sounds/raw/invite.ogg");
+const MUTE: &[u8] = include_bytes!("../../../../../assets/sounds/raw/mute.ogg");
+const UNMUTE: &[u8] = include_bytes!("../../../../../assets/sounds/raw/unmute.ogg");
+const DEAFEN: &[u8] = include_bytes!("../../../../../assets/sounds/raw/deafen.ogg");
+const UNDEAFEN: &[u8] = include_bytes!("../../../../../assets/sounds/raw/undeafen.ogg");
 const LONGEST_SECONDS: usize = 20;
 const VOLUME: f32 = 0.5;
 const QUIET_AFTER_A_SOUND: Duration = Duration::from_secs(3);
 const OUTPUT_DELAY: Duration = Duration::from_millis(300);
+const LONGEST_CHIME: Duration = Duration::from_secs(4);
+const FADE: Duration = Duration::from_millis(30);
 
 static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+
+static RINGS: AtomicBool = AtomicBool::new(true);
+static PLAYING: Mutex<Option<mpsc::Sender<()>>> = Mutex::new(None);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chime {
     Message,
     Invite,
+    Call,
+    Mute,
+    Unmute,
+    Deafen,
+    Undeafen,
 }
 
 impl Chime {
     pub fn play(self) {
-        let now = Instant::now();
-        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
-        if !is_due(*last, now) {
-            return;
+        if matches!(self, Self::Message | Self::Invite) {
+            let now = Instant::now();
+            let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+            if !is_due(*last, now) {
+                return;
+            }
+            *last = Some(now);
         }
-        *last = Some(now);
-        drop(last);
-        let bytes = match self {
-            Self::Message => MESSAGE,
-            Self::Invite => INVITE,
-        };
+        self.preview();
+    }
+
+    pub fn preview(self) {
+        let (playing, replaced) = mpsc::channel();
+        *PLAYING.lock().unwrap_or_else(PoisonError::into_inner) = Some(playing);
+        let bytes = self.bytes();
         thread::spawn(move || {
             let sound = samples(bytes);
-            let length = sound.len() / CHANNELS;
-            if let Ok(_stream) = play(sound, false) {
-                let seconds = length as f64 / f64::from(SAMPLE_RATE);
-                thread::sleep(Duration::from_secs_f64(seconds) + OUTPUT_DELAY);
+            let seconds = (sound.len() / CHANNELS) as f64 / f64::from(SAMPLE_RATE);
+            let length = (Duration::from_secs_f64(seconds) + OUTPUT_DELAY).min(LONGEST_CHIME);
+            let fades = Arc::new(AtomicBool::new(false));
+            if let Ok(_stream) = play(sound, false, fades.clone()) {
+                let _ = replaced.recv_timeout(length);
+                fades.store(true, Ordering::Relaxed);
+                thread::sleep(FADE + OUTPUT_DELAY);
             }
         });
     }
+
+    fn bytes(self) -> &'static [u8] {
+        match self {
+            Self::Message => MESSAGE,
+            Self::Invite => INVITE,
+            Self::Call => RINGTONE,
+            Self::Mute => MUTE,
+            Self::Unmute => UNMUTE,
+            Self::Deafen => DEAFEN,
+            Self::Undeafen => UNDEAFEN,
+        }
+    }
+}
+
+pub fn set_rings(rings: bool) {
+    RINGS.store(rings, Ordering::Relaxed);
 }
 
 fn is_due(last: Option<Instant>, now: Instant) -> bool {
@@ -66,8 +107,11 @@ pub struct Ringtone {
 impl Ringtone {
     pub fn start() -> Self {
         let (playing, stopped) = mpsc::channel();
+        if !RINGS.load(Ordering::Relaxed) {
+            return Self { _playing: playing };
+        }
         thread::spawn(move || {
-            if let Ok(_stream) = play(samples(RINGTONE), true) {
+            if let Ok(_stream) = play(samples(RINGTONE), true, Arc::default()) {
                 let _ = stopped.recv();
             }
         });
@@ -75,7 +119,11 @@ impl Ringtone {
     }
 }
 
-fn play(sound: Vec<i16>, repeats: bool) -> Result<cpal::Stream, cpal::Error> {
+fn play(
+    sound: Vec<i16>,
+    repeats: bool,
+    fades: Arc<AtomicBool>,
+) -> Result<cpal::Stream, cpal::Error> {
     let device = devices::find(
         Direction::Output,
         devices::chosen(Direction::Output).as_deref(),
@@ -86,18 +134,24 @@ fn play(sound: Vec<i16>, repeats: bool) -> Result<cpal::Stream, cpal::Error> {
     let step = f64::from(SAMPLE_RATE) / f64::from(config.sample_rate);
     let length = (sound.len() / CHANNELS) as f64;
     let mut position = 0.0;
+    let mut level = 1.0;
+    let fall = 1.0 / (FADE.as_secs_f32() * config.sample_rate as f32);
     let stream = device.build_output_stream(
         config,
         move |samples: &mut [f32], _| {
             let gain = VOLUME * settings::output_gain();
+            let fades = fades.load(Ordering::Relaxed);
             for frame in samples.chunks_mut(channels) {
                 if position >= length {
                     frame.fill(0.0);
                     continue;
                 }
+                if fades {
+                    level = f32::max(level - fall, 0.0);
+                }
                 let heard = frame_at(&sound, position);
                 for (channel, sample) in frame.iter_mut().enumerate() {
-                    *sample = heard[channel % CHANNELS] * gain;
+                    *sample = heard[channel % CHANNELS] * gain * level;
                 }
                 position += step;
                 if repeats {
@@ -148,6 +202,10 @@ mod tests {
         for sound in [MESSAGE, INVITE] {
             let length = samples(sound).len() / CHANNELS;
             assert!((SAMPLE_RATE as usize..2 * SAMPLE_RATE as usize).contains(&length));
+        }
+        for sound in [MUTE, UNMUTE, DEAFEN, UNDEAFEN] {
+            let length = samples(sound).len() / CHANNELS;
+            assert!((1..SAMPLE_RATE as usize).contains(&length));
         }
         let now = Instant::now();
         assert!(is_due(None, now));

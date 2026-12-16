@@ -117,7 +117,9 @@ impl ChatView {
         }
         let empty = composer.read(cx).text().is_empty();
         if empty {
-            self.clear_mentions();
+            if !composer.read(cx).has_history() {
+                self.clear_mentions();
+            }
             self.store_draft(cx);
         }
         if self.is_restored_draft(composer.read(cx).text()) {
@@ -195,10 +197,11 @@ impl ChatView {
             return;
         }
         let body = composer.read(cx).text().trim().to_string();
-        if self.open_room.is_none() || (body.is_empty() && self.pending.is_empty()) {
+        let sends_files = !self.pending.is_empty() && !matches!(self.compose, Compose::Edit { .. });
+        if self.open_room.is_none() || (body.is_empty() && !sends_files) {
             return;
         }
-        if !self.pending.is_empty() && !matches!(self.compose, Compose::Edit { .. }) {
+        if sends_files {
             self.send_after_probe = self.is_probing();
             if self.send_after_probe {
                 return;

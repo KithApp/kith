@@ -1,6 +1,7 @@
 mod editing;
 mod element;
 mod handler;
+mod history;
 mod layout;
 mod text;
 
@@ -14,6 +15,7 @@ use gpui::{
 use crate::theme;
 use editing::Motion;
 use element::TextElement;
+use history::{Change, History};
 use layout::TextLayout;
 pub use text::word_at;
 use text::{MASK, masked_offset, unmasked_offset};
@@ -52,7 +54,10 @@ actions!(
         SelectAll,
         Paste,
         Cut,
+        CutOrDelete,
         Copy,
+        Undo,
+        Redo,
         Submit,
         Newline
     ]
@@ -84,6 +89,8 @@ pub struct TextInput {
     scroll_to_cursor: bool,
     vertical_goal: Option<Pixels>,
     is_selecting: bool,
+    history: History,
+    restored: bool,
 }
 
 pub fn bind_keys(cx: &mut App) {
@@ -91,8 +98,11 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("backspace", Backspace, context),
         KeyBinding::new("delete", Delete, context),
+        KeyBinding::new("shift-backspace", Backspace, context),
         KeyBinding::new("ctrl-backspace", DeleteWordLeft, context),
+        KeyBinding::new("ctrl-shift-backspace", DeleteWordLeft, context),
         KeyBinding::new("ctrl-delete", DeleteWordRight, context),
+        KeyBinding::new("ctrl-shift-delete", DeleteWordRight, context),
         KeyBinding::new("left", Left, context),
         KeyBinding::new("right", Right, context),
         KeyBinding::new("up", Up, context),
@@ -117,9 +127,21 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-v", Paste, context),
         KeyBinding::new("ctrl-x", Cut, context),
         KeyBinding::new("ctrl-c", Copy, context),
+        KeyBinding::new("ctrl-z", Undo, context),
+        KeyBinding::new("ctrl-shift-z", Redo, context),
+        KeyBinding::new("ctrl-y", Redo, context),
         KeyBinding::new("enter", Submit, context),
         KeyBinding::new("shift-enter", Newline, context),
     ]);
+    if cfg!(target_os = "macos") {
+        cx.bind_keys([
+            KeyBinding::new("shift-delete", Delete, context),
+            KeyBinding::new("cmd-z", Undo, context),
+            KeyBinding::new("cmd-shift-z", Redo, context),
+        ]);
+    } else {
+        cx.bind_keys([KeyBinding::new("shift-delete", CutOrDelete, context)]);
+    }
 }
 
 impl TextInput {
@@ -156,6 +178,8 @@ impl TextInput {
             scroll_to_cursor: false,
             vertical_goal: None,
             is_selecting: false,
+            history: History::default(),
+            restored: false,
         }
     }
 
@@ -191,6 +215,7 @@ impl TextInput {
         self.selection_reversed = false;
         self.marked_range = None;
         self.scroll_offset = Point::default();
+        self.forget_history();
         window.notify_text_input_changed(&self.focus_handle);
         cx.notify();
     }
@@ -211,14 +236,24 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         self.marked_range = None;
+        self.record(Change::Single, text);
         self.selected_range = range;
-        self.replace_selection(text, window, cx);
+        self.replace(None, text, window, cx);
     }
 
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.marked_range = None;
         self.selected_range = 0..self.content.len();
         self.replace_selection(text, window, cx);
+        self.forget_history();
+    }
+
+    pub fn has_history(&self) -> bool {
+        !self.history.is_empty()
+    }
+
+    pub fn was_restored(&self) -> bool {
+        self.restored
     }
 
     fn display_text(&self) -> SharedString {
@@ -289,6 +324,9 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::select_all))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
+            .on_action(cx.listener(Self::cut_or_delete))
+            .on_action(cx.listener(Self::undo))
+            .on_action(cx.listener(Self::redo))
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::submit))
             .on_action(cx.listener(Self::newline))

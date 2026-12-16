@@ -4,6 +4,7 @@ mod header;
 mod klipy;
 mod layout;
 mod navigation;
+mod player;
 mod previews;
 mod render;
 mod sidebar;
@@ -17,7 +18,7 @@ use std::{
 
 use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle,
-    SharedString, Subscription, Window, point, px,
+    SharedString, Subscription, Task, Window, point, px,
 };
 use kith_core::{Client, Collection, Gif, GifCommand, GifEvent, GifLibrary, ImportReport};
 use rustc_hash::FxHashMap;
@@ -92,6 +93,7 @@ pub struct GifBrowser {
     selection: Option<FxHashMap<Arc<str>, Gif>>,
     klipy: Klipy,
     previews: Previews,
+    next_frame: Option<Task<()>>,
     scroll: ScrollHandle,
     tagging: Option<Tagging>,
     tag_editor: Option<TagEditor>,
@@ -171,6 +173,7 @@ impl GifBrowser {
             selection: None,
             klipy: Klipy::default(),
             previews: Previews::default(),
+            next_frame: None,
             scroll: ScrollHandle::new(),
             tagging: None,
             tag_editor: None,
@@ -280,7 +283,8 @@ impl GifBrowser {
         self.selection = None;
         self.armed_delete = None;
         self.armed_clear = false;
-        grid::release(self.previews.shrink(), window, cx);
+        self.previews.shrink();
+        self.next_frame = None;
         self.items = Vec::new();
         self.layout = Masonry::default();
         self.search

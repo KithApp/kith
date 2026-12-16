@@ -38,9 +38,9 @@ use phone::Open;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub(super) use phone::Ringtone;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub use sounds::Chime;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(super) use sounds::Ringtone;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub use sounds::{Chime, set_rings};
 
 pub(crate) const SAMPLE_RATE: u32 = 48_000;
 pub(super) const CHUNKS_PER_SECOND: u32 = 100;

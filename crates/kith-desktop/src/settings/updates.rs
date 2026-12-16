@@ -17,7 +17,7 @@ const GAP: f32 = 8.0;
 const CHANNELS: [(UpdateChannel, &str); 3] = [
     (UpdateChannel::Stable, "Stable"),
     (UpdateChannel::ReleaseCandidate, "Release candidate"),
-    (UpdateChannel::Dev, "Dev"),
+    (UpdateChannel::Dev, "Development"),
 ];
 
 impl SettingsView {

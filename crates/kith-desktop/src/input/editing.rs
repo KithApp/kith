@@ -5,7 +5,9 @@ use gpui::{
 use gstreamer::glib::filename_from_uri;
 
 use super::{
-    Copy, Cut, Newline, Paste, PastedFile, PastedFiles, SelectAll, Submit, Submitted, TextInput,
+    Copy, Cut, CutOrDelete, Newline, Paste, PastedFile, PastedFiles, Redo, SelectAll, Submit,
+    Submitted, TextInput, Undo,
+    history::Change,
     layout::TextLayout,
     text::{next_grapheme, next_word_end, previous_grapheme, previous_word_start},
 };
@@ -72,14 +74,22 @@ impl TextInput {
     }
 
     fn erase(&mut self, motion: Motion, window: &mut Window, cx: &mut Context<Self>) {
-        if self.selected_range.is_empty() {
-            let target = self.target(motion);
-            if target == self.cursor_offset() {
-                return;
-            }
-            self.select_to(target, window, cx);
+        if !self.selected_range.is_empty() {
+            self.replace_selection("", window, cx);
+            return;
         }
-        self.replace_selection("", window, cx);
+        let cursor = self.cursor_offset();
+        let target = self.target(motion);
+        if target == cursor {
+            return;
+        }
+        let change = match motion {
+            Motion::Left | Motion::Right => Change::Erasing,
+            _ => Change::Single,
+        };
+        self.record(change, "");
+        self.selected_range = target.min(cursor)..target.max(cursor);
+        self.replace(None, "", window, cx);
     }
 
     fn target(&self, motion: Motion) -> usize {
@@ -127,7 +137,22 @@ impl TextInput {
 
     pub(super) fn newline(&mut self, _: &Newline, window: &mut Window, cx: &mut Context<Self>) {
         if self.multi_line {
-            self.replace_selection("\n", window, cx);
+            self.record(Change::Typing, "\n");
+            self.replace(None, "\n", window, cx);
+        }
+    }
+
+    pub(super) fn undo(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
+        if self.marked_range.is_none() {
+            let step = self.history.undo(self.snapshot());
+            self.restore(step, window, cx);
+        }
+    }
+
+    pub(super) fn redo(&mut self, _: &Redo, window: &mut Window, cx: &mut Context<Self>) {
+        if self.marked_range.is_none() {
+            let step = self.history.redo(self.snapshot());
+            self.restore(step, window, cx);
         }
     }
 
@@ -176,6 +201,19 @@ impl TextInput {
                 self.content[self.selected_range.clone()].to_string(),
             ));
             self.replace_selection("", window, cx);
+        }
+    }
+
+    pub(super) fn cut_or_delete(
+        &mut self,
+        _: &CutOrDelete,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.masked || self.selected_range.is_empty() {
+            self.erase(Motion::Right, window, cx);
+        } else {
+            self.cut(&Cut, window, cx);
         }
     }
 
@@ -241,6 +279,7 @@ impl TextInput {
     }
 
     fn cursor_moved(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.history.end_group();
         self.scroll_to_cursor = true;
         self.vertical_goal = None;
         window.notify_text_selection_changed(&self.focus_handle);

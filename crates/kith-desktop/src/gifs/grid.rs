@@ -1,8 +1,8 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 use gpui::{
-    AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, ObjectFit, RenderImage,
-    SharedString, Window, canvas, div, prelude::*, px, rgb,
+    AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, ObjectFit, SharedString, Window,
+    canvas, div, prelude::*, px, rgb,
 };
 use kith_core::{Gif, GifCommand};
 
@@ -11,7 +11,7 @@ use crate::{
     ui::{check_box, picture, tooltip},
 };
 
-use super::{GifBrowser, View, decode, layout::Masonry, previews::Preview};
+use super::{GifBrowser, View, layout::Masonry, player::Player, previews::Preview};
 
 pub const PADDING: f32 = 12.0;
 const GAP: f32 = 8.0;
@@ -23,7 +23,7 @@ const TAG_PADDING: f32 = 4.0;
 const TAG_LIMIT: usize = 3;
 
 impl GifBrowser {
-    pub(super) fn render_grid(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_grid(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         if self.layout_dirty && self.viewport.0 > 0.0 {
             self.layout = Masonry::compute(
                 self.items.iter().map(|gif| (gif.width, gif.height)),
@@ -62,7 +62,7 @@ impl GifBrowser {
                 .child(self.empty_text())
                 .into_any_element()
         } else {
-            let tiles = self.render_tiles(cx);
+            let tiles = self.render_tiles(window, cx);
             div()
                 .id("gif-grid")
                 .size_full()
@@ -90,7 +90,7 @@ impl GifBrowser {
         &mut self,
         src: Arc<str>,
         bytes: Option<Arc<[u8]>>,
-        window: &mut Window,
+        window: &Window,
         cx: &mut Context<Self>,
     ) {
         if !self.previews.is_wanted(&src) {
@@ -98,7 +98,7 @@ impl GifBrowser {
             return;
         }
         let Some(bytes) = bytes else {
-            release(self.previews.insert(&src, None), window, cx);
+            self.previews.insert(&src, None);
             return;
         };
         let width = self
@@ -107,20 +107,20 @@ impl GifBrowser {
             .first()
             .map_or(f32::from(self.tile_size), |rect| rect.width);
         let width = (width * window.scale_factor()).ceil() as u32;
-        cx.spawn_in(window, async move |this, cx| {
-            let decoded = cx
+        cx.spawn(async move |this, cx| {
+            let player = cx
                 .background_executor()
-                .spawn(async move { decode::decode(&bytes, width) })
+                .spawn(async move { Player::start(bytes, width) })
                 .await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                release(this.previews.insert(&src, decoded), window, cx);
+            let _ = this.update(cx, |this, cx| {
+                this.previews.insert(&src, player);
                 cx.notify();
             });
         })
         .detach();
     }
 
-    fn render_tiles(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn render_tiles(&mut self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         if self.layout.rects.len() != self.items.len() {
             return Vec::new();
         }
@@ -141,10 +141,29 @@ impl GifBrowser {
             }
         }
         let visible: Vec<usize> = self.layout.visible(top..bottom).collect();
+        self.play(&visible, window, cx);
         visible
             .into_iter()
             .map(|index| self.render_tile(index, cx))
             .collect()
+    }
+
+    fn play(&mut self, visible: &[usize], window: &Window, cx: &mut Context<Self>) {
+        self.next_frame = None;
+        if !window.is_window_active() || cx.reduce_motion() {
+            return;
+        }
+        let now = Instant::now();
+        let due = visible
+            .iter()
+            .filter_map(|index| self.previews.advance(&self.items[*index].src, now))
+            .min();
+        self.next_frame = due.map(|due| {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(due - now).await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+        });
     }
 
     fn render_tile(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -160,9 +179,9 @@ impl GifBrowser {
         let mut tags = self.tile_tags(&gif);
         tags.extend(note.map(|(label, _)| label.into()));
         let content = match self.previews.get(&gif.src) {
-            Some(Preview::Ready(image)) => picture(image.clone(), ObjectFit::Cover)
-                .id(("gif-image", index))
-                .into_any_element(),
+            Some(Preview::Ready(player)) => {
+                picture(player.shown(), ObjectFit::Cover).into_any_element()
+            }
             Some(Preview::Failed) => placeholder("No preview"),
             _ if gif.unavailable => placeholder("Unavailable"),
             _ => div().into_any_element(),
@@ -263,12 +282,6 @@ fn storage_note(gif: &Gif) -> Option<(&'static str, &'static str)> {
         ))
     } else {
         None
-    }
-}
-
-pub(super) fn release(images: Vec<Arc<RenderImage>>, window: &mut Window, cx: &mut App) {
-    for image in images {
-        cx.drop_image(image, Some(window));
     }
 }
 

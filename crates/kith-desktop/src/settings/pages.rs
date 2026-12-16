@@ -33,6 +33,8 @@ const SHORTCUTS: [(&str, &[(&str, &str)]); 5] = [
                 "Edit your last message, from an empty message box",
             ),
             ("Ctrl+V", "Paste text, images or files"),
+            ("Ctrl+Z", "Undo what you typed"),
+            ("Ctrl+Shift+Z / Ctrl+Y", "Redo what you undid"),
             ("Ctrl+Shift+G", "Open the GIF browser"),
             ("Escape", "Cancel a reply or edit, close a dialog"),
         ],
@@ -63,7 +65,7 @@ const SHORTCUTS: [(&str, &[(&str, &str)]); 5] = [
     ("App", &[("Ctrl+,", "Open settings"), ("Ctrl+Q", "Quit")]),
 ];
 
-type Toggle = fn(&mut Settings) -> &mut bool;
+pub(super) type Toggle = fn(&mut Settings) -> &mut bool;
 
 impl SettingsView {
     fn toggle_autostart(&mut self, cx: &mut Context<Self>) {
@@ -88,6 +90,7 @@ impl SettingsView {
             Section::Identity => self.render_identity(cx),
             Section::BlockLists => self.render_block_lists(cx),
             Section::Appearance => self.render_appearance(&settings, cx),
+            Section::Customization => self.render_customization(&settings, cx),
             Section::Notifications => self.render_notifications(&settings, cx),
             Section::Voice => self.render_voice(&settings, cx),
             Section::Privacy => page(
@@ -327,23 +330,28 @@ pub(super) fn toggle(
     field: Toggle,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    row(
-        label,
-        description,
-        switch(
-            id,
-            on,
-            move |this, cx| {
-                this.update(
-                    |settings| {
-                        let value = field(settings);
-                        *value = !*value;
-                    },
-                    cx,
-                )
-            },
-            cx,
-        ),
+    row(label, description, field_switch(id, on, field, cx))
+}
+
+pub(super) fn field_switch(
+    id: &'static str,
+    on: bool,
+    field: Toggle,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    switch(
+        id,
+        on,
+        move |this, cx| {
+            this.update(
+                |settings| {
+                    let value = field(settings);
+                    *value = !*value;
+                },
+                cx,
+            )
+        },
+        cx,
     )
 }
 

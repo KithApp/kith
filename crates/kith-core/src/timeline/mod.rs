@@ -1,3 +1,4 @@
+mod edits;
 mod reading;
 mod sending;
 
@@ -37,6 +38,7 @@ use crate::{
     timeline_item,
 };
 
+pub(crate) use edits::find;
 pub use reading::Reading;
 pub(crate) use reading::send_receipts;
 use reading::{fetch_members_once, forward_typing, receipt_tracking};
