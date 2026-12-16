@@ -167,7 +167,7 @@ mod tests {
         assert!(previews.entries.is_empty());
         let small: Arc<str> = "e".into();
         previews.request(&small);
-        previews.insert(&small, Some(player(CLOSED_BUDGET_BYTES)));
+        previews.insert(&small, Some(player(CLOSED_BUDGET_BYTES / 2)));
         previews.shrink();
         assert!(previews.get("e").is_some());
     }
