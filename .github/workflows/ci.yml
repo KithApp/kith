@@ -29,17 +29,33 @@ jobs:
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      ios: ${{ steps.diff.outputs.ios }}
     steps:
       - uses: actions/checkout@v7
-        if: github.event_name == 'pull_request'
         with:
-          fetch-depth: 2
+          fetch-depth: 0
       - id: diff
-        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!.github' ':!dev' ':!docs' ':!zensical.toml' ':!.gitignore'; then
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base=HEAD^1 ;;
+            # A newer push cancels a run, so the last finished one counts.
+            push) base=$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json headSha --jq '.[].headSha') ;;
+            *) base= ;;
+          esac
+          if ! git rev-parse --quiet --verify "${base:-none}^{commit}" > /dev/null; then
+            exit 0
+          fi
+          if git diff --quiet "$base" HEAD -- ios assets crates/kith-core crates/kith-mobile crates/kith-bindgen Cargo.toml Cargo.lock .github/workflows/ci.yml; then
+            echo "ios=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet "$base" HEAD -- . ':!*.md' ':!.github' ':!dev' ':!docs' ':!zensical.toml' ':!.gitignore'; then
             echo "code=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -106,7 +122,7 @@ jobs:
 
   ios:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.ios != 'false' }}
     runs-on: macos-26
     timeout-minutes: 120
     steps:
