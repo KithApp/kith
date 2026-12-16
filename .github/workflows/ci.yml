@@ -91,6 +91,7 @@ jobs:
       - run: rustup component add clippy
       - uses: Swatinem/rust-cache@v2
         with:
+          key: tests # the packages jobs have the same names
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --locked --workspace --exclude kith-mobile --all-targets -- -D warnings
@@ -98,6 +99,18 @@ jobs:
         if: runner.os == 'Windows'
         run: Add-Content $env:GITHUB_PATH "$env:GSTREAMER_ROOT\bin"
       - run: cargo test --locked --workspace --exclude kith-mobile
+      - name: Check, build and test the iPhone app
+        if: ${{ !cancelled() && runner.os == 'macOS' && needs.changes.outputs.ios != 'false' }}
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/ios # too large for the saved files
+        run: |
+          unset RUSTFLAGS MACOSX_DEPLOYMENT_TARGET PKG_CONFIG PKG_CONFIG_PATH
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          cargo clippy --locked --target aarch64-apple-ios -p kith-mobile -- -D warnings
+          ios/prepare.sh debug aarch64-apple-ios-sim
+          cd ios
+          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']))")
+          xcodebuild build test -scheme Kith-Package -destination "platform=iOS Simulator,name=$device"
 
   macos:
     needs: changes
@@ -120,30 +133,9 @@ jobs:
       - run: ./gradlew testDebugUnitTest lintDebug
         working-directory: android
 
-  ios:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.changes.outputs.ios != 'false' }}
-    runs-on: macos-26
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup update stable --no-self-update && rustup default stable && rustup component add clippy
-      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy --locked --target aarch64-apple-ios -p kith-mobile -- -D warnings
-      - run: ios/prepare.sh debug aarch64-apple-ios-sim
-      - name: Build and test
-        working-directory: ios
-        run: |
-          device=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']))")
-          xcodebuild build test -scheme Kith-Package -destination "platform=iOS Simulator,name=$device"
-
   packages:
-    if: github.event_name != 'pull_request'
-    needs: check
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    needs: changes
     uses: ./.github/workflows/packages.yml
     with:
       dev: ${{ github.ref == 'refs/heads/main' && github.run_number || '' }}
@@ -151,7 +143,7 @@ jobs:
 
   dev-release:
     if: github.ref == 'refs/heads/main'
-    needs: packages
+    needs: [check, packages]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

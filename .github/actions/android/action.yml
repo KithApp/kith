@@ -33,7 +33,9 @@ runs:
         rustup target add "$TARGET"
     - uses: Swatinem/rust-cache@v2
       with:
+        key: ${{ inputs.target }}
         cache-on-failure: true
-        save-if: ${{ github.ref == 'refs/heads/main' }}
+        # GitHub keeps 10 GB in total, so only the slower build for phones is saved.
+        save-if: ${{ github.ref == 'refs/heads/main' && inputs.target == 'aarch64-linux-android' }}
     - shell: bash
       run: command -v cargo-ndk || cargo install cargo-ndk --version 4.1.2 --locked
