@@ -2,7 +2,9 @@
 
 Each button downloads the newest version of the kind you pick here. All files, also of older versions, are on the [release page](https://github.com/alessiodam/kith/releases).
 
+<div class="kith-platforms">
 <div data-channels role="radiogroup" aria-label="Which Kith do you want?"></div>
+</div>
 
 ## Windows
 
@@ -35,7 +37,7 @@ Run this in a terminal:
 curl -fsSL https://kith.alessiodam.dev/install.sh | sh
 ```
 
-It first asks which Kith you want: **Stable** with finished versions, **Release candidate** to try almost finished versions early, or **Dev** with every change as soon as it is made. Press Enter for Stable. To skip the question, end the command with `sh -s -- rc`, or with `stable` or `dev`.
+It first asks which Kith you want: **Stable** with finished versions, **Release candidate** to try almost finished versions early, or **Development** with every change as soon as it is made. Press Enter for Stable. To skip the question, end the command with `sh -s -- rc`, or with `stable` or `dev`.
 
 It installs the newest version for your distribution and asks for your password to do so. On Arch Linux it adds the pacman repository of Kith once there is a stable version. Run it again to update. You can [read the script](https://github.com/alessiodam/kith/blob/main/docs/install.sh) first.
 
@@ -131,7 +133,7 @@ Kith tells you when there is a new version. Download it and install it over the 
 
 There is no ready-made Kith for iOS yet. Apple only lets you install apps from the App Store, TestFlight or a build signed with your own Apple ID.
 
-- **Want a TestFlight version?** Tell us in the [discussions](https://github.com/alessiodam/kith/discussions). If enough people ask, there will be one.
+- **Want Kith on TestFlight or in the App Store?** [Vote in this discussion](https://github.com/alessiodam/kith/discussions/2). If enough people want it, it will come.
 - **Can't wait?** [Build and sign Kith yourself](build.md#ios). With a free Apple ID you have to install it again every 7 days.
 
 Until then, you can use your account on your iPhone with another [Matrix app](https://matrix.org/ecosystem/clients/).

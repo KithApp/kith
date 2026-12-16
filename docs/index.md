@@ -7,54 +7,77 @@ hide:
 
 # ![Kith](assets/kith-wordmark-dark.svg#only-light){ width="198" } ![Kith](assets/kith-wordmark.svg#only-dark){ width="198" }
 
-A Matrix client for text, voice and video. Spaces, rooms, direct messages, calls and screen sharing in one small app that stays quiet in the background.
+A calm Matrix client for text, voice and video. Spaces, rooms, direct messages, calls and screen sharing in one small app.
+{ .kith-lead }
 
 ## Download
 
+<div class="kith-platforms" markdown>
 <div data-channels role="radiogroup" aria-label="Which Kith do you want?"></div>
+<div class="kith-platform" data-system="windows" markdown>
+:fontawesome-brands-windows:
 
-<div class="grid cards" markdown>
+<div markdown>
+**Windows**
 
--   :fontawesome-brands-windows: **Windows**
+Windows 10 or 11, 64-bit · [How to install](install.md#windows)
+</div>
 
-    Windows 10 or 11, 64-bit
+[Download](https://github.com/alessiodam/kith/releases){ .md-button data-asset="-win-Setup.exe" }
+</div>
+<div class="kith-platform" data-system="macos" markdown>
+:fontawesome-brands-apple:
 
-    [Download for Windows](https://github.com/alessiodam/kith/releases){ .md-button .md-button--primary data-asset="-win-Setup.exe" }
+<div markdown>
+**macOS**
 
-    [How to install](install.md#windows)
+macOS 13 or newer, Apple chip · [How to install](install.md#macos)
+</div>
 
--   :fontawesome-brands-apple: **macOS**
+[Download](https://github.com/alessiodam/kith/releases){ .md-button data-asset="-macos-arm64.dmg" }
+</div>
+<div class="kith-platform" data-system="linux" markdown>
+:fontawesome-brands-linux:
 
-    macOS 13 or newer, Apple chip
+<div markdown>
+**Linux**
 
-    [Download for macOS](https://github.com/alessiodam/kith/releases){ .md-button .md-button--primary data-asset="-macos-arm64.dmg" }
+Ubuntu, Debian, Arch, Fedora and more, 64-bit · [How to install](install.md#linux)
+</div>
 
-    [How to install](install.md#macos)
+```sh
+curl -fsSL https://kith.alessiodam.dev/install.sh | sh
+```
 
--   :fontawesome-brands-linux: **Linux**
+Or a package:
+[Ubuntu and Debian](https://github.com/alessiodam/kith/releases){ data-asset="_amd64.deb" }
+[Arch Linux](https://github.com/alessiodam/kith/releases){ data-asset="-x86_64.pkg.tar.zst" }
+[Other Linux](https://github.com/alessiodam/kith/releases){ data-asset="-linux-x86_64.tar.gz" }
+[Build it yourself](build.md#linux)
+{ .kith-packages }
+</div>
+<div class="kith-platform" data-system="android" markdown>
+:fontawesome-brands-android:
 
-    Ubuntu, Debian, Arch, Fedora and more, 64-bit
+<div markdown>
+**Android**
 
-    ```sh
-    curl -fsSL https://kith.alessiodam.dev/install.sh | sh
-    ```
+Android 10 or newer · [How to install](install.md#android)
+</div>
 
-    [How to install](install.md#linux)
+[Download](https://github.com/alessiodam/kith/releases){ .md-button data-asset="-android-arm64.apk" }
+</div>
+<div class="kith-platform" data-system="ios" markdown>
+:fontawesome-brands-app-store-ios:
 
--   :fontawesome-brands-android: **Android**
+<div markdown>
+**iPhone and iPad**
 
-    Android 10 or newer
+No download yet · [How to build](build.md#ios)
+</div>
 
-    [Download for Android](https://github.com/alessiodam/kith/releases){ .md-button .md-button--primary data-asset="-android-arm64.apk" }
-
-    [How to install](install.md#android)
-
--   :fontawesome-brands-app-store-ios: **iPhone and iPad**
-
-    No download yet. You can build Kith yourself.
-
-    [Read more](install.md#iphone-and-ipad){ .md-button }
-
+[I want this](https://github.com/alessiodam/kith/discussions/2){ .md-button }
+</div>
 </div>
 
 New here? [Getting started](start.md) takes you from the download to your first message.

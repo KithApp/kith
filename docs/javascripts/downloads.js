@@ -1,10 +1,18 @@
+const REPOSITORY = "https://github.com/alessiodam/kith";
 const RELEASES = "https://api.github.com/repos/alessiodam/kith/releases";
 const INSTALL = "curl -fsSL https://kith.alessiodam.dev/install.sh | sh";
 const CHANNELS = [
-  { id: "stable", name: "Stable", hint: "Finished versions, best for most people." },
-  { id: "rc", name: "Release candidate", hint: "Almost finished versions, to try new things early." },
-  { id: "dev", name: "Dev", hint: "Every change as soon as it is made. Things can break." },
+  { id: "stable", name: "Stable", hint: "Finished and tested. The right choice for most people." },
+  { id: "rc", name: "Release candidate", hint: "Almost finished. Try the next version early." },
+  { id: "dev", name: "Development", hint: "Built from every change as soon as it is made. Things can break." },
 ];
+const AGES = [
+  ["day", 86400],
+  ["hour", 3600],
+  ["minute", 60],
+];
+const BUILT_FROM = /\[`(\w+)`\]\((https:\/\/github\.com\/alessiodam\/kith\/commit\/\w+)\)[^]*?^> (.+)$/m;
+const MEGABYTE = 1024 * 1024;
 
 let known;
 let chosen;
@@ -22,33 +30,67 @@ async function newestPerChannel() {
   return newest;
 }
 
-function describe({ hint }, release) {
-  if (!release) return "There is no version yet.";
-  const newest = release.assets.map(({ updated_at }) => updated_at).sort().at(-1);
-  const made = new Date(newest ?? release.published_at);
-  return `${hint} ${release.name}, ${made.toLocaleDateString("en-GB", { dateStyle: "medium" })}.`;
+function element(tag, properties = {}, ...children) {
+  const made = Object.assign(document.createElement(tag), properties);
+  made.append(...children);
+  return made;
 }
 
-function choice(channel, release, show) {
-  const label = document.createElement("label");
-  const input = document.createElement("input");
-  input.type = "radio";
-  input.name = "channel";
-  input.checked = channel.id === chosen;
-  input.disabled = !release;
-  input.addEventListener("change", () => show(channel.id));
-  const name = document.createElement("strong");
-  name.textContent = channel.name;
-  const hint = document.createElement("small");
-  hint.textContent = describe(channel, release);
-  label.append(input, name, hint);
-  return label;
+function link(text, href) {
+  return element("a", { href, textContent: text });
+}
+
+function ageOf(release) {
+  const made = release.assets.map(({ updated_at }) => updated_at).sort().at(-1) ?? release.published_at;
+  const seconds = Math.max(0, (Date.now() - new Date(made)) / 1000);
+  const [unit, length] = AGES.find(([, length]) => seconds >= length) ?? [];
+  const age = unit
+    ? new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(-Math.floor(seconds / length), unit)
+    : "just now";
+  return element("time", { dateTime: made, title: new Date(made).toLocaleString("en-GB"), textContent: age });
+}
+
+function factsOf(release, newest) {
+  const facts = [element("strong", { textContent: release.name.replace(/^Kith /, "") }), ageOf(release)];
+  const commit = release.body?.match(BUILT_FROM);
+  if (commit) {
+    const [, id, href, subject] = commit;
+    const built = element("span", {}, "from ", element("a", { href }, element("code", { textContent: id })), ` ${subject}`);
+    facts.push(built);
+    const before = newest.rc ?? newest.stable;
+    if (before) facts.push(link(`All changes since ${before.tag_name}`, `${REPOSITORY}/compare/${before.tag_name}...dev`));
+  } else {
+    facts.push(link("What's new", release.html_url));
+  }
+  facts.push(link("All files", `${release.html_url}#release-assets`));
+  return facts;
+}
+
+function picker(newest, show) {
+  const about = element("div", { className: "kith-about" });
+  about.setAttribute("aria-live", "polite");
+  const choices = CHANNELS.map(({ id, name }) => {
+    const input = element("input", { type: "radio", name: "channel", checked: id === chosen, disabled: !newest[id] });
+    input.addEventListener("change", () => show(id));
+    const label = element("label", {}, input, element("span", { textContent: name }));
+    if (!newest[id]) label.title = "There is no version yet.";
+    return label;
+  });
+  const describe = (id) => {
+    const { hint } = CHANNELS.find((channel) => channel.id === id);
+    const facts = element("ul", {}, ...factsOf(newest[id], newest).map((fact) => element("li", {}, fact)));
+    about.replaceChildren(element("p", { textContent: hint }), facts);
+  };
+  return { nodes: [element("div", { className: "kith-channels" }, ...choices), about], describe };
 }
 
 function point(release) {
-  for (const link of document.querySelectorAll("a[data-asset]")) {
-    const asset = release.assets.find(({ name }) => name.endsWith(link.dataset.asset));
-    link.href = asset?.browser_download_url ?? release.html_url;
+  for (const button of document.querySelectorAll("a[data-asset]")) {
+    const asset = release.assets.find(({ name }) => name.endsWith(button.dataset.asset));
+    button.href = asset?.browser_download_url ?? release.html_url;
+    button.title = asset?.name ?? "";
+    button.querySelector("small")?.remove();
+    if (asset) button.append(element("small", { textContent: `${Math.round(asset.size / MEGABYTE)} MB` }));
   }
   for (const code of document.querySelectorAll("pre code")) {
     if (code.textContent.startsWith(INSTALL)) {
@@ -57,23 +99,40 @@ function point(release) {
   }
 }
 
+function systemOf(visitor) {
+  const agent = visitor.userAgent;
+  if (/Android/.test(agent)) return "android";
+  if (/iPhone|iPad/.test(agent) || (/Mac/.test(agent) && visitor.maxTouchPoints > 1)) return "ios";
+  return [["windows", /Windows/], ["macos", /Mac/], ["linux", /Linux/]].find(([, name]) => name.test(agent))?.[0];
+}
+
+function ownSystemFirst() {
+  const own = document.querySelector(`.kith-platform[data-system="${systemOf(navigator)}"]`);
+  if (!own) return;
+  own.classList.add("kith-own");
+  own.querySelector(".md-button[data-asset]")?.classList.add("md-button--primary");
+  own.parentElement.querySelector(".kith-platform").before(own);
+}
+
 // The links keep pointing to the release page when GitHub can't be asked.
 document$.subscribe(async () => {
-  const places = document.querySelectorAll("[data-channels]");
-  if (places.length === 0) return;
+  ownSystemFirst();
+  const place = document.querySelector("[data-channels]");
+  if (!place) return;
   known ??= newestPerChannel();
   const newest = await known.catch(() => {
     known = undefined;
     return {};
   });
   chosen ??= CHANNELS.find(({ id }) => newest[id])?.id;
+  place.hidden = !chosen;
   if (!chosen) return;
   const show = (id) => {
     chosen = id;
     point(newest[id]);
+    describe(id);
   };
-  for (const place of places) {
-    place.replaceChildren(...CHANNELS.map((channel) => choice(channel, newest[channel.id], show)));
-  }
+  const { nodes, describe } = picker(newest, show);
+  place.replaceChildren(...nodes);
   show(chosen);
 });

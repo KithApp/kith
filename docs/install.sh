@@ -51,7 +51,7 @@ choose_channel() {
     printf '%s\n' "Which Kith do you want?" \
         "  1) Stable: finished versions" \
         "  2) Release candidate: almost finished versions, to try them early" \
-        "  3) Dev: every change as soon as it is made, things can break"
+        "  3) Development: every change as soon as it is made, things can break"
     while :; do
         printf 'Type 1, 2 or 3 [1]: '
         answer=

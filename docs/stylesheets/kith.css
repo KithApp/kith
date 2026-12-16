@@ -48,47 +48,80 @@
   --md-typeset-a-color: #7f9cc6;
 }
 
-.md-typeset .grid.cards .md-button {
-  display: block;
-  text-align: center;
+.kith-channels {
+  display: flex;
+  border-bottom: 0.05rem solid var(--md-default-fg-color--lightest);
 }
 
-[data-channels] {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: 0.4rem;
-}
-
-[data-channels] label {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 0.4rem;
-  align-content: start;
-  padding: 0.6rem;
-  border: 0.05rem solid var(--md-default-fg-color--lightest);
-  border-radius: 0.1rem;
+.kith-channels label {
+  flex: auto;
   cursor: pointer;
 }
 
-[data-channels] label:has(:checked) {
+.kith-channels input {
+  position: absolute;
+  opacity: 0;
+}
+
+.kith-channels span {
+  display: block;
+  margin-bottom: -0.05rem;
+  padding: 0.6rem 0.4rem;
+  border-bottom: 0.1rem solid transparent;
+  color: var(--md-default-fg-color--light);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.kith-channels label:hover span {
+  color: var(--md-default-fg-color);
+}
+
+.kith-channels :checked + span {
   border-color: var(--md-primary-fg-color);
+  color: var(--md-default-fg-color);
 }
 
-[data-channels] label:has(:focus-visible) {
+.kith-channels :focus-visible + span {
   outline: 0.1rem solid var(--md-accent-fg-color);
+  outline-offset: -0.1rem;
 }
 
-[data-channels] label:has(:disabled) {
-  opacity: 0.55;
+.kith-channels :disabled + span {
+  opacity: 0.45;
   cursor: default;
 }
 
-[data-channels] input {
-  accent-color: var(--md-primary-fg-color);
+.kith-about {
+  padding: 0.8rem 1rem;
 }
 
-[data-channels] small {
-  grid-column: 2;
+.md-typeset .kith-about p {
+  margin: 0 0 0.2rem;
+}
+
+.md-typeset .kith-about ul {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-typeset .kith-about ul li {
+  margin: 0;
+}
+
+.md-typeset .kith-about li:not(:last-child)::after {
+  margin: 0 0.45rem;
+  color: var(--md-default-fg-color--lighter);
+  content: "\00b7";
+}
+
+.md-typeset .kith-about strong {
+  color: var(--md-default-fg-color);
 }
 
 .md-typeset h1 img[alt="Kith"] {
@@ -123,5 +156,123 @@
 @media screen and (min-width: 76.25em) {
   .md-header__topic:first-child .md-ellipsis {
     visibility: hidden;
+  }
+}
+
+.md-content:has(.kith-platform) {
+  max-width: 44rem;
+  margin: 0 auto;
+}
+
+.md-typeset .kith-lead {
+  font-size: 1rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.kith-platforms {
+  border: 0.05rem solid var(--md-default-fg-color--lightest);
+  border-radius: 0.15rem;
+}
+
+.kith-platform {
+  display: grid;
+  grid-template-columns: 1.6rem 1fr auto;
+  gap: 0.6rem 0.8rem;
+  align-items: center;
+  padding: 0.8rem 1rem;
+}
+
+.kith-platforms [data-channels] {
+  min-height: 6.4rem;
+}
+
+.kith-platform {
+  border-top: 0.05rem solid var(--md-default-fg-color--lightest);
+}
+
+.kith-platforms .kith-own {
+  background: var(--md-code-bg-color);
+}
+
+.md-typeset .kith-platform p {
+  margin: 0;
+}
+
+.md-typeset .kith-platform div > p + p {
+  font-size: 0.7rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.kith-platform .twemoji {
+  --md-icon-size: 1.3rem;
+  display: flex;
+  justify-content: center;
+}
+
+.kith-platform .twemoji svg {
+  width: 1.3rem;
+  height: 1.3rem;
+  max-height: none;
+}
+
+.md-typeset .kith-platform .md-button {
+  min-width: 8.5rem;
+  padding: 0.4rem 0.8rem;
+  text-align: center;
+}
+
+.md-typeset .kith-platform .md-button:not(.md-button--primary):not(:hover) {
+  color: var(--md-default-fg-color);
+}
+
+.md-typeset .md-button {
+  border-radius: 0.1rem;
+}
+
+.md-typeset .md-button small {
+  margin-left: 0.4rem;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.md-typeset .kith-platform .highlight {
+  grid-column: 2 / -1;
+  min-width: 0;
+  margin: 0;
+}
+
+.md-typeset .kith-platform pre {
+  margin: 0;
+}
+
+.md-typeset .kith-platform .kith-packages {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2 / -1;
+  gap: 0.1rem 0.9rem;
+  font-size: 0.7rem;
+}
+
+.kith-packages small {
+  margin-left: 0.3rem;
+  opacity: 0.75;
+}
+
+.kith-own .highlight pre > code {
+  background: var(--md-default-bg-color);
+}
+
+@media screen and (max-width: 35em) {
+  .kith-channels span {
+    padding: 0.6rem 0.2rem;
+    font-size: 0.7rem;
+  }
+
+  .kith-platform .md-button {
+    width: 100%;
+  }
+
+  .kith-platform > p:last-child:not(.kith-packages) {
+    grid-column: 1 / -1;
   }
 }
