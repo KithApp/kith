@@ -2,18 +2,24 @@ package dev.alessiodam.kith.chat
 
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.font.FontFamily
+import dev.alessiodam.kith.blockOf
 import dev.alessiodam.kith.chat.text.TextPart
 import dev.alessiodam.kith.chat.text.TextPreparer
+import dev.alessiodam.kith.core.BlockKind
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.Notice
 import dev.alessiodam.kith.core.Reply
+import dev.alessiodam.kith.core.RichText
 import dev.alessiodam.kith.core.StateChange
 import dev.alessiodam.kith.core.TimelineItem
+import dev.alessiodam.kith.core.Token
+import dev.alessiodam.kith.core.TokenKind
 import dev.alessiodam.kith.core.Verb
 import dev.alessiodam.kith.richOf
 import dev.alessiodam.kith.sampleMessage
 import dev.alessiodam.kith.spanOf
 import dev.alessiodam.kith.styleOf
+import dev.alessiodam.kith.theme.Palette
 import java.time.LocalDate
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
@@ -98,6 +104,16 @@ class ChatRowsTest {
         assertEquals("Yesterday", label(today.minusDays(1)))
         assertEquals("11 December", label(today.minusDays(2)))
         assertEquals("11 December 2025", label(today.minusDays(2).minusYears(1)))
+    }
+
+    @Test
+    fun codeColorsSitOnTheirWords() {
+        val number = Token(6u, 7u, TokenKind.NUMBER)
+        val code = blockOf(BlockKind.CODE, spanOf("\u274c x = 1"), tokens = listOf(number))
+        val prepared = TextPreparer(FontFamily.Monospace).prepare(RichText(listOf(code), false)) {}
+        val text = (prepared.parts.single() as TextPart.Plain).passage.shown(emptySet())
+        val colored = text.spanStyles.single { it.item.color == Palette.Idle }
+        assertEquals("1", text.substring(colored.start, colored.end))
     }
 
     @Test

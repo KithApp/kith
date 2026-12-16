@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 use matrix_sdk::ruma::{UserId, events::room::message::MessageType};
 use matrix_sdk_ui::timeline::{
@@ -6,6 +6,7 @@ use matrix_sdk_ui::timeline::{
 };
 
 use crate::one_line;
+use crate::rich_text::without_small_marks;
 use crate::timeline_item::{profile_avatar, profile_name};
 
 use super::{ThreadPreview, ThreadSummary};
@@ -19,6 +20,7 @@ const STICKER: &str = "Sent a sticker";
 const DELETED: &str = "Message deleted";
 const ENCRYPTED: &str = "Encrypted message";
 const OTHER: &str = "Message";
+const CODE_FENCE: &str = "```";
 
 pub(crate) fn convert(summary: &SdkThreadSummary) -> ThreadSummary {
     ThreadSummary {
@@ -62,7 +64,7 @@ pub(crate) fn text(content: &TimelineItemContent) -> Arc<str> {
             MessageType::Audio(_) => AUDIO.into(),
             MessageType::File(_) => FILE.into(),
             MessageType::Location(_) => LOCATION.into(),
-            _ => one_line(first_line(message.body())).into(),
+            _ => one_line(&first_line(message.body())).into(),
         },
         MsgLikeKind::Sticker(_) => STICKER.into(),
         MsgLikeKind::Poll(poll) => one_line(&poll.results().question).into(),
@@ -72,11 +74,12 @@ pub(crate) fn text(content: &TimelineItemContent) -> Arc<str> {
     }
 }
 
-fn first_line(body: &str) -> &str {
-    body.lines()
+fn first_line(body: &str) -> Cow<'_, str> {
+    let line = body
+        .lines()
         .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or_default()
+        .find(|line| !line.is_empty() && !line.starts_with(CODE_FENCE));
+    without_small_marks(line.unwrap_or(body))
 }
 
 #[cfg(test)]
@@ -87,5 +90,7 @@ mod tests {
     fn previews_show_the_first_line_with_text() {
         assert_eq!(first_line("\n  hello there \nsecond"), "hello there");
         assert_eq!(first_line(""), "");
+        assert_eq!(first_line("-# by the way\nsecond"), "by the way");
+        assert_eq!(first_line("```rust\nfn main() {}\n```"), "fn main() {}");
     }
 }

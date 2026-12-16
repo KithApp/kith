@@ -67,9 +67,11 @@ fun MessageEntry(
     }
 }
 
+private const val SMALL_MARK = "-# "
+
 fun previewText(message: Message): String = when (val body = message.body) {
     is MessageBody.Text -> body.plain.lineSequence()
-        .map { it.trim() }
+        .map { it.removePrefix(SMALL_MARK).trim() }
         .filter { it.isNotEmpty() && !it.startsWith("```") }
         .joinToString(" ")
     is MessageBody.Image -> plainOf(message).ifEmpty {

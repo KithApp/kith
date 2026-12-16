@@ -10,7 +10,7 @@ use matrix_sdk::{
     },
 };
 
-use crate::{Error, server::joined_room};
+use crate::{Error, emoji, server::joined_room};
 
 const ACTION: &str = "send the answer";
 
@@ -21,7 +21,7 @@ pub(super) async fn send(
     body: String,
 ) -> Result<(), Error> {
     let room = joined_room(client, room_id, ACTION)?;
-    let content = in_thread(&room, MessageType::text_markdown(body), thread_id)
+    let content = in_thread(&room, emoji::message(body, None), thread_id)
         .await
         .map_err(|error| Error::matrix(ACTION)(&error))?;
     room.send_queue()

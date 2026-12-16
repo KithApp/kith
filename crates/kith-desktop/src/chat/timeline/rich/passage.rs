@@ -4,7 +4,7 @@ use gpui::{
     FontStyle, FontWeight, HighlightStyle, SharedString, StrikethroughStyle, UnderlineStyle, px,
     rgb,
 };
-use kith_core::{MediaRef, NicknameMap, Span, SpanStyle};
+use kith_core::{MediaRef, NicknameMap, Span, SpanStyle, Token};
 
 use crate::theme;
 
@@ -18,7 +18,7 @@ const PLAIN_SCRIPT: &str = "0123456789+-=()n";
 const SUPERSCRIPT: &str = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ";
 const SUBSCRIPT: &str = "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₙ";
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Secrets {
     count: usize,
 }
@@ -112,6 +112,39 @@ impl Passage {
 }
 
 impl Passage {
+    pub fn code(
+        spans: &[Span],
+        tokens: &[Token],
+        nicknames: &NicknameMap,
+        secrets: &mut Secrets,
+    ) -> Self {
+        let mut passage = Self::new(spans, true, nicknames, secrets);
+        let mut styled = passage.highlights.iter().peekable();
+        let colored: Vec<Highlight> = tokens
+            .iter()
+            .filter(|token| {
+                while styled
+                    .next_if(|highlight| highlight.range.end <= token.range.start)
+                    .is_some()
+                {}
+                token.range.end <= passage.text.len()
+                    && styled
+                        .peek()
+                        .is_none_or(|highlight| highlight.range.start >= token.range.end)
+            })
+            .map(|token| Highlight {
+                range: token.range.clone(),
+                style: Some(rgb(theme::code_color(token.kind)).into()),
+                secret: None,
+            })
+            .collect();
+        passage.highlights.extend(colored);
+        passage
+            .highlights
+            .sort_by_key(|highlight| highlight.range.start);
+        passage
+    }
+
     pub fn add_leaves(&self, mut before: String, leaves: &mut Vec<(String, SharedString)>) {
         let Some(pieces) = &self.pieces else {
             leaves.push((before, self.text.clone()));

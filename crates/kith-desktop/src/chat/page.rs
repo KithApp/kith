@@ -2,7 +2,7 @@ use gpui::{AnyElement, Context, SharedString, div, prelude::*, px, rgb};
 
 use crate::{icons, theme, ui::icon_button};
 
-use super::{ChatView, dock::with_tab_keys, header, server::ServerDialog};
+use super::{ChatView, header, server::ServerDialog};
 
 const WIDTH: f32 = 520.0;
 const PADDING: f32 = 20.0;
@@ -74,7 +74,7 @@ impl ChatView {
             None => ("Explore".into(), self.render_explore(cx)?),
         };
         Some(
-            with_tab_keys(div())
+            div()
                 .flex()
                 .flex_col()
                 .flex_1()

@@ -218,7 +218,7 @@ pub fn render(
     )
 }
 
-fn grow_upward(list: &ListState, index: usize, by: Pixels) {
+pub(super) fn grow_upward(list: &ListState, index: usize, by: Pixels) {
     let top = list
         .bounds_for_item(index)
         .map(|bounds| bounds.top() - list.viewport_bounds().top() - by);

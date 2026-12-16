@@ -36,6 +36,10 @@ const SHORTCUTS: [(&str, &[(&str, &str)]); 5] = [
             ("Ctrl+Z", "Undo what you typed"),
             ("Ctrl+Shift+Z / Ctrl+Y", "Redo what you undid"),
             ("Ctrl+Shift+G", "Open the GIF browser"),
+            (
+                "Tab / Shift+Tab",
+                "Next or previous field, or button of a code block",
+            ),
             ("Escape", "Cancel a reply or edit, close a dialog"),
         ],
     ),

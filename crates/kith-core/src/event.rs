@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use matrix_sdk_ui::timeline::TimelineEventItemId;
 use serde::{Deserialize, Serialize};
@@ -413,9 +413,46 @@ pub struct Block {
     pub spans: Vec<Span>,
     pub indent: u8,
     pub number: Option<u32>,
+    pub done: Option<bool>,
     pub level: u8,
     pub language: Option<Arc<str>>,
-    pub quoted: bool,
+    pub tokens: Vec<Token>,
+    pub fold: Option<Fold>,
+    pub quotes: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Token {
+    pub range: Range<usize>,
+    pub kind: TokenKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenKind {
+    Keyword,
+    String,
+    Comment,
+    Number,
+    Type,
+    Function,
+    Added,
+    Removed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fold {
+    pub end: usize,
+    pub hidden_lines: usize,
+}
+
+impl Fold {
+    pub fn label(&self) -> String {
+        match self.hidden_lines {
+            0 => "Show more".to_owned(),
+            1 => "Show 1 more line".to_owned(),
+            lines => format!("Show {lines} more lines"),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -429,6 +466,7 @@ pub enum BlockKind {
     TableHeader,
     TableRow,
     Rule,
+    Small,
 }
 
 #[derive(Clone, Debug)]

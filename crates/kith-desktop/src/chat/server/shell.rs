@@ -9,7 +9,7 @@ use crate::{
 };
 
 use super::{
-    super::{ChatView, dock::with_tab_keys, page::Form},
+    super::{ChatView, page::Form},
     ServerAction, ServerDialog, form,
     panel::{Section, ServerPanel, panel},
 };
@@ -226,7 +226,7 @@ impl ServerPanel {
 }
 
 fn render_form(form: Form) -> AnyElement {
-    with_tab_keys(div())
+    div()
         .id("server-form")
         .flex_1()
         .min_h_0()

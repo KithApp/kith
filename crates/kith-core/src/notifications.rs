@@ -31,6 +31,7 @@ use crate::{
     Event, avatar,
     one_line::{member_name, name_or, room_name},
     profile::OwnStatus,
+    rich_text::without_small_marks,
     thread_mentions::ThreadMentions,
     timeline_item::VERIFICATION_REQUEST,
 };
@@ -309,7 +310,7 @@ fn body(event: &AnySyncMessageLikeEvent) -> Option<Arc<str>> {
                 MessageType::Audio(_) => "Sent an audio file".into(),
                 MessageType::File(_) => "Sent a file".into(),
                 MessageType::VerificationRequest(_) => VERIFICATION_REQUEST.into(),
-                other => other.body().into(),
+                other => without_small_marks(other.body()).into(),
             })
         }
         AnySyncMessageLikeEvent::Sticker(SyncMessageLikeEvent::Original(_)) => {

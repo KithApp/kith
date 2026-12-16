@@ -11,9 +11,13 @@ private let headingSizes: [CGFloat] = [22, 20, 18]
 
 struct RichTextView: View {
     let text: PreparedText
-    let revealed: Set<Int>
-    var style = TypeStyle.body
-    var onReveal: (Int) -> Void = { _ in }
+    let opened: Opened
+    let style: TypeStyle
+    let onReveal: (Int) -> Void
+    let onToggleCode: (Int) -> Void
+    let onCopy: (String) -> Void
+
+    private var revealed: Set<Int> { opened.secrets }
 
     private var base: TypeStyle {
         text.jumbo ? style.with(size: jumboSize) : style
@@ -21,9 +25,9 @@ struct RichTextView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(text.parts.enumerated()), id: \.offset) { _, part in
+            ForEach(Array(text.parts.enumerated()), id: \.offset) { index, part in
                 switch part {
-                case .plain(let block, let passage): plain(block, passage)
+                case .plain(let block, let passage): plain(block, passage, index)
                 case .table(let lines): table(lines)
                 }
             }
@@ -37,21 +41,19 @@ struct RichTextView: View {
         })
     }
 
-    @ViewBuilder private func plain(_ block: Block, _ passage: Passage) -> some View {
-        let quoted = block.quoted || block.kind == .quote
-        let inner = blockBody(block, passage, quoted ? base.with(color: Palette.textSecondary) : base)
-            .padding(.leading, listIndent * CGFloat(block.indent))
-        if quoted {
-            inner
-                .padding(.leading, Sizes.gap + quoteBar)
-                .overlay(alignment: .leading) { Palette.dim.frame(width: quoteBar) }
-        } else {
-            inner
-        }
+    private func plain(_ block: Block, _ passage: Passage, _ index: Int) -> some View {
+        let quotes = Int(block.quotes)
+        return blockBody(block, passage, index, quotes > 0 ? base.with(color: Palette.textSecondary) : base)
+            .padding(.leading, listIndent * CGFloat(block.indent) + (Sizes.gap + quoteBar) * CGFloat(quotes))
+            .overlay(alignment: .leading) {
+                HStack(spacing: Sizes.gap) {
+                    ForEach(0..<quotes, id: \.self) { _ in Palette.dim.frame(width: quoteBar) }
+                }
+            }
     }
 
     @ViewBuilder
-    private func blockBody(_ block: Block, _ passage: Passage, _ style: TypeStyle) -> some View {
+    private func blockBody(_ block: Block, _ passage: Passage, _ index: Int, _ style: TypeStyle) -> some View {
         switch block.kind {
         case .rule:
             Palette.popoverLine.frame(height: Sizes.line).padding(.vertical, Sizes.gap)
@@ -65,21 +67,30 @@ struct RichTextView: View {
             )
             .padding(.vertical, Sizes.gap / 2)
         case .code:
-            VStack(alignment: .leading, spacing: 0) {
-                if let language = block.language { KithText(language, style: .small) }
-                ScrollView(.horizontal) {
-                    PassageText(passage: passage, revealed: revealed, style: .code, wraps: false)
-                }
-                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            }
-            .padding(Sizes.fieldPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.surface, in: Shapes.small)
-            .padding(.vertical, Sizes.gap / 2)
+            CodeBlock(
+                block: block,
+                passage: passage,
+                revealed: revealed,
+                open: opened.blocks.contains(index),
+                onToggle: { onToggleCode(index) },
+                onCopy: { onCopy(plainText(block)) }
+            )
+        case .small:
+            PassageText(passage: passage, revealed: revealed, style: .small)
         case .listItem:
             HStack(alignment: .firstTextBaseline, spacing: Sizes.gap / 2) {
-                KithText(block.number.map { "\($0)." } ?? "\u{2022}", style: style, color: Palette.textSecondary)
-                    .frame(minWidth: markerWidth, alignment: .leading)
+                Group {
+                    if let done = block.done {
+                        Glyph(
+                            done ? Icons.checkboxChecked : Icons.checkbox,
+                            size: markerWidth,
+                            label: done ? "Done" : "Not done"
+                        )
+                    } else {
+                        KithText(block.number.map { "\($0)." } ?? "\u{2022}", style: style, color: Palette.textSecondary)
+                    }
+                }
+                .frame(minWidth: markerWidth, alignment: .leading)
                 PassageText(passage: passage, revealed: revealed, style: style)
             }
         default:
@@ -127,11 +138,12 @@ struct PassageText: View {
     let revealed: Set<Int>
     var style = TypeStyle.body
     var wraps = true
+    var folded = false
     @Environment(\.emojiImages) private var images
     @Environment(\.displayScale) private var scale
 
     var body: some View {
-        let pieces = passage.pieces(revealed, size: style.size)
+        let pieces = passage.pieces(revealed, size: style.size, folded: folded)
         let emoticon = style.size * emoticonScale
         return pieces.reduce(Text(verbatim: "")) { shown, piece in
             switch piece {
@@ -141,7 +153,6 @@ struct PassageText: View {
             }
         }
         .type(style)
-        .lineLimit(wraps ? nil : 1)
         .fixedSize(horizontal: !wraps, vertical: true)
         .textSelection(.disabled)
         .onAppear { load(pieces, emoticon) }

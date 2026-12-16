@@ -10,7 +10,7 @@ let spoilerScheme = "kith-spoiler"
 
 struct Passage: Equatable {
     let spans: [Span]
-    let codeBlock: Bool
+    let code: Block?
     let firstSecret: Int
     let nicknames: [String: String]
 
@@ -19,7 +19,10 @@ struct Passage: Equatable {
         return spans.compactMap(\.emoticon).filter { seen.insert($0.key).inserted }
     }
 
-    func pieces(_ revealed: Set<Int>, size: CGFloat) -> [Piece] {
+    func pieces(_ revealed: Set<Int>, size: CGFloat, folded: Bool) -> [Piece] {
+        if let code, !spans.contains(where: { $0.style.spoiler || $0.emoticon != nil }) {
+            return [.text(colored(code, size: size, folded: folded))]
+        }
         var pieces: [Piece] = []
         var text = AttributedString()
         var secret = firstSecret - 1
@@ -45,12 +48,36 @@ struct Passage: Equatable {
         return pieces
     }
 
+    private func colored(_ code: Block, size: CGFloat, folded: Bool) -> AttributedString {
+        let all = plainText(code)
+        let units = all.utf16
+        let end = folded ? code.fold.map { Int($0.end) } ?? units.count : units.count
+        var text = AttributedString()
+        var place = 0
+        var index = units.startIndex
+        func add(to next: Int, _ color: Color?) {
+            guard next > place else { return }
+            let following = units.index(index, offsetBy: next - place)
+            var part = AttributedString(all[index..<following])
+            part.foregroundColor = color
+            text += part
+            (place, index) = (next, following)
+        }
+        for token in code.tokens where token.start < end {
+            add(to: Int(token.start), nil)
+            add(to: min(Int(token.end), end), Palette.code(token.kind))
+        }
+        add(to: end, nil)
+        text.font = .custom(TypeStyle.Face.mono.rawValue, size: size, relativeTo: .body)
+        return text
+    }
+
     private func styled(_ span: Span, size: CGFloat) -> AttributedString {
         let user = mentionedUser(span)
         let style = span.style
         let words = user.map { "@\(nicknames[$0] ?? span.text)" } ?? span.text.withColorCross
         var text = AttributedString(words)
-        let code = (style.code || style.math) && !codeBlock
+        let code = (style.code || style.math) && self.code == nil
         let small = style.superscript || style.subscript
         let face: TypeStyle.Face = code ? .mono
             : style.bold || user != nil ? .semibold
@@ -93,6 +120,11 @@ enum TextPart: Equatable {
     case table([TableLine])
 }
 
+struct Opened: Equatable {
+    var secrets = Set<Int>()
+    var blocks = Set<Int>()
+}
+
 struct PreparedText: Equatable {
     let parts: [TextPart]
     let jumbo: Bool
@@ -105,8 +137,8 @@ struct TextPreparer {
         var parts: [TextPart] = []
         var table: [TableLine] = []
         var secrets = 0
-        func passage(_ spans: [Span], code: Bool) -> Passage {
-            let made = Passage(spans: spans, codeBlock: code, firstSecret: secrets, nicknames: nicknames)
+        func passage(_ spans: [Span], code: Block?) -> Passage {
+            let made = Passage(spans: spans, code: code, firstSecret: secrets, nicknames: nicknames)
             secrets += spoilers(spans)
             return made
         }
@@ -117,11 +149,11 @@ struct TextPreparer {
         for block in rich.blocks {
             switch block.kind {
             case .tableHeader, .tableRow:
-                let cells = cells(block.spans).map { passage($0, code: false) }
+                let cells = cells(block.spans).map { passage($0, code: nil) }
                 table.append(TableLine(header: block.kind == .tableHeader, cells: cells))
             default:
                 endTable()
-                parts.append(.plain(block, passage(block.spans, code: block.kind == .code)))
+                parts.append(.plain(block, passage(block.spans, code: block.kind == .code ? block : nil)))
             }
         }
         endTable()
@@ -130,8 +162,10 @@ struct TextPreparer {
 }
 
 func plainText(_ rich: RichText) -> String {
-    rich.blocks.map { $0.spans.map(\.text).joined() }.joined(separator: "\n")
+    rich.blocks.map(plainText).joined(separator: "\n")
 }
+
+func plainText(_ block: Block) -> String { block.spans.map(\.text).joined() }
 
 private func spoilers(_ spans: [Span]) -> Int {
     spans.indices.filter { spans[$0].style.spoiler && ($0 == 0 || !spans[$0 - 1].style.spoiler) }.count

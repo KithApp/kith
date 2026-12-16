@@ -42,7 +42,7 @@ pub(crate) fn mark_emoticons(body: &str, packs: &[EmojiPack]) -> (String, Option
 }
 
 pub(crate) fn message(plain: String, marked: Option<String>) -> MessageType {
-    let marked = crate::rich_text::mark_spoilers(marked.as_deref().unwrap_or(&plain)).or(marked);
+    let marked = crate::rich_text::mark(marked.as_deref().unwrap_or(&plain)).or(marked);
     match marked {
         Some(marked) => {
             let html = FormattedBody::markdown(&marked).map_or(marked, |formatted| formatted.body);

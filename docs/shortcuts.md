@@ -30,6 +30,7 @@ In ++ctrl+k++, start with `#` for rooms, `@` for people or `*` for spaces.
 | ++ctrl+shift+z++ / ++ctrl+y++ | Redo what you undid |
 | ++ctrl+shift+r++ | Record a voice message |
 | ++ctrl+shift+g++ | Open the GIF browser |
+| ++tab++ / ++shift+tab++ | Next or previous field, or button of a code block |
 | ++escape++ | Cancel a reply or edit, close a dialog |
 
 ## Calls

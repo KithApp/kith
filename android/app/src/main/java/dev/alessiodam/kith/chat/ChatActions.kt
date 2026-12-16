@@ -35,6 +35,7 @@ interface ChatActions {
     fun jumpToUnread()
     fun reading(last: MessageId?)
     fun showReaders(row: ChatRow.Text)
+    fun copy(text: String)
 }
 
 val LocalChatActions = staticCompositionLocalOf<ChatActions> { error("chat actions are provided") }

@@ -79,7 +79,7 @@ struct ConversationView: View {
                     reachedStart: conversation.reachedStart,
                     atNewest: conversation.focus == nil
                 ),
-                revealed: conversation.revealed,
+                opened: conversation.opened,
                 expandedRuns: conversation.expandedRuns,
                 histories: chat.histories,
                 highlighted: highlighted,
@@ -131,7 +131,7 @@ struct ConversationView: View {
         case .edit: return ComposerTask(icon: Icons.edit, title: "Edit message", text: "")
         case .reply(let id):
             let message = conversation.message(id.value)?.message
-            let text = message.map(plainOf)?.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init) ?? ""
+            let text = message.map(previewText) ?? ""
             return ComposerTask(icon: Icons.reply, title: "Reply to \(message?.senderName ?? "a message")", text: text)
         }
     }

@@ -124,9 +124,9 @@ pub use emoji::{
 pub use encryption::RecoveryStatus;
 pub use error::Error;
 pub use event::{
-    AccountInfo, Audio, Block, BlockKind, Channel, ChannelKind, Event, File, Image, Member,
+    AccountInfo, Audio, Block, BlockKind, Channel, ChannelKind, Event, File, Fold, Image, Member,
     MemberListing, Message, MessageBody, MessageId, ParentSpace, Reaction, Reply, RichText,
-    RoomSummary, SendState, SpaceSummary, Span, SpanStyle, TimelineItem, Video,
+    RoomSummary, SendState, SpaceSummary, Span, SpanStyle, TimelineItem, Token, TokenKind, Video,
 };
 pub use explore::{DirectoryPage, DirectoryQuery, ExploreCommand, ExploreEvent, PublicRoom};
 pub use folders::data_directory;
@@ -169,6 +169,7 @@ pub use reports::{
     watch_for_crashes,
 };
 pub use revisions::Revision;
+pub use rich_text::without_small_marks;
 pub use room::{
     Addresses, JoinMode, PeekPage, Places, ReportTarget, RoomCommand, RoomEvent, RoomPlace,
     RoomPreview, RoomRelation, RoomVersion, ServerAccess,

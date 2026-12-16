@@ -254,7 +254,7 @@ private fun taskOf(conversation: Conversation): ComposerTask? =
         is DraftTarget.Edit -> ComposerTask(Icons.Edit, "Edit message", "")
         is DraftTarget.Reply -> {
             val message = conversation.message(target.value.value)?.message
-            val text = message?.let(::plainOf).orEmpty().lineSequence().first()
+            val text = message?.let(::previewText).orEmpty()
             ComposerTask(Icons.Reply, "Reply to ${message?.senderName ?: "a message"}", text)
         }
     }
@@ -319,4 +319,6 @@ private class ModelActions(
     override fun showReaders(row: ChatRow.Text) {
         state.overlay = Overlay.Readers(readersOf(conversation.rows, row.message.id.value))
     }
+
+    override fun copy(text: String) = state.copy(text)
 }

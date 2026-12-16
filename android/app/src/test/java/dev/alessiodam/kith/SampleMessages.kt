@@ -2,6 +2,7 @@ package dev.alessiodam.kith
 
 import dev.alessiodam.kith.core.Block
 import dev.alessiodam.kith.core.BlockKind
+import dev.alessiodam.kith.core.Fold
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.MessageBody
 import dev.alessiodam.kith.core.MessageId
@@ -9,6 +10,7 @@ import dev.alessiodam.kith.core.RichText
 import dev.alessiodam.kith.core.SendState
 import dev.alessiodam.kith.core.Span
 import dev.alessiodam.kith.core.SpanStyle
+import dev.alessiodam.kith.core.Token
 
 fun styleOf(
     spoiler: Boolean = false,
@@ -29,8 +31,25 @@ fun styleOf(
 fun spanOf(text: String, style: SpanStyle = styleOf(), link: String? = null) =
     Span(text, style, link, null)
 
-fun richOf(vararg spans: Span) =
-    RichText(listOf(Block(BlockKind.PARAGRAPH, spans.toList(), 0u, null, 0u, null, false)), false)
+fun richOf(vararg spans: Span) = RichText(listOf(blockOf(BlockKind.PARAGRAPH, *spans)), false)
+
+fun blockOf(
+    kind: BlockKind,
+    vararg spans: Span,
+    tokens: List<Token> = emptyList(),
+    fold: Fold? = null,
+) = Block(
+    kind = kind,
+    spans = spans.toList(),
+    indent = 0u,
+    number = null,
+    done = null,
+    level = 0u,
+    language = null,
+    tokens = tokens,
+    fold = fold,
+    quotes = 0u,
+)
 
 fun textBody(text: String) = MessageBody.Text(text, richOf(spanOf(text)))
 

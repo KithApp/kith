@@ -23,18 +23,6 @@ record! {
 }
 
 record! {
-    out Block {
-        kind: BlockKind,
-        spans: Vec<Span>,
-        indent: u8,
-        number: Option<u32>,
-        level: u8,
-        language: Option<String>,
-        quoted: bool,
-    }
-}
-
-record! {
     out Work {
         label: String,
         can_cancel: bool,
@@ -51,6 +39,7 @@ choice! {
         TableHeader,
         TableRow,
         Rule,
+        Small,
     }
 }
 
@@ -331,6 +320,19 @@ record! {
         math: bool,
         color: Option<u32>,
         background: Option<u32>,
+    }
+}
+
+choice! {
+    out TokenKind {
+        Keyword,
+        String,
+        Comment,
+        Number,
+        Type,
+        Function,
+        Added,
+        Removed,
     }
 }
 

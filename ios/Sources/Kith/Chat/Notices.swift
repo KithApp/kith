@@ -125,12 +125,14 @@ func plainOf(_ message: Message) -> String {
     }
 }
 
+private let smallMark = "-# "
+
 func previewText(_ message: Message) -> String {
     let caption = plainOf(message)
     switch message.body {
     case .text(let plain, _):
         return plain.split(separator: "\n")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .map { ($0.hasPrefix(smallMark) ? $0.dropFirst(smallMark.count) : $0).trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasPrefix("```") }
             .joined(separator: " ")
     case .image(let value): return caption.isEmpty ? (value.sticker ? "Sticker" : "Image") : caption

@@ -136,6 +136,7 @@ impl ChatView {
         self.dock = self.parked_docks.remove(&room.id);
         self.rows.clear();
         self.revealed.clear();
+        self.unfolded.clear();
         self.unhidden.clear();
         self.histories.clear();
         self.compose = Compose::New;

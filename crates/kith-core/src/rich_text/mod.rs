@@ -1,12 +1,36 @@
 mod builder;
+mod elements;
+mod fold;
+mod highlight;
+mod images;
+mod languages;
+mod limits;
+mod small;
 mod spoilers;
 
-use matrix_sdk::ruma::html::Html;
+use matrix_sdk::ruma::{
+    events::room::message::{FormattedBody, MessageFormat},
+    html::Html,
+};
 
 use crate::{Block, RichText, Span, SpanStyle, linkify::linkify, one_line::without_towers};
 
 use builder::Builder;
-pub(crate) use spoilers::{hide_spoilers, mark_spoilers, show_spoilers};
+use images::link_images;
+use limits::is_safe_to_parse;
+use small::mark_small;
+pub(crate) use small::unsanitized;
+pub use small::without_small_marks;
+use spoilers::mark_spoilers;
+pub(crate) use spoilers::{hide_spoilers, show_spoilers};
+
+pub(crate) fn mark(text: &str) -> Option<String> {
+    [mark_spoilers, link_images, mark_small]
+        .iter()
+        .fold(None, |marked, mark| {
+            mark(marked.as_deref().unwrap_or(text)).or(marked)
+        })
+}
 
 pub(crate) fn plain(text: &str) -> RichText {
     let mut rich = RichText {
@@ -24,7 +48,25 @@ pub(crate) fn plain(text: &str) -> RichText {
     rich
 }
 
-pub(crate) fn from_html(html: &str) -> RichText {
+pub(crate) fn formatted(plain_body: &str, formatted: Option<&FormattedBody>) -> RichText {
+    match formatted {
+        Some(FormattedBody {
+            format: MessageFormat::Html,
+            body,
+            ..
+        }) if is_safe_to_parse(body) => {
+            let rich = from_html(body);
+            if rich.blocks.is_empty() {
+                plain(plain_body)
+            } else {
+                rich
+            }
+        }
+        _ => plain(plain_body),
+    }
+}
+
+fn from_html(html: &str) -> RichText {
     let document = Html::parse(html);
     let mut builder = Builder::default();
     for child in document.children() {
@@ -95,7 +137,10 @@ mod tests {
         );
         assert_eq!(
             texts(&rich),
-            vec![(BlockKind::Paragraph, vec!["hi ", ":blob:", ":cat:", " ok"])]
+            vec![(
+                BlockKind::Paragraph,
+                vec!["hi ", ":blob:", ":cat:", " ", "https://x.org/a.png", "ok"]
+            )]
         );
         let spans = &rich.blocks[0].spans;
         assert_eq!(
@@ -103,7 +148,8 @@ mod tests {
             Some("mxc://localhost/blob")
         );
         assert!(spans[2].emoticon.is_some());
-        assert!(spans[0].emoticon.is_none() && spans[3].emoticon.is_none());
+        assert!(spans[0].emoticon.is_none() && spans[4].emoticon.is_none());
+        assert_eq!(spans[4].link.as_deref(), Some("https://x.org/a.png"));
     }
 
     #[test]
@@ -163,7 +209,7 @@ mod tests {
                 (BlockKind::TableRow, vec!["1\t2"]),
             ]
         );
-        assert!(rich.blocks[1].quoted);
+        assert_eq!(rich.blocks[1].quotes, 1);
         assert_eq!(rich.blocks[1].language.as_deref(), Some("rust"));
     }
 
@@ -179,5 +225,104 @@ mod tests {
         assert!(!spans[1].style.spoiler && spans[2].style.spoiler);
         assert_eq!((&*spans[3].text, spans[3].style.math), ("x^2", true));
         assert_eq!(spans[4].link, None);
+    }
+
+    #[test]
+    fn small_lines_are_their_own_blocks_and_real_subscripts_stay() {
+        let rich = from_html(
+            "one<br />\n<sub data-md=\"-#\">two <em>three</em></sub><br />\nfour H<sub>2</sub>O",
+        );
+        assert_eq!(
+            texts(&rich),
+            vec![
+                (BlockKind::Paragraph, vec!["one"]),
+                (BlockKind::Small, vec!["two ", "three"]),
+                (BlockKind::Paragraph, vec!["four H", "2", "O"]),
+            ]
+        );
+        assert!(rich.blocks[2].spans[1].style.subscript);
+    }
+
+    #[test]
+    fn quotes_in_quotes_tasks_and_code_in_items_keep_their_place() {
+        let rich = from_html(
+            "<blockquote>a<blockquote>b</blockquote>c</blockquote>\
+             <ul><li>[x] done</li><li>[ ] open</li>\
+             <li><pre><code>x</code></pre></li></ul>",
+        );
+        let shape: Vec<_> = rich
+            .blocks
+            .iter()
+            .map(|block| {
+                let text: String = block.spans.iter().map(|span| &*span.text).collect();
+                (block.kind, block.quotes, block.done, text)
+            })
+            .collect();
+        assert_eq!(
+            shape,
+            vec![
+                (BlockKind::Quote, 1, None, "a".into()),
+                (BlockKind::Quote, 2, None, "b".into()),
+                (BlockKind::Quote, 1, None, "c".into()),
+                (BlockKind::ListItem, 0, Some(true), "done".into()),
+                (BlockKind::ListItem, 0, Some(false), "open".into()),
+                (BlockKind::ListItem, 0, None, String::new()),
+                (BlockKind::Code, 0, None, "x".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn cells_keep_their_column_when_empty_or_holding_paragraphs() {
+        let rich =
+            from_html("<table><tr><td></td><td><p>a</p><p>b</p></td><td>c</td></tr></table>after");
+        assert_eq!(
+            texts(&rich),
+            vec![
+                (BlockKind::TableRow, vec!["\ta\nb\tc"]),
+                (BlockKind::Paragraph, vec!["after"]),
+            ]
+        );
+    }
+
+    #[test]
+    fn hostile_bodies_stay_small_and_fast() {
+        const SIZE: usize = 64_000;
+        let of = |part: &str| part.repeat(SIZE / part.len());
+        let started = std::time::Instant::now();
+        for html in [
+            of("<b>"),
+            of("<blockquote>"),
+            of("<ul><li>"),
+            of("<p>a"),
+            of("<tr><td>a"),
+            format!("<table><tr>{}", of("<td>a")),
+            of("a<br>"),
+            of("a<!---->"),
+            of("<sub data-md=\"-#\">a"),
+            of("</p></b>&#x;<a href="),
+            of("<b><!--</b>-->"),
+            of("<b><i title=\"</b>\"></i>"),
+            of("<b><textarea></b></textarea>"),
+            of("<div><table><td></div></table>"),
+            format!("<p>{}</p>{}", of("<b id=1>"), of("<p>x")),
+            of("<p>a</p>"),
+            format!("<pre><code class=\"language-rust\">{}", of("a")),
+            format!("<pre><code class=\"language-{}\">a", of("a")),
+        ] {
+            let rich = formatted("", Some(&FormattedBody::html(&*html)));
+            assert!(rich.blocks.len() <= 501);
+            for block in &rich.blocks {
+                assert!(block.indent <= 8 && block.quotes <= 8 && block.tokens.len() <= 4000);
+                let name = block.language.as_deref().unwrap_or_default();
+                assert!(name.len() <= 24);
+                let tabs = block
+                    .spans
+                    .iter()
+                    .map(|span| span.text.matches('\t').count());
+                assert!(tabs.sum::<usize>() < 20);
+            }
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(20));
     }
 }

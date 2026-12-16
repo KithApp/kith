@@ -23,6 +23,7 @@ import dev.alessiodam.kith.core.MediaRef
 import dev.alessiodam.kith.core.RichText
 import dev.alessiodam.kith.core.Span
 import dev.alessiodam.kith.core.SpanStyle
+import dev.alessiodam.kith.core.Token
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.ui.withColorCross
 
@@ -36,7 +37,7 @@ private val ScriptSize = 0.75.em
 @Immutable
 class Passage(
     private val spans: List<Span>,
-    private val codeBlock: Boolean,
+    private val code: List<Token>?,
     private val firstSecret: Int,
     private val mono: FontFamily,
     private val nicknames: Map<String, String>,
@@ -61,6 +62,10 @@ class Passage(
                 addSpan(span)
             }
         }
+        code?.forEach { token ->
+            val style = TextSpan(Palette.code(token.kind))
+            addStyle(style, token.start.toInt(), token.end.toInt())
+        }
     }
 
     private fun AnnotatedString.Builder.addSecret(span: Span, secret: Int) {
@@ -74,7 +79,11 @@ class Passage(
         val user = mentionedUser(span)
         val link = span.link
         val style = textSpan(span.style, link != null, user != null)
-        val text = if (user == null) span.text.withColorCross() else "@${nicknames[user] ?: span.text}"
+        val text = when {
+            code != null -> span.text
+            user == null -> span.text.withColorCross()
+            else -> "@${nicknames[user] ?: span.text}"
+        }
         when {
             emoticon != null -> appendInlineContent(emoticon.key, span.text.ifEmpty { "emoji" })
             link != null -> withLink(LinkAnnotation.Url(link, TextLinkStyles(style))) { append(text) }
@@ -83,7 +92,7 @@ class Passage(
     }
 
     private fun textSpan(style: SpanStyle, link: Boolean, mention: Boolean): TextSpan {
-        val code = (style.code || style.math) && !codeBlock
+        val code = (style.code || style.math) && this.code == null
         val given = style.color?.takeIf { style.background != null || readable(it) }
         val background = style.background?.let { Color((it or OPAQUE).toInt()) }
         val lines = buildList {
@@ -122,7 +131,6 @@ sealed interface TextPart {
         } else {
             null
         }
-        val quoted = block.quoted || block.kind == BlockKind.QUOTE
     }
 
     class Table(val lines: List<TableLine>) : TextPart {
@@ -141,7 +149,7 @@ class TextPreparer(
         val parts = mutableListOf<TextPart>()
         val table = mutableListOf<TableLine>()
         var secrets = 0
-        fun passage(spans: List<Span>, code: Boolean) =
+        fun passage(spans: List<Span>, code: List<Token>?) =
             Passage(spans, code, secrets, mono, nicknames, onReveal).also {
                 secrets += spoilers(spans)
             }
@@ -156,12 +164,12 @@ class TextPreparer(
                 BlockKind.TABLE_HEADER, BlockKind.TABLE_ROW -> table.add(
                     TableLine(
                         block.kind == BlockKind.TABLE_HEADER,
-                        cells(block.spans).map { passage(it, false) },
+                        cells(block.spans).map { passage(it, null) },
                     ),
                 )
                 else -> {
                     endTable()
-                    val text = passage(block.spans, block.kind == BlockKind.CODE)
+                    val text = passage(block.spans, block.tokens.takeIf { block.kind == BlockKind.CODE })
                     parts.add(TextPart.Plain(block, text))
                 }
             }
@@ -172,7 +180,9 @@ class TextPreparer(
 }
 
 fun plainText(rich: RichText): String =
-    rich.blocks.joinToString("\n") { block -> block.spans.joinToString("") { it.text } }
+    rich.blocks.joinToString("\n", transform = ::plainText)
+
+fun plainText(block: Block): String = block.spans.joinToString("") { it.text }
 
 private fun spoilers(spans: List<Span>): Int = spans.indices.count { index ->
     spans[index].style.spoiler && (index == 0 || !spans[index - 1].style.spoiler)
@@ -186,7 +196,7 @@ private fun cells(spans: List<Span>): List<List<Span>> {
                 cells.add(mutableListOf())
             }
             if (text.isNotEmpty()) {
-                cells.last().add(span.copy(text = text))
+                cells.last().add(span.copy(text = text.replace('\n', ' ')))
             }
         }
     }

@@ -1,16 +1,19 @@
+mod code;
 mod passage;
 mod render;
 
 use std::sync::Arc;
 
 use gpui::SharedString;
-use kith_core::{Block, BlockKind, MediaRef, NicknameMap, RichText, Span, is_jumbo};
+use kith_core::{Block, BlockKind, Fold, MediaRef, NicknameMap, RichText, Span, Token, is_jumbo};
 
 use passage::{Passage, Piece, Secrets, mentioned_user};
 
 pub use render::{Reader, render};
 
 const BULLET: &str = "\u{2022}";
+const DONE: &str = "- [x]";
+const NOT_DONE: &str = "- [ ]";
 const CELL_BREAK: char = '\t';
 const LIST_INDENT: &str = "  ";
 
@@ -29,10 +32,18 @@ struct RenderedBlock {
     kind: BlockKind,
     level: u8,
     indent: u8,
-    quoted: bool,
+    quotes: u8,
     marker: Option<SharedString>,
+    done: Option<bool>,
     language: Option<SharedString>,
+    folded: Option<Box<Folded>>,
     passage: Passage,
+}
+
+struct Folded {
+    passage: Passage,
+    end: usize,
+    label: SharedString,
 }
 
 struct Table {
@@ -91,22 +102,59 @@ pub fn plain(rich: &RichText) -> SharedString {
 
 fn rendered_block(block: &Block, nicknames: &NicknameMap, secrets: &mut Secrets) -> RenderedBlock {
     let item = block.kind == BlockKind::ListItem;
+    let folded = block
+        .fold
+        .as_ref()
+        .map(|fold| Box::new(folded(block, fold, nicknames, secrets.clone())));
     RenderedBlock {
         kind: block.kind,
         level: block.level,
         indent: block.indent,
-        quoted: block.quoted || block.kind == BlockKind::Quote,
-        marker: item.then(|| match block.number {
-            Some(number) => format!("{number}.").into(),
-            None => BULLET.into(),
+        quotes: block.quotes,
+        marker: item.then(|| match (block.done, block.number) {
+            (Some(true), _) => DONE.into(),
+            (Some(false), _) => NOT_DONE.into(),
+            (None, Some(number)) => format!("{number}.").into(),
+            (None, None) => BULLET.into(),
         }),
+        done: block.done,
         language: block.language.clone().map(SharedString::from),
-        passage: Passage::new(
-            &block.spans,
-            block.kind == BlockKind::Code,
-            nicknames,
-            secrets,
-        ),
+        folded,
+        passage: if block.kind == BlockKind::Code {
+            Passage::code(&block.spans, &block.tokens, nicknames, secrets)
+        } else {
+            Passage::new(&block.spans, false, nicknames, secrets)
+        },
+    }
+}
+
+fn folded(block: &Block, fold: &Fold, nicknames: &NicknameMap, mut secrets: Secrets) -> Folded {
+    let mut left = fold.end;
+    let spans: Vec<Span> = block
+        .spans
+        .iter()
+        .map_while(|span| {
+            let length = left.min(span.text.len());
+            left -= length;
+            (length > 0).then(|| Span {
+                text: span.text[..length].into(),
+                ..span.clone()
+            })
+        })
+        .collect();
+    let tokens: Vec<Token> = block
+        .tokens
+        .iter()
+        .take_while(|token| token.range.start < fold.end)
+        .map(|token| Token {
+            range: token.range.start..token.range.end.min(fold.end),
+            kind: token.kind,
+        })
+        .collect();
+    Folded {
+        passage: Passage::code(&spans, &tokens, nicknames, &mut secrets),
+        end: fold.end,
+        label: fold.label().into(),
     }
 }
 

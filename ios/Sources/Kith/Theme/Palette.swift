@@ -1,3 +1,4 @@
+import KithCore
 import SwiftUI
 
 extension Color {
@@ -36,6 +37,18 @@ enum Palette {
     private static let senders: [UInt32] = [
         0x5a7aa8, 0x797faa, 0x63978f, 0x6f986c, 0xa79775, 0xa8785a, 0x886fa5, 0xa4829b,
     ]
+
+    static func code(_ kind: TokenKind) -> Color {
+        switch kind {
+        case .keyword: Color(hex: senders[1])
+        case .type: Color(hex: senders[2])
+        case .function: accent
+        case .number: idle
+        case .comment: muted
+        case .string, .added: live
+        case .removed: error
+        }
+    }
 
     static func sender(_ userId: String) -> Color {
         let hash = userId.utf8.reduce(UInt32(0)) { $0 &* 31 &+ UInt32($1) }

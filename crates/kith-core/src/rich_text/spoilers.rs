@@ -1,12 +1,31 @@
 use crate::RichText;
 
+use super::small::{code_ranges, covers};
+
 const SPOILER_FALLBACK: &str = "[Spoiler]";
 const SPOILER_MARK: &str = "||";
 const SPOILER_OPEN: &str = "<span data-mx-spoiler>";
 const SPOILER_CLOSE: &str = "</span>";
 
-pub(crate) fn mark_spoilers(text: &str) -> Option<String> {
-    let parts: Vec<&str> = text.split(SPOILER_MARK).collect();
+fn split(text: &str) -> Vec<&str> {
+    if text.matches(SPOILER_MARK).nth(1).is_none() {
+        return vec![text];
+    }
+    let code = code_ranges(text);
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for (index, mark) in text.match_indices(SPOILER_MARK) {
+        if !covers(&code, index) {
+            parts.push(&text[start..index]);
+            start = index + mark.len();
+        }
+    }
+    parts.push(&text[start..]);
+    parts
+}
+
+pub(super) fn mark_spoilers(text: &str) -> Option<String> {
+    let parts = split(text);
     if parts.len() < 3 {
         return None;
     }
@@ -26,7 +45,7 @@ pub(crate) fn mark_spoilers(text: &str) -> Option<String> {
 }
 
 pub(crate) fn hide_spoilers(text: &str) -> String {
-    let parts: Vec<&str> = text.split(SPOILER_MARK).collect();
+    let parts = split(text);
     if parts.len() < 3 {
         return text.to_owned();
     }
@@ -99,6 +118,16 @@ mod tests {
         );
         assert!(spans[1].style.spoiler && spans[3].style.spoiler);
         assert!(!spans[0].style.spoiler && !spans[4].style.spoiler);
+    }
+
+    #[test]
+    fn bars_in_code_are_no_spoilers() {
+        let text = "||a|| `b || c || d`\n\n```\nif x || y || z\n```";
+        assert_eq!(
+            mark_spoilers(text).unwrap(),
+            text.replace("||a||", "<span data-mx-spoiler>a</span>")
+        );
+        assert_eq!(hide_spoilers(text), text.replace("||a||", "[Spoiler]"));
     }
 
     #[test]

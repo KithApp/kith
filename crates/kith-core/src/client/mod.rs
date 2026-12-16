@@ -24,6 +24,9 @@ use crate::{
 pub(crate) use command::Command;
 
 const WORKER_THREADS: usize = 2;
+/// The Matrix SDK drops the parsed HTML of a message level by level, and one message can hold more
+/// levels than the usual 2 MB take.
+const STACK_BYTES: usize = 8 * 1024 * 1024;
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub struct Client {
@@ -42,6 +45,7 @@ impl Client {
         let runtime = Builder::new_multi_thread()
             .worker_threads(WORKER_THREADS)
             .thread_name("matrix")
+            .thread_stack_size(STACK_BYTES)
             .enable_all()
             .build()
             .map_err(Error::Runtime)?;

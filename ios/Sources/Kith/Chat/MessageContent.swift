@@ -5,7 +5,7 @@ private let cardWidth: CGFloat = 420
 
 struct MessageContent: View {
     let row: TextRow
-    let revealed: Set<Int>
+    let opened: Opened
     @Environment(\.chatActions) private var actions
     @Environment(\.previews) private var previews
 
@@ -25,9 +25,14 @@ struct MessageContent: View {
             && plainOf(message).trimmingCharacters(in: .whitespacesAndNewlines) == preview?.url
         VStack(alignment: .leading, spacing: 0) {
             if let text = row.text, !onlyLink {
-                RichTextView(text: text, revealed: revealed, style: .body.with(color: color)) {
-                    actions?.reveal(row.key, $0)
-                }
+                RichTextView(
+                    text: text,
+                    opened: opened,
+                    style: .body.with(color: color),
+                    onReveal: { actions?.reveal(row.key, $0) },
+                    onToggleCode: { actions?.toggleCode(row.key, $0) },
+                    onCopy: { actions?.copy($0) }
+                )
             }
             bodyView
             if let preview { LinkCard(preview: preview) }

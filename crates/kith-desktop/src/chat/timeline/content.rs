@@ -34,7 +34,9 @@ pub fn render(
     let reader = Reader {
         view: cx.entity().downgrade(),
         id: &row.id,
+        row: index,
         revealed: view.revealed.get(&row.id),
+        unfolded: view.unfolded.get(&row.id),
         cursor: view.selection.cursor(index),
     };
     let attachment = match &row.content {

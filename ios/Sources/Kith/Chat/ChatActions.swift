@@ -61,6 +61,10 @@ final class ChatActions {
 
     func reveal(_ key: String, _ secret: Int) { conversation.reveal(key, secret) }
 
+    func toggleCode(_ key: String, _ block: Int) { conversation.toggleCode(key, block) }
+
+    func copy(_ text: String) { state.copy(text) }
+
     func showReaders(_ row: TextRow) {
         state.show(.readers(readersOf(conversation.rows, row.message.id.value)))
     }

@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -28,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
+import dev.alessiodam.kith.chat.text.LocalGrowDown
 import dev.alessiodam.kith.core.MessageId
 import dev.alessiodam.kith.state.LocalBlocks
 import dev.alessiodam.kith.theme.Icons
@@ -134,14 +137,20 @@ fun TimelineView(
                         when (row) {
                             is ChatRow.Day -> DayLine(row.label)
                             is ChatRow.Change -> ChangeLine(row, row.run?.head in expandedRuns)
-                            is ChatRow.Text -> MessageItem(
-                                row,
-                                revealed[row.key].orEmpty(),
-                                mark.takeIf { it.key == row.key },
-                                clock,
-                                !inThread,
-                                swipe.takeIf { canReply && row.message.replyable },
-                            )
+                            is ChatRow.Text -> CompositionLocalProvider(
+                                LocalGrowDown provides remember(list, row.key) {
+                                    { growth -> list.growDown(row.key, growth) }
+                                },
+                            ) {
+                                MessageItem(
+                                    row,
+                                    revealed[row.key].orEmpty(),
+                                    mark.takeIf { it.key == row.key },
+                                    clock,
+                                    !inThread,
+                                    swipe.takeIf { canReply && row.message.replyable },
+                                )
+                            }
                         }
                     }
                     placed.below[row.key]?.forEach { spot ->
@@ -163,6 +172,12 @@ fun TimelineView(
         }
         UnreadBar(list, newestFirst, onJump = actions::jumpToUnread)
         ToEnd(glide, focused, actions::toNewest, Modifier.align(Alignment.BottomEnd))
+    }
+}
+
+private fun LazyListState.growDown(key: String, growth: Int) {
+    layoutInfo.visibleItemsInfo.find { it.key == key }?.let { item ->
+        requestScrollToItem(item.index, growth - item.offset)
     }
 }
 

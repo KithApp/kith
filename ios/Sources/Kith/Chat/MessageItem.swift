@@ -12,7 +12,7 @@ let menuLabel = "Message menu"
 
 struct MessageItem: View {
     let row: TextRow
-    let revealed: Set<Int>
+    let opened: Opened
     let highlighted: Bool
     let clock: Clock
     let showThread: Bool
@@ -46,7 +46,7 @@ struct MessageItem: View {
                     Remark(text: "Forwarded from \(shown(forwarded.senderId, given))")
                 }
                 if let history { EditHistoryView(id: message.id.value, history: history) }
-                MessageContent(row: row, revealed: revealed)
+                MessageContent(row: row, opened: opened)
                 Footer(message: message, open: history != nil)
                 if !message.reactions.isEmpty { Reactions(message: message) }
                 if showThread, let thread = message.thread {

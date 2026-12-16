@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{AnyElement, Context, FontWeight, SharedString, div, prelude::*, px, rgb};
-use kith_core::{ListChange, MessageId, TimelineItem};
+use kith_core::{ListChange, MessageId, TimelineItem, without_small_marks};
 
 use crate::{chat::ChatView, icons, people, settings::Settings, theme, ui::icon_button};
 
@@ -242,7 +242,8 @@ pub fn preview(message: &MessageRow) -> SharedString {
 }
 
 fn flat(text: &str) -> SharedString {
-    text.replace(CODE_FENCE, " ")
+    without_small_marks(text)
+        .replace(CODE_FENCE, " ")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -256,8 +257,8 @@ mod tests {
     #[test]
     fn pinned_text_is_one_line_without_code_fences() {
         assert_eq!(
-            flat("Look:\n```\nlet a = 1;\n```").as_ref(),
-            "Look: let a = 1;"
+            flat("Look:\n-# here\n```\nlet a = 1;\n```").as_ref(),
+            "Look: here let a = 1;"
         );
     }
 }

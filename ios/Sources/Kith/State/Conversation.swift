@@ -12,7 +12,7 @@ final class Conversation: Identifiable {
     private(set) var reachedStart = false
     private(set) var pagesLoaded = 0
     private(set) var expandedRuns: Set<String> = []
-    private(set) var revealed: [String: Set<Int>] = [:]
+    private(set) var opened: [String: Opened] = [:]
     private(set) var focus: String?
     private(set) var target: String?
     @ObservationIgnored private(set) var cameFrom: UInt64?
@@ -111,7 +111,11 @@ final class Conversation: Identifiable {
 
     func toggleRun(_ head: String) { expandedRuns.formSymmetricDifference([head]) }
 
-    func reveal(_ key: String, _ secret: Int) { revealed[key, default: []].insert(secret) }
+    func reveal(_ key: String, _ secret: Int) { opened[key, default: Opened()].secrets.insert(secret) }
+
+    func toggleCode(_ key: String, _ block: Int) {
+        opened[key, default: Opened()].blocks.formSymmetricDifference([block])
+    }
 
     func message(_ id: String) -> TextRow? {
         rows.lazy.compactMap(\.text).first { $0.message.id.value == id }

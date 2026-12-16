@@ -12,13 +12,39 @@ Kith understands Markdown:
 | --- | --- |
 | `**bold**` | **bold** |
 | `*italic*` | *italic* |
+| `~~old~~` | Crossed out |
+| `<u>important</u>` | Underlined |
 | `` `code` `` | `code` |
 | `[text](https://example.org)` | A link |
-| `> quote` | A quote |
-| `- item` | A list |
 | <code>&#124;&#124;secret&#124;&#124;</code> | A spoiler, hidden until someone clicks it |
 
-Three backticks before and after several lines make a code block.
+These go at the start of a line:
+
+| You write | You get |
+| --- | --- |
+| `# Title` | A heading, up to `######` for smaller ones |
+| `-# by the way` | Small gray text |
+| `> quote` | A quote, `>>` for a quote in a quote |
+| `- item` | A list, two spaces before the `-` put it one level deeper |
+| `3. item` | A numbered list that starts at 3 |
+| `- [ ] task`, `- [x] task` | An open and a finished task |
+| `---` with an empty line above | A line across the message |
+
+For a table, put <code>&#124;</code> between the cells and a line of dashes below the first row:
+
+```
+| Day | Who |
+| --- | --- |
+| Monday | Bob |
+```
+
+To show one of these characters as it is, write `\` before it.
+
+### Code
+
+Three backticks before and after several lines make a code block. Write the language after the first three, like ` ```rust `, and Kith colors the code. It knows about 40 languages and formats, such as Python, JavaScript, C, Java, Kotlin, Swift, Go, SQL, shell scripts, JSON, YAML, HTML and diffs.
+
+A long block shows its first lines. Choose **Show more lines** below them to open it. The copy button always copies the whole block.
 
 Type `@` to mention a person, `@room` to mention everyone, `#` to link a room and `:` for an emoji.
 

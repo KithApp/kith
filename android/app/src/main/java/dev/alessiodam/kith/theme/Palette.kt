@@ -1,6 +1,7 @@
 package dev.alessiodam.kith.theme
 
 import androidx.compose.ui.graphics.Color
+import dev.alessiodam.kith.core.TokenKind
 
 object Palette {
     val Background = Color(0xff000000)
@@ -33,6 +34,16 @@ object Palette {
         Color(0xff886fa5),
         Color(0xffa4829b),
     )
+
+    fun code(kind: TokenKind) = when (kind) {
+        TokenKind.KEYWORD -> Senders[1]
+        TokenKind.TYPE -> Senders[2]
+        TokenKind.FUNCTION -> Accent
+        TokenKind.NUMBER -> Idle
+        TokenKind.COMMENT -> Muted
+        TokenKind.STRING, TokenKind.ADDED -> Live
+        TokenKind.REMOVED -> Error
+    }
 
     fun sender(userId: String): Color {
         val hash = userId.encodeToByteArray().fold(0u) { hash, byte -> hash * 31u + byte.toUByte() }

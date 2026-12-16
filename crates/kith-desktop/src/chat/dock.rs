@@ -10,9 +10,8 @@ use crate::{
     ui::tooltip,
 };
 
-use super::{ChatView, location::Location, poll::Poll};
+use super::{CONTEXT, ChatView, location::Location, poll::Poll};
 
-pub const FORM_CONTEXT: &str = "ChatForm";
 const GAP: f32 = 6.0;
 const FIELD_GAP: f32 = 8.0;
 pub const LABEL_HEIGHT: f32 = 30.0;
@@ -22,8 +21,8 @@ actions!(form, [NextField, PreviousField]);
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("tab", NextField, Some(FORM_CONTEXT)),
-        KeyBinding::new("shift-tab", PreviousField, Some(FORM_CONTEXT)),
+        KeyBinding::new("tab", NextField, Some(CONTEXT)),
+        KeyBinding::new("shift-tab", PreviousField, Some(CONTEXT)),
     ]);
 }
 
@@ -67,7 +66,7 @@ impl ChatView {
             }
         };
         Some(
-            with_tab_keys(div())
+            div()
                 .flex()
                 .flex_col()
                 .gap(px(FIELD_GAP))
@@ -87,12 +86,6 @@ impl ChatView {
                 .into_any_element(),
         )
     }
-}
-
-pub fn with_tab_keys(form: Div) -> Div {
-    form.key_context(FORM_CONTEXT)
-        .on_action(|_: &NextField, window, cx| window.focus_next(cx))
-        .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
 }
 
 pub fn label_row(

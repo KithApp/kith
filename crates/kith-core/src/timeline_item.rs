@@ -6,14 +6,14 @@ use matrix_sdk::ruma::{
         Mentions, MessageLikeEventType,
         room::{
             MediaSource,
-            message::{FormattedBody, MessageFormat, MessageType},
+            message::{FormattedBody, MessageType},
         },
         sticker::StickerEventContent,
     },
 };
 use matrix_sdk_ui::timeline::{
-    EventTimelineItem, InReplyToDetails, MsgLikeKind, Profile, TimelineDetails,
-    TimelineItem as SdkTimelineItem, TimelineItemContent, VirtualTimelineItem,
+    EventTimelineItem, InReplyToDetails, Message as SdkMessage, MsgLikeKind, Profile,
+    TimelineDetails, TimelineItem as SdkTimelineItem, TimelineItemContent, VirtualTimelineItem,
 };
 
 use crate::one_line::{line, name_or, one_line};
@@ -52,7 +52,7 @@ pub(crate) fn convert(item: &SdkTimelineItem, own_user: &UserId) -> TimelineItem
     let kind = content.map(|content| &content.kind);
     let (body, edited, mentioned, emote) = match kind {
         Some(MsgLikeKind::Message(message)) => (
-            body(message.msgtype(), message.body()),
+            text_body(event, message),
             message.is_edited(),
             mentions_user(message.mentions(), own_user),
             matches!(message.msgtype(), MessageType::Emote(_)),
@@ -149,12 +149,14 @@ fn emote_text(rich: &RichText, sender_name: &str) -> RichText {
         emoticon: None,
     };
     match emote.blocks.first_mut() {
-        Some(block) => block.spans.insert(0, prefix),
-        None => emote.blocks.push(Block {
-            kind: BlockKind::Paragraph,
-            spans: vec![prefix],
-            ..Block::default()
-        }),
+        Some(block) if block.kind == BlockKind::Paragraph => block.spans.insert(0, prefix),
+        _ => emote.blocks.insert(
+            0,
+            Block {
+                spans: vec![prefix],
+                ..Block::default()
+            },
+        ),
     }
     emote
 }
@@ -168,6 +170,22 @@ pub(crate) fn lacks_original(item: &SdkTimelineItem) -> Option<(&EventId, &Event
     matches!(original.event, TimelineDetails::Unavailable)
         .then(|| Some((event.event_id()?, &*original.event_id)))
         .flatten()
+}
+
+fn text_body(event: &EventTimelineItem, message: &SdkMessage) -> MessageBody {
+    let (message_type, plain) = (message.msgtype(), message.body());
+    let formatted = match message_type {
+        MessageType::Text(content) => content.formatted.as_ref(),
+        MessageType::Notice(content) => content.formatted.as_ref(),
+        MessageType::Emote(content) => content.formatted.as_ref(),
+        _ => None,
+    };
+    let Some(html) = formatted
+        .and_then(|formatted| rich_text::unsanitized(&formatted.body, plain, event.latest_json()))
+    else {
+        return body(message_type, plain);
+    };
+    text(plain, Some(&FormattedBody::html(html)))
 }
 
 pub(crate) fn body(message_type: &MessageType, plain: &str) -> MessageBody {
@@ -261,14 +279,11 @@ pub(crate) fn body(message_type: &MessageType, plain: &str) -> MessageBody {
         MessageType::VerificationRequest(_) => VERIFICATION_REQUEST,
         _ => plain,
     };
-    let rich = match formatted {
-        Some(FormattedBody {
-            format: MessageFormat::Html,
-            body,
-            ..
-        }) => rich_text::from_html(body),
-        _ => rich_text::plain(plain),
-    };
+    text(plain, formatted)
+}
+
+fn text(plain: &str, formatted: Option<&FormattedBody>) -> MessageBody {
+    let rich = rich_text::formatted(plain, formatted);
     let source = rich_text::show_spoilers(plain, &rich);
     MessageBody::Text {
         plain: source.as_deref().unwrap_or(plain).into(),
@@ -310,14 +325,7 @@ fn file(
 
 fn caption(plain: Option<&str>, formatted: Option<&FormattedBody>) -> Option<Arc<RichText>> {
     let plain = plain?;
-    Some(Arc::new(match formatted {
-        Some(FormattedBody {
-            format: MessageFormat::Html,
-            body,
-            ..
-        }) => rich_text::from_html(body),
-        _ => rich_text::plain(plain),
-    }))
+    Some(Arc::new(rich_text::formatted(plain, formatted)))
 }
 
 fn milliseconds(duration: Duration) -> u64 {

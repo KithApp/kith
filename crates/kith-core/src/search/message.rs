@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 
+use crate::rich_text::without_small_marks;
+
 use super::{SearchHitKind, SearchRequest};
 
 const REPLACE: &str = "m.replace";
@@ -101,7 +103,7 @@ impl RawMessage {
             event_id: event_id.into(),
             sender_id: self.sender.as_str().into(),
             timestamp_ms: self.origin_server_ts,
-            text: body.as_str().into(),
+            text: without_small_marks(body).into(),
             kind,
         })
     }

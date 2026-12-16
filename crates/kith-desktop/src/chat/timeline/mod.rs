@@ -1,6 +1,7 @@
 mod actions;
 mod content;
 mod focus;
+mod folds;
 mod growing;
 mod history;
 mod jump;

@@ -22,12 +22,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -39,15 +41,18 @@ import dev.alessiodam.kith.core.BlockKind
 import dev.alessiodam.kith.core.MediaRef
 import dev.alessiodam.kith.state.LocalEmojiImages
 import dev.alessiodam.kith.state.Picture
+import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
+import dev.alessiodam.kith.ui.Glyph
 import dev.alessiodam.kith.ui.Text
 
 private val QuoteBar = 2.dp
 private val ListIndent = 20.dp
 private val MarkerWidth = 18.dp
+private val TaskPlace = Modifier.padding(top = 3.dp)
 private val CellWidth = 220.dp
 private val EmoticonSize = 1.5.em
 private val EmoticonPixels = 32.dp
@@ -74,18 +79,21 @@ fun RichTextView(
 
 @Composable
 private fun PlainPart(part: TextPart.Plain, revealed: Set<Int>, base: TextStyle) {
-    val indent = Modifier.padding(start = ListIndent * part.block.indent.toInt())
-    if (!part.quoted) {
-        Box(indent) { PartBody(part, revealed, base) }
-        return
-    }
-    Box(
-        Modifier
-            .drawBehind { drawRect(Palette.Dim, size = Size(QuoteBar.toPx(), size.height)) }
-            .padding(start = Sizes.Gap + QuoteBar)
-            .then(indent),
-    ) {
-        PartBody(part, revealed, base.copy(color = Palette.TextSecondary))
+    val quotes = part.block.quotes.toInt()
+    val step = Sizes.Gap + QuoteBar
+    val place = Modifier
+        .drawBehind {
+            repeat(quotes) { level ->
+                drawRect(
+                    Palette.Dim,
+                    Offset(step.toPx() * level, 0f),
+                    Size(QuoteBar.toPx(), size.height),
+                )
+            }
+        }
+        .padding(start = step * quotes + ListIndent * part.block.indent.toInt())
+    Box(place) {
+        PartBody(part, revealed, if (quotes > 0) base.copy(color = Palette.TextSecondary) else base)
     }
 }
 
@@ -110,31 +118,20 @@ private fun PartBody(part: TextPart.Plain, revealed: Set<Int>, base: TextStyle) 
         }
         BlockKind.CODE -> CodeBlock(part, revealed)
         BlockKind.LIST_ITEM -> Row(horizontalArrangement = Arrangement.spacedBy(Sizes.Gap / 2)) {
-            Text(
-                part.marker.orEmpty(),
-                Modifier.widthIn(min = MarkerWidth),
-                style = base,
-                color = Palette.TextSecondary,
-            )
+            when (part.block.done) {
+                null -> Text(
+                    part.marker.orEmpty(),
+                    Modifier.widthIn(min = MarkerWidth),
+                    style = base,
+                    color = Palette.TextSecondary,
+                )
+                true -> Glyph(Icons.CheckboxChecked, TaskPlace, MarkerWidth, label = "Done")
+                false -> Glyph(Icons.Checkbox, TaskPlace, MarkerWidth, label = "Not done")
+            }
             PassageText(part.passage, revealed, base)
         }
+        BlockKind.SMALL -> PassageText(part.passage, revealed, LocalType.current.small)
         else -> PassageText(part.passage, revealed, base)
-    }
-}
-
-@Composable
-private fun CodeBlock(part: TextPart.Plain, revealed: Set<Int>) {
-    Column(
-        Modifier
-            .padding(vertical = Sizes.Gap / 2)
-            .clip(Shapes.Small)
-            .background(Palette.Surface)
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(Sizes.FieldPadding),
-    ) {
-        part.block.language?.let { Text(it, style = LocalType.current.small) }
-        PassageText(part.passage, revealed, LocalType.current.code, wraps = false)
     }
 }
 
@@ -181,18 +178,23 @@ private fun Cell(line: TableLine, column: Int, revealed: Set<Int>, base: TextSty
 }
 
 @Composable
-private fun PassageText(
+fun PassageText(
     passage: Passage,
     revealed: Set<Int>,
     style: TextStyle,
     modifier: Modifier = Modifier,
     wraps: Boolean = true,
+    end: Int? = null,
+    onLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
-    val text = remember(passage, revealed) { passage.shown(revealed) }
+    val text = remember(passage, revealed, end) {
+        passage.shown(revealed).let { if (end == null) it else it.subSequence(0, end) }
+    }
     BasicText(
         text,
         modifier,
         style = style,
+        onTextLayout = onLayout,
         softWrap = wraps,
         inlineContent = remember(passage) { emoticons(passage.emoticons) },
     )

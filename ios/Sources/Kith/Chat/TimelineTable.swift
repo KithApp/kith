@@ -12,7 +12,7 @@ struct TimelineTable: UIViewRepresentable {
     let state: AppState
     let actions: ChatActions
     let placed: PlacedRows
-    let revealed: [String: Set<Int>]
+    let opened: [String: Opened]
     let expandedRuns: Set<String>
     let histories: [String: EditHistory]
     let highlighted: String?
@@ -115,8 +115,11 @@ struct TimelineTable: UIViewRepresentable {
             let jumps = target != nil && before?.highlighted != next.highlighted
             next.scroll.glide.atRest {
                 let anchor = sameOrder ? nil : self.anchor(table)
+                let unfolded = sameOrder ? before.flatMap { self.unfolded($0, next) } : nil
+                let top = unfolded.map { table.rectForRow(at: $0).maxY }
                 source.apply(snapshot, animatingDifferences: false)
                 if let anchor { restore(anchor, table) }
+                if let unfolded, let top { growDown(unfolded, from: top, table) }
                 if let target, !jumps, !sameOrder {
                     table.scrollToRow(at: IndexPath(row: target, section: 0), at: .middle, animated: false)
                 }
@@ -182,7 +185,7 @@ struct TimelineTable: UIViewRepresentable {
                 keys.insert(key)
             }
             if before.placed.first != next.placed.first { keys.insert(startKey) }
-            for key in Set(before.revealed.keys).union(next.revealed.keys) where before.revealed[key] != next.revealed[key] {
+            for key in Set(before.opened.keys).union(next.opened.keys) where before.opened[key] != next.opened[key] {
                 keys.insert(key)
             }
             let runs = before.expandedRuns.symmetricDifference(next.expandedRuns)
@@ -198,6 +201,19 @@ struct TimelineTable: UIViewRepresentable {
                 [before.highlighted, next.highlighted].compactMap(\.self).forEach { keys.insert($0) }
             }
             return Array(keys)
+        }
+
+        private func unfolded(_ before: TimelineTable, _ next: TimelineTable) -> IndexPath? {
+            next.opened
+                .first { key, opened in !opened.blocks.isSubset(of: before.opened[key]?.blocks ?? []) }
+                .flatMap { keys.firstIndex(of: $0.key) }
+                .map { IndexPath(row: $0, section: 0) }
+        }
+
+        // The table holds the bottom of a message, but who opens a long code block reads on from its top.
+        private func growDown(_ path: IndexPath, from top: CGFloat, _ table: UITableView) {
+            table.layoutIfNeeded()
+            table.contentOffset.y += table.rectForRow(at: path).maxY - top
         }
 
         private func anchor(_ table: UITableView) -> (String, CGFloat)? {
@@ -287,7 +303,7 @@ private struct RowView: View {
                     if text.unreadStart { NewLine() }
                     MessageItem(
                         row: text,
-                        revealed: shown.revealed[text.key] ?? [],
+                        opened: shown.opened[text.key] ?? Opened(),
                         highlighted: text.key == shown.highlighted,
                         clock: shown.state.clock,
                         showThread: shown.showThread,

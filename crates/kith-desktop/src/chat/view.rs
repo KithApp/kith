@@ -8,7 +8,10 @@ use crate::{gifs::ToggleGifs, theme};
 use super::{
     CONTEXT, CancelCompose, ChatView, CopySelection, EditLast, FocusSearch, MarkSpaceRead,
     NextRoom, NextSpace, OpenJoin, PreviousRoom, PreviousSpace, RecordVoice, ToggleMembers,
-    ToggleSwitcher, invites::Page, player, timeline,
+    ToggleSwitcher,
+    dock::{NextField, PreviousField},
+    invites::Page,
+    player, timeline,
 };
 
 const TIMELINE_BOTTOM: f32 = 6.0;
@@ -163,6 +166,8 @@ div()
                 this.edit_last(window, cx);
             }))
             .on_action(cx.listener(|this, _: &CopySelection, _, cx| this.copy_selection(cx)))
+            .on_action(|_: &NextField, window, cx| window.focus_next(cx))
+            .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
             .on_mouse_move(
                 cx.listener(|this, event: &MouseMoveEvent, _, cx| this.drag_selection(event, cx)),
             )

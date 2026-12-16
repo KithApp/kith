@@ -1,6 +1,7 @@
 use std::{borrow::Cow, ops::Range};
 
 use gpui::{App, FontFallbacks, Pixels, px};
+use kith_core::TokenKind;
 
 pub const BACKGROUND: u32 = 0x000000;
 pub const RAIL: u32 = 0x050505;
@@ -103,6 +104,18 @@ pub fn sender_color(sender_id: &str) -> u32 {
         hash.wrapping_mul(31).wrapping_add(byte.into())
     });
     SENDER_COLORS[hash as usize % SENDER_COLORS.len()]
+}
+
+pub fn code_color(kind: TokenKind) -> u32 {
+    match kind {
+        TokenKind::Keyword => SENDER_COLORS[1],
+        TokenKind::Type => SENDER_COLORS[2],
+        TokenKind::Function => ACCENT,
+        TokenKind::Number => IDLE,
+        TokenKind::Comment => MUTED,
+        TokenKind::String | TokenKind::Added => LIVE,
+        TokenKind::Removed => ERROR,
+    }
 }
 
 #[cfg(test)]

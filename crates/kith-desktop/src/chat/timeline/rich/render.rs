@@ -1,8 +1,8 @@
 use std::{ops::Range, sync::Arc};
 
 use gpui::{
-    AnyElement, App, FontWeight, HighlightStyle, InteractiveText, MouseButton, SharedString,
-    StyledText, WeakEntity, Window, div, prelude::*, px, relative, rgb,
+    AnyElement, App, FontWeight, HighlightStyle, InteractiveText, MouseButton, StyledText,
+    TextLayout, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 use kith_core::{BlockKind, Emoji, MessageId};
 use rustc_hash::FxHashSet;
@@ -10,6 +10,7 @@ use rustc_hash::FxHashSet;
 use crate::{
     chat::{ChatView, selection::Cursor},
     emoji::{CopySource, render_image},
+    icons,
     settings::Settings,
     theme,
     ui::{pressed_left, tooltip},
@@ -17,17 +18,14 @@ use crate::{
 
 use super::{
     Part, RenderedBlock, RenderedText, Table,
+    code::render_code,
     passage::{Passage, Piece},
 };
 
 const QUOTE_BAR: f32 = 2.0;
-const BLOCK_PADDING: f32 = 8.0;
-const CODE_WIDTH: f32 = 800.0;
-const CODE_TOP: f32 = 5.0;
-const CODE_BOTTOM: f32 = 1.0;
-const CODE_PADDING_X: f32 = 10.0;
-const CODE_TEXT_SIZE: f32 = 12.5;
-const CODE_LINE_HEIGHT: f32 = 1.5;
+pub(super) const BLOCK_PADDING: f32 = 8.0;
+pub(super) const CODE_WIDTH: f32 = 800.0;
+pub(super) const CODE_TOP: f32 = 5.0;
 const INLINE_SCALE: f32 = 1.6;
 const JUMBO_SIZE: f32 = 48.0;
 const JUMBO_TEXT_SIZE: f32 = 40.0;
@@ -35,6 +33,7 @@ const HEADING_SIZES: [f32; 3] = [20.0, 18.0, 16.0];
 const HEADING_GAP: f32 = 4.0;
 const LIST_INDENT: f32 = 20.0;
 const MARKER_WIDTH: f32 = 16.0;
+const TASK_TOP: f32 = 2.0;
 const RULE_GAP: f32 = 8.0;
 const CELL_PADDING_X: f32 = 10.0;
 const CELL_PADDING_Y: f32 = 5.0;
@@ -42,7 +41,9 @@ const CELL_PADDING_Y: f32 = 5.0;
 pub struct Reader<'a> {
     pub view: WeakEntity<ChatView>,
     pub id: &'a MessageId,
+    pub row: usize,
     pub revealed: Option<&'a FxHashSet<usize>>,
+    pub unfolded: Option<&'a FxHashSet<usize>>,
     pub cursor: Cursor<'a>,
 }
 
@@ -105,6 +106,9 @@ fn render_block(
     reader: &Reader,
     cx: &App,
 ) -> AnyElement {
+    if block.kind == BlockKind::Code {
+        return place(block, render_code(block, index, emoticon_size, reader, cx));
+    }
     let text = render_passage(&block.passage, ("block", index), emoticon_size, reader, cx);
     let content = match block.kind {
         BlockKind::Rule => div()
@@ -124,7 +128,11 @@ fn render_block(
                 .child(text)
                 .into_any_element()
         }
-        BlockKind::Code => render_code(text, block.language.clone()),
+        BlockKind::Small => div()
+            .text_size(px(theme::SMALL_TEXT_SIZE))
+            .text_color(rgb(theme::MUTED))
+            .child(text)
+            .into_any_element(),
         BlockKind::ListItem => div()
             .flex()
             .gap(px(HEADING_GAP))
@@ -133,54 +141,44 @@ fn render_block(
                     .flex_none()
                     .min_w(px(MARKER_WIDTH))
                     .text_color(rgb(theme::TEXT_SECONDARY))
-                    .children(block.marker.clone()),
+                    .child(match block.done {
+                        Some(done) => div()
+                            .pt(px(TASK_TOP))
+                            .child(if done {
+                                icons::CHECKBOX_CHECKED
+                            } else {
+                                icons::CHECKBOX
+                            })
+                            .into_any_element(),
+                        None => div().children(block.marker.clone()).into_any_element(),
+                    }),
             )
             .child(div().flex_1().min_w_0().child(text))
             .into_any_element(),
-        BlockKind::Paragraph | BlockKind::Quote | BlockKind::TableHeader | BlockKind::TableRow => {
-            text
-        }
+        BlockKind::Paragraph
+        | BlockKind::Quote
+        | BlockKind::Code
+        | BlockKind::TableHeader
+        | BlockKind::TableRow => text,
     };
+    place(block, content)
+}
+
+fn place(block: &RenderedBlock, content: AnyElement) -> AnyElement {
     let content = div()
         .w_full()
         .pl(px(LIST_INDENT * f32::from(block.indent)))
         .child(content);
-    if !block.quoted {
-        return content.into_any_element();
-    }
-    div()
-        .w_full()
-        .pl(px(BLOCK_PADDING))
-        .border_l(px(QUOTE_BAR))
-        .border_color(rgb(theme::DIM))
-        .text_color(rgb(theme::TEXT_SECONDARY))
-        .child(content)
-        .into_any_element()
-}
-
-fn render_code(text: AnyElement, language: Option<SharedString>) -> AnyElement {
-    div()
-        .w_full()
-        .max_w(px(CODE_WIDTH))
-        .mt(px(CODE_TOP))
-        .mb(px(CODE_BOTTOM))
-        .px(px(CODE_PADDING_X))
-        .py(px(BLOCK_PADDING))
-        .rounded(px(theme::RADIUS))
-        .bg(rgb(theme::SURFACE))
-        .children(language.map(|language| {
+    (0..block.quotes)
+        .fold(content, |content, _| {
             div()
-                .text_size(px(theme::SMALL_TEXT_SIZE))
-                .text_color(rgb(theme::MUTED))
-                .child(language)
-        }))
-        .child(
-            div()
-                .font_family(theme::CODE_FONT)
-                .text_size(px(CODE_TEXT_SIZE))
-                .line_height(relative(CODE_LINE_HEIGHT))
-                .child(text),
-        )
+                .w_full()
+                .pl(px(BLOCK_PADDING))
+                .border_l(px(QUOTE_BAR))
+                .border_color(rgb(theme::DIM))
+                .text_color(rgb(theme::TEXT_SECONDARY))
+                .child(content)
+        })
         .into_any_element()
 }
 
@@ -234,8 +232,18 @@ fn render_passage(
     reader: &Reader,
     cx: &App,
 ) -> AnyElement {
+    draw_passage(passage, id, emoticon_size, reader, cx).0
+}
+
+pub(super) fn draw_passage(
+    passage: &Passage,
+    id: (&'static str, usize),
+    emoticon_size: f32,
+    reader: &Reader,
+    cx: &App,
+) -> (AnyElement, Option<TextLayout>) {
     if let Some(pieces) = &passage.pieces {
-        return render_pieces(pieces, id, emoticon_size, reader, cx);
+        return (render_pieces(pieces, id, emoticon_size, reader, cx), None);
     }
     let mut clicks: Vec<(Range<usize>, Click)> = Vec::new();
     let highlights: Vec<(Range<usize>, HighlightStyle)> = passage
@@ -266,7 +274,8 @@ fn render_passage(
         .with_font_family_overrides(passage.fonts.clone());
     let layout = Some(styled.layout().clone());
     if clicks.is_empty() {
-        return reader.cursor.track(&passage.text, layout, styled);
+        let text = reader.cursor.track(&passage.text, layout.clone(), styled);
+        return (text, layout);
     }
     let (ranges, targets): (Vec<_>, Vec<_>) = clicks.into_iter().unzip();
     let click = reader.click();
@@ -276,7 +285,10 @@ fn render_passage(
                 click(&targets[index], window, cx)
             }
         });
-    reader.cursor.track(&passage.text, layout, interactive)
+    let text = reader
+        .cursor
+        .track(&passage.text, layout.clone(), interactive);
+    (text, layout)
 }
 
 fn render_pieces(
