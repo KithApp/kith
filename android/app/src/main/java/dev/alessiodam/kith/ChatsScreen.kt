@@ -32,7 +32,7 @@ import dev.alessiodam.kith.transfers.DevicesScreen
 import dev.alessiodam.kith.ui.Panes
 import dev.alessiodam.kith.ui.SlidingPane
 
-private const val RELEASES = "https://github.com/alessiodam/kith/releases/latest"
+private const val RELEASES = "https://github.com/KithApp/kith/releases/latest"
 
 @Composable
 fun ChatsScreen(state: AppState) {

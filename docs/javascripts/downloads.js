@@ -1,5 +1,5 @@
-const REPOSITORY = "https://github.com/alessiodam/kith";
-const RELEASES = "https://api.github.com/repos/alessiodam/kith/releases";
+const REPOSITORY = "https://github.com/KithApp/kith";
+const RELEASES = "https://api.github.com/repos/KithApp/kith/releases";
 const INSTALL = "curl -fsSL https://kith.alessiodam.dev/install.sh | sh";
 const CHANNELS = [
   { id: "stable", name: "Stable", hint: "Finished and tested. The right choice for most people." },
@@ -11,7 +11,7 @@ const AGES = [
   ["hour", 3600],
   ["minute", 60],
 ];
-const BUILT_FROM = /\[`(\w+)`\]\((https:\/\/github\.com\/alessiodam\/kith\/commit\/\w+)\)[^]*?^> (.+)$/m;
+const BUILT_FROM = /\[`(\w+)`\]\((https:\/\/github\.com\/KithApp\/kith\/commit\/\w+)\)[^]*?^> (.+)$/m;
 const MEGABYTE = 1024 * 1024;
 
 let known;

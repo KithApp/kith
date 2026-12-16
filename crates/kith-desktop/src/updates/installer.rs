@@ -5,7 +5,7 @@ use velopack::{
 
 use crate::{APP_ID, autostart};
 
-const DOWNLOADS: &str = "https://github.com/alessiodam/kith/releases/download";
+const DOWNLOADS: &str = "https://github.com/KithApp/kith/releases/download";
 const ANY_TAG: &str = "";
 const HTTP_STATUS: &str = "http status: ";
 const NOT_FOUND: &str = "http status: 404";

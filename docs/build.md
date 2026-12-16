@@ -3,7 +3,7 @@
 Most people don't need this, the [ready-made versions](install.md) are easier. You need the newest stable [Rust](https://rustup.rs) and the source:
 
 ```sh
-git clone https://github.com/alessiodam/kith.git
+git clone https://github.com/KithApp/kith.git
 cd kith
 ```
 
@@ -18,7 +18,7 @@ packaging/linux/package.sh
 sudo apt install ./dist/kith_*_amd64.deb
 ```
 
-On other distributions, install the matching libraries from [`dependencies.sh`](https://github.com/alessiodam/kith/blob/main/packaging/linux/dependencies.sh) and the base, good and bad plugins of GStreamer. Then run `cargo install-kith`, which puts `kith` in `~/.cargo/bin`.
+On other distributions, install the matching libraries from [`dependencies.sh`](https://github.com/KithApp/kith/blob/main/packaging/linux/dependencies.sh) and the base, good and bad plugins of GStreamer. Then run `cargo install-kith`, which puts `kith` in `~/.cargo/bin`.
 
 ## Windows
 

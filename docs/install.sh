@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-repository=https://github.com/alessiodam/kith
-api=https://api.github.com/repos/alessiodam/kith
+repository=https://github.com/KithApp/kith
+api=https://api.github.com/repos/KithApp/kith
 site=https://kith.alessiodam.dev
 arch_key=2A0404C6C0F3C03452DAFF58F141F31E38C35B6C
 minimum_glibc=2.39
@@ -130,7 +130,7 @@ install_arch() {
             if ! grep -q '^\[kith\]' /etc/pacman.conf; then
                 say "Adding the Kith repository to /etc/pacman.conf, so pacman keeps Kith up to date."
                 curl -fsSL --retry 3 -o "$work/kith.asc" \
-                    "https://raw.githubusercontent.com/alessiodam/kith/$tag/packaging/linux/arch/kith.asc"
+                    "https://raw.githubusercontent.com/KithApp/kith/$tag/packaging/linux/arch/kith.asc"
                 as_root pacman-key --add "$work/kith.asc"
                 as_root pacman-key --lsign-key "$arch_key"
                 printf '\n[kith]\nServer = %s/releases/latest/download\n' "$repository" |

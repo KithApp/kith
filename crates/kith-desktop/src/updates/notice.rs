@@ -8,7 +8,7 @@ use crate::{
 use super::{State, Updates, can_restart, restart};
 use crate::settings::Settings;
 
-const RELEASES: &str = "https://github.com/alessiodam/kith/releases/tag";
+const RELEASES: &str = "https://github.com/KithApp/kith/releases/tag";
 const PADDING: f32 = 8.0;
 
 impl Updates {

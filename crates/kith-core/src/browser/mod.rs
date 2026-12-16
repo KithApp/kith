@@ -26,7 +26,7 @@ use listener::Return;
 #[cfg(feature = "mobile")]
 pub(crate) use listener::returned;
 
-pub(crate) const CLIENT_URI: &str = "https://github.com/alessiodam/kith";
+pub(crate) const CLIENT_URI: &str = "https://github.com/KithApp/kith";
 const REGISTER_PARAMETER: &str = "&action=register";
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 const TOO_LONG: Error = Error::Refused {

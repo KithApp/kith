@@ -2,9 +2,9 @@
 
 Thanks for helping with Kith. Bug reports, ideas, fixes and tests on systems we don't have are all welcome.
 
-- **Found a bug or want a feature?** Open an [issue](https://github.com/alessiodam/kith/issues/new/choose).
-- **Have a question?** Ask in the [discussions](https://github.com/alessiodam/kith/discussions).
-- **Want to write code?** Issues marked [good first issue](https://github.com/alessiodam/kith/labels/good%20first%20issue) are a good start. For anything bigger than a fix, open an issue first, so you don't build something that doesn't fit.
+- **Found a bug or want a feature?** Open an [issue](https://github.com/KithApp/kith/issues/new/choose).
+- **Have a question?** Ask in the [discussions](https://github.com/KithApp/kith/discussions).
+- **Want to write code?** Issues marked [good first issue](https://github.com/KithApp/kith/labels/good%20first%20issue) are a good start. For anything bigger than a fix, open an issue first, so you don't build something that doesn't fit.
 
 ## Set up
 

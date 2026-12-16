@@ -8,8 +8,8 @@ use super::{
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const SOURCE: &str = "https://github.com/alessiodam/kith";
-const NEW_BUG: &str = "https://github.com/alessiodam/kith/issues/new?template=bug.yml";
+const SOURCE: &str = "https://github.com/KithApp/kith";
+const NEW_BUG: &str = "https://github.com/KithApp/kith/issues/new?template=bug.yml";
 const UNKNOWN: &str = "Unknown";
 const BUTTON_GAP: f32 = 8.0;
 

@@ -64,4 +64,4 @@ You can deactivate your Matrix account in Kith under Settings, Account. Your hom
 
 ## Contact
 
-Questions about this policy go to the issue tracker at https://github.com/alessiodam/kith/issues.
+Questions about this policy go to the issue tracker at https://github.com/KithApp/kith/issues.

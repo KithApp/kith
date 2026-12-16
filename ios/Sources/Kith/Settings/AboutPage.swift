@@ -1,7 +1,7 @@
 import KithCore
 import SwiftUI
 
-private let source = "https://github.com/alessiodam/kith"
+private let source = "https://github.com/KithApp/kith"
 private let newBug = "\(source)/issues/new?template=bug.yml"
 private let privacy = "https://kith.alessiodam.dev/privacy/"
 private let unknown = "Unknown"

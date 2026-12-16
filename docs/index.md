@@ -23,7 +23,7 @@ A calm Matrix client for text, voice and video. Spaces, rooms, direct messages, 
 Windows 10 or 11, 64-bit · [How to install](install.md#windows)
 </div>
 
-[Download](https://github.com/alessiodam/kith/releases){ .md-button data-asset="-win-Setup.exe" }
+[Download](https://github.com/KithApp/kith/releases){ .md-button data-asset="-win-Setup.exe" }
 </div>
 <div class="kith-platform" data-system="macos" markdown>
 :fontawesome-brands-apple:
@@ -34,7 +34,7 @@ Windows 10 or 11, 64-bit · [How to install](install.md#windows)
 macOS 13 or newer, Apple chip · [How to install](install.md#macos)
 </div>
 
-[Download](https://github.com/alessiodam/kith/releases){ .md-button data-asset="-macos-arm64.dmg" }
+[Download](https://github.com/KithApp/kith/releases){ .md-button data-asset="-macos-arm64.dmg" }
 </div>
 <div class="kith-platform" data-system="linux" markdown>
 :fontawesome-brands-linux:
@@ -50,9 +50,9 @@ curl -fsSL https://kith.alessiodam.dev/install.sh | sh
 ```
 
 Or a package:
-[Ubuntu and Debian](https://github.com/alessiodam/kith/releases){ data-asset="_amd64.deb" }
-[Arch Linux](https://github.com/alessiodam/kith/releases){ data-asset="-x86_64.pkg.tar.zst" }
-[Other Linux](https://github.com/alessiodam/kith/releases){ data-asset="-linux-x86_64.tar.gz" }
+[Ubuntu and Debian](https://github.com/KithApp/kith/releases){ data-asset="_amd64.deb" }
+[Arch Linux](https://github.com/KithApp/kith/releases){ data-asset="-x86_64.pkg.tar.zst" }
+[Other Linux](https://github.com/KithApp/kith/releases){ data-asset="-linux-x86_64.tar.gz" }
 [Build it yourself](build.md#linux)
 { .kith-packages }
 </div>
@@ -65,7 +65,7 @@ Or a package:
 Android 10 or newer · [How to install](install.md#android)
 </div>
 
-[Download](https://github.com/alessiodam/kith/releases){ .md-button data-asset="-android-arm64.apk" }
+[Download](https://github.com/KithApp/kith/releases){ .md-button data-asset="-android-arm64.apk" }
 </div>
 <div class="kith-platform" data-system="ios" markdown>
 :fontawesome-brands-app-store-ios:
@@ -76,7 +76,7 @@ Android 10 or newer · [How to install](install.md#android)
 No download yet · [How to build](build.md#ios)
 </div>
 
-[I want this](https://github.com/alessiodam/kith/discussions/2){ .md-button }
+[I want this](https://github.com/KithApp/kith/discussions/2){ .md-button }
 </div>
 </div>
 
@@ -92,8 +92,8 @@ Kith has no ads, no analytics and no tracking. The [privacy policy](privacy.md) 
 
 ## Get involved
 
-- Found a bug or want a feature? Open an [issue](https://github.com/alessiodam/kith/issues/new/choose).
-- Have a question? Ask in the [discussions](https://github.com/alessiodam/kith/discussions).
-- Want to write code? Start with the [contributing guide](https://github.com/alessiodam/kith/blob/main/CONTRIBUTING.md).
+- Found a bug or want a feature? Open an [issue](https://github.com/KithApp/kith/issues/new/choose).
+- Have a question? Ask in the [discussions](https://github.com/KithApp/kith/discussions).
+- Want to write code? Start with the [contributing guide](https://github.com/KithApp/kith/blob/main/CONTRIBUTING.md).
 
-Kith is free for any noncommercial purpose, under the [PolyForm Noncommercial license](https://github.com/alessiodam/kith/blob/main/LICENSE.md).
+Kith is free for any noncommercial purpose, under the [PolyForm Noncommercial license](https://github.com/KithApp/kith/blob/main/LICENSE.md).

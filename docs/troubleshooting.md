@@ -52,6 +52,6 @@ KITH_LOG=warn kith
 ## Report a bug
 
 1. Open **Settings**, **About** and choose **Copy all**.
-2. Open a [new issue](https://github.com/alessiodam/kith/issues/new/choose) and paste it there.
+2. Open a [new issue](https://github.com/KithApp/kith/issues/new/choose) and paste it there.
 
-Logs can contain room and user IDs, so read them before you share them. Report security problems [in private](https://github.com/alessiodam/kith/security/advisories/new).
+Logs can contain room and user IDs, so read them before you share them. Report security problems [in private](https://github.com/KithApp/kith/security/advisories/new).

@@ -4,7 +4,7 @@ pkgver=${_version//-/}
 pkgrel=1
 pkgdesc='Matrix client with voice, video and screen sharing'
 arch=(x86_64)
-url='https://github.com/alessiodam/kith'
+url='https://github.com/KithApp/kith'
 license=(LicenseRef-PolyForm-Noncommercial-1.0.0)
 depends=(
   alsa-lib

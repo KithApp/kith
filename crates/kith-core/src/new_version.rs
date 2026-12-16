@@ -4,7 +4,7 @@ use matrix_sdk::reqwest;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-const RELEASES: &str = "https://api.github.com/repos/alessiodam/kith/releases?per_page=100";
+const RELEASES: &str = "https://api.github.com/repos/KithApp/kith/releases?per_page=100";
 const TEST_RELEASES: Option<&str> = option_env!("KITH_TEST_RELEASES");
 const THIS_VERSION: &str = env!("CARGO_PKG_VERSION");
 const AGENT: &str = "Kith";
