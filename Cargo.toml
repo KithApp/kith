@@ -70,7 +70,7 @@ webrtc-sys-build = "0.3.22"
 windows-registry = "0.101.0"
 log = "0.4.35"
 semver = "1.0.28"
-velopack = "1.2.161"
+velopack = "1.3.39-g8d2844f"
 winsafe = { version = "0.0.29", default-features = false, features = ["user"] }
 winresource = { version = "0.1.34", default-features = false }
 keyring-core = "1.1.0"
