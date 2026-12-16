@@ -38,7 +38,7 @@ fun DevicesScreen(state: AppState) {
     val newestFirst by remember(state.transfers, own) {
         derivedStateOf {
             state.transfers.entries.filter { it.transfer.userId == own }
-                .map { Spot(it.id, it.transfer.atMs) }
+                .map { Spot(it.id, it.turn(own)) }
                 .sortedByDescending { it.atMs }
         }
     }

@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use kith_core::{
-    AccountInfo, CallElsewhere, CallState, Connection, Event, GifEvent, GifLibrary, IncomingCall,
-    ListChange, MediaRef, NotificationRules, Presence, ProfileEvent, ProfileSupport,
-    RecoveryStatus, RoomSummary, SecurityEvent, SpaceSummary, Verification, VerificationStage,
+    AccountInfo, AdminEvent, Applied, CallElsewhere, CallState, Connection, Event, GifEvent,
+    GifLibrary, IncomingCall, ListChange, ListFollower, MediaRef, NotificationRules, Presence,
+    ProfileEvent, ProfileSupport, RecoveryStatus, RoomSummary, SecurityEvent, SpaceSummary,
+    Verification, VerificationStage,
 };
 use rustc_hash::FxHashMap;
 
@@ -28,7 +29,9 @@ pub struct Snapshot {
 #[derive(Default)]
 struct Session {
     connection: Option<Connection>,
+    admin: bool,
     rooms: Vec<RoomSummary>,
+    rooms_follow: ListFollower,
     rooms_loaded: bool,
     spaces: Option<Vec<SpaceSummary>>,
     profile: Option<(Option<Arc<str>>, Option<MediaRef>)>,
@@ -44,7 +47,9 @@ struct Session {
 }
 
 impl Snapshot {
-    pub fn apply(&mut self, event: &Event) {
+    // Says if its copy of the room list broke and needs the whole list.
+    pub fn apply(&mut self, event: &Event) -> bool {
+        let mut broken = false;
         match event {
             Event::Accounts { accounts, active } => {
                 self.accounts = accounts.clone();
@@ -60,6 +65,7 @@ impl Snapshot {
                 self.session = Session::default();
             }
             Event::Connection(connection) => self.session.connection = Some(*connection),
+            Event::Admin(AdminEvent::Status(admin)) => self.session.admin = *admin,
             Event::LoggedIn { user_id } => {
                 self.login = Login::Done(user_id.clone());
                 self.session = Session::default();
@@ -67,7 +73,11 @@ impl Snapshot {
             Event::RoomsLoaded => self.session.rooms_loaded = true,
             Event::Rooms(changes) => {
                 for change in changes {
-                    change.clone().apply(&mut self.session.rooms);
+                    let applied = self
+                        .session
+                        .rooms_follow
+                        .apply(change.clone(), &mut self.session.rooms);
+                    broken |= applied == Applied::Broken;
                 }
             }
             Event::ThreadMentions(mentions) => self.session.thread_mentions = mentions.clone(),
@@ -94,6 +104,7 @@ impl Snapshot {
             }
             _ => {}
         }
+        broken
     }
 
     pub fn replay(&self) -> Vec<Event> {
@@ -125,6 +136,7 @@ impl Snapshot {
         events.push(Event::LoggedIn { user_id });
         let session = &self.session;
         events.extend(session.connection.map(Event::Connection));
+        events.push(Event::Admin(AdminEvent::Status(session.admin)));
         events.extend(
             session
                 .profile
@@ -215,6 +227,7 @@ mod tests {
             is_space: false,
             is_voice: false,
             encrypted: false,
+            newcomers_read_history: false,
             unread_messages,
             unread_mentions: 0,
             invited: false,
@@ -233,6 +246,7 @@ mod tests {
             topic: Arc::default(),
             joined_members: 0,
             parent_space: None,
+            rights: None,
         }
     }
 
@@ -241,7 +255,7 @@ mod tests {
         snapshot.apply(&Event::LoggedIn {
             user_id: "@a:localhost".into(),
         });
-        snapshot.apply(&Event::Rooms(vec![ListChange::Append(rooms)]));
+        snapshot.apply(&Event::Rooms(vec![ListChange::Reset(rooms)]));
         snapshot
     }
 
@@ -274,7 +288,7 @@ mod tests {
                 Event::Rooms(changes) => {
                     let mut rooms = Vec::new();
                     for change in changes {
-                        change.apply(&mut rooms);
+                        ListFollower::default().apply(change, &mut rooms);
                     }
                     Some(rooms.into_iter().map(|room| room.id).collect::<Vec<_>>())
                 }

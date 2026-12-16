@@ -1,8 +1,4 @@
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use matrix_sdk::{
     Client,
@@ -15,16 +11,17 @@ use tokio::{
 };
 
 use super::{
-    ACTION, Transfer, TransferCommand, TransferStage,
+    ACTION, Transfer, TransferCommand, TransferStage, hides_address,
     history::History,
-    run::{Role, Run, part_path},
+    run::{NO_RELAY, Place, Run, part_path},
     signal::{EVENT_TYPE, Signal, Step, safe_name},
 };
 use crate::{
-    Error, Event,
-    calls::{offers_relay, random_id},
+    Error, Event, PersonalDataChoice,
+    calls::{Note, Relays, ice_servers, offers_relay, random_id},
     clock::now_ms,
     device_messages::{self, Sender},
+    personal_data::Outgoing,
 };
 
 const LIFETIME: Duration = Duration::from_secs(120);
@@ -43,8 +40,9 @@ pub(super) enum Message {
 
 struct Entry {
     transfer: Transfer,
-    path: PathBuf,
+    place: Place,
     devices: Vec<OwnedDeviceId>,
+    relay: Note,
     peer: Option<Sender>,
     steps: Option<UnboundedSender<Step>>,
     running: Option<AbortHandle>,
@@ -86,8 +84,12 @@ impl Actor {
         let _ = self.events.send(Event::Transfers(self.history.transfers()));
         while let Some(message) = receiver.recv().await {
             match message {
-                Message::Command(TransferCommand::Send { user_id, path }) => {
-                    self.offer(&user_id, path).await;
+                Message::Command(TransferCommand::Send {
+                    user_id,
+                    path,
+                    personal_data,
+                }) => {
+                    self.offer(&user_id, path, personal_data).await;
                 }
                 Message::Command(TransferCommand::Accept { id, path }) => self.accept(&id, path),
                 Message::Command(TransferCommand::End(id)) => {
@@ -124,7 +126,7 @@ impl Actor {
         }
     }
 
-    async fn offer(&mut self, user_id: &str, path: PathBuf) {
+    async fn offer(&mut self, user_id: &str, path: PathBuf, choice: Option<PersonalDataChoice>) {
         let name = path
             .file_name()
             .map(|name| safe_name(&name.to_string_lossy()))
@@ -138,8 +140,10 @@ impl Actor {
             at_ms: now_ms(),
             stage: TransferStage::Offered,
         };
-        match self.send_offer(&mut transfer, &path).await {
-            Ok(devices) => self.add(transfer, path, devices),
+        match self.send_offer(&mut transfer, path, choice).await {
+            Ok((outgoing, devices)) => {
+                self.add(transfer, Place::From(outgoing), devices, Note::default());
+            }
             Err(error) => {
                 transfer.stage = TransferStage::Failed(error.sentence().into());
                 if self.history.add(&transfer) {
@@ -153,25 +157,32 @@ impl Actor {
     async fn send_offer(
         &self,
         transfer: &mut Transfer,
-        path: &Path,
-    ) -> Result<Vec<OwnedDeviceId>, Error> {
+        path: PathBuf,
+        choice: Option<PersonalDataChoice>,
+    ) -> Result<(Outgoing, Vec<OwnedDeviceId>), Error> {
         let refused = |reason| Error::Refused {
             action: ACTION,
             reason,
         };
         let user_id =
             UserId::parse(&*transfer.user_id).map_err(|error| Error::matrix(ACTION)(&error))?;
-        let file = tokio::fs::metadata(path).await.map_err(Error::Storage)?;
+        let file = tokio::fs::metadata(&path).await.map_err(Error::Storage)?;
         if !file.is_file() {
             return Err(refused(NO_FILE));
         }
-        transfer.size = file.len();
+        let outgoing = Outgoing::new(path, ACTION, choice).await?;
+        transfer.size = outgoing.size();
+        let relays = Relays::new(ice_servers(&self.client).await, true, hides_address());
+        if !relays.can_hide() {
+            return Err(refused(NO_RELAY));
+        }
         let signal = Signal {
             id: transfer.id.to_string(),
             step: Step::Offer {
                 name: transfer.name.to_string(),
                 size: transfer.size,
                 sent_ms: now_ms(),
+                relay: relays.note(&Note::default()),
             },
         };
         let devices = device_messages::signed_devices(&self.client, &user_id, ACTION).await?;
@@ -181,10 +192,10 @@ impl Actor {
         if reached == 0 {
             return Err(refused(NO_DEVICE));
         }
-        Ok(devices)
+        Ok((outgoing, devices))
     }
 
-    fn add(&mut self, transfer: Transfer, path: PathBuf, devices: Vec<OwnedDeviceId>) {
+    fn add(&mut self, transfer: Transfer, place: Place, devices: Vec<OwnedDeviceId>, relay: Note) {
         let _ = self.events.send(Event::Transfer(transfer.clone()));
         let id = transfer.id.to_string();
         let (inbox, expired) = (self.inbox.clone(), id.clone());
@@ -196,8 +207,9 @@ impl Actor {
             id,
             Entry {
                 transfer,
-                path,
+                place,
                 devices,
+                relay,
                 peer: None,
                 steps: None,
                 running: None,
@@ -213,16 +225,16 @@ impl Actor {
         else {
             return;
         };
-        entry.path = path;
+        entry.place = Place::To(path);
         let peer = Sender {
             user_id: OwnedUserId::try_from(&*entry.transfer.user_id)
                 .expect("the offer came from this user"),
             device_id: entry.devices[0].clone(),
         };
-        self.start(id, peer, Role::Receive);
+        self.start(id, peer);
     }
 
-    fn start(&mut self, id: &str, peer: Sender, role: Role) {
+    fn start(&mut self, id: &str, peer: Sender) {
         let Some(entry) = self.entries.get_mut(id) else {
             return;
         };
@@ -231,14 +243,15 @@ impl Actor {
             client: self.client.clone(),
             id: id.to_owned(),
             peer: peer.clone(),
-            path: entry.path.clone(),
+            place: entry.place.clone(),
             size: entry.transfer.size,
+            relay: entry.relay.clone(),
             steps: receiver,
             inbox: self.inbox.clone(),
         };
         entry.peer = Some(peer);
         entry.steps = Some(steps);
-        entry.running = Some(tokio::spawn(run.start(role)).abort_handle());
+        entry.running = Some(tokio::spawn(run.start()).abort_handle());
         self.show(id, TransferStage::Connecting);
     }
 
@@ -247,9 +260,11 @@ impl Actor {
             name,
             size,
             sent_ms,
+            relay,
         } = step
         {
-            self.offered(sender, id, &name, size, sent_ms).await;
+            self.offered(sender, id, (&name, size, sent_ms), relay)
+                .await;
             return;
         }
         let Some(entry) = self.entries.get(&id) else {
@@ -259,9 +274,12 @@ impl Actor {
             *entry.transfer.user_id == *sender.user_id && entry.devices.contains(&sender.device_id);
         let is_peer = entry.peer.as_ref() == Some(&sender);
         match step {
-            Step::Accept if known && !entry.transfer.incoming && entry.peer.is_none() => {
+            Step::Accept { relay } if known && !entry.transfer.incoming && entry.peer.is_none() => {
                 self.tell_others(&id, &sender).await;
-                self.start(&id, sender, Role::Send);
+                if let Some(entry) = self.entries.get_mut(&id) {
+                    entry.relay = relay;
+                }
+                self.start(&id, sender);
             }
             Step::End if is_peer || known && entry.peer.is_none() => {
                 let stage = if entry.transfer.incoming || is_peer {
@@ -281,7 +299,13 @@ impl Actor {
         }
     }
 
-    async fn offered(&mut self, sender: Sender, id: String, name: &str, size: u64, sent_ms: u64) {
+    async fn offered(
+        &mut self,
+        sender: Sender,
+        id: String,
+        (name, size, sent_ms): (&str, u64, u64),
+        relay: Note,
+    ) {
         let waiting = self
             .entries
             .values()
@@ -304,7 +328,12 @@ impl Actor {
             at_ms: now_ms(),
             stage: TransferStage::Offered,
         };
-        self.add(transfer, PathBuf::new(), vec![sender.device_id]);
+        self.add(
+            transfer,
+            Place::To(PathBuf::new()),
+            vec![sender.device_id],
+            relay,
+        );
     }
 
     async fn may_offer(&self, user_id: &UserId) -> bool {
@@ -328,8 +357,11 @@ impl Actor {
             return;
         };
         let (incoming, started) = (entry.transfer.incoming, entry.peer.is_some());
-        if incoming && started && !finished {
-            let _ = tokio::fs::remove_file(part_path(&entry.path)).await;
+        if let Place::To(path) = &entry.place
+            && started
+            && !finished
+        {
+            let _ = tokio::fs::remove_file(part_path(path)).await;
         }
         let worth_remembering = match entry.transfer.stage {
             TransferStage::Cancelled => started,

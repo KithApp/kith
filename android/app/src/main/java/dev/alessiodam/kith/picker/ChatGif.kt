@@ -17,7 +17,7 @@ fun gifIn(message: Message, linked: Gif?): ChatGif? {
     val image = (message.body as? MessageBody.Image)?.value
     return when {
         !message.id.sent -> null
-        image != null -> gifOf(image)
+        image != null -> gifOf(image).takeIf { !image.media.hidden }
         else -> linked?.let { ChatGif(it.url, GifCommand.SetFavorite(listOf(it), true)) }
     }
 }

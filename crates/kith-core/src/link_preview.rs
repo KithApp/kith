@@ -6,7 +6,7 @@ use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::one_line::line;
-use crate::{Event, MediaRef, avatar};
+use crate::{Event, MediaRef, PreviewLink, avatar};
 
 const MAX_REMEMBERED: usize = 200;
 const WEB_SCHEMES: [&str; 2] = ["https://", "http://"];
@@ -27,21 +27,19 @@ type Known = FxHashMap<Arc<str>, Option<Arc<LinkPreview>>>;
 pub(crate) struct LinkPreviews(Arc<Mutex<Known>>);
 
 impl LinkPreviews {
-    pub fn load(&self, client: &Client, url: Arc<str>, events: &UnboundedSender<Event>) {
+    pub fn load(&self, client: &Client, link: PreviewLink, events: &UnboundedSender<Event>) {
+        let url = link.url.clone();
         if !WEB_SCHEMES.iter().any(|scheme| url.starts_with(scheme)) {
             return;
         }
         if let Some(known) = self.lock().get(&url).cloned() {
-            let _ = events.send(Event::LinkPreview {
-                url,
-                preview: known,
-            });
+            send(events, link, known);
             return;
         }
         let (previews, client, events) = (self.clone(), client.clone(), events.clone());
         tokio::spawn(async move {
             let Ok(data) = client.media().get_media_preview(&url, None).await else {
-                let _ = events.send(Event::LinkPreview { url, preview: None });
+                send(&events, link, None);
                 return;
             };
             let preview = data
@@ -53,15 +51,29 @@ impl LinkPreviews {
                 if known.len() >= MAX_REMEMBERED {
                     known.clear();
                 }
-                known.insert(url.clone(), preview.clone());
+                known.insert(url, preview.clone());
             }
-            let _ = events.send(Event::LinkPreview { url, preview });
+            send(&events, link, preview);
         });
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Known> {
         self.0.lock().expect("link preview lock is not poisoned")
     }
+}
+
+fn send(events: &UnboundedSender<Event>, link: PreviewLink, preview: Option<Arc<LinkPreview>>) {
+    let preview = preview.map(|mut preview| {
+        if !link.pictures && preview.image.is_some() {
+            let preview = Arc::make_mut(&mut preview);
+            preview
+                .image
+                .iter_mut()
+                .for_each(|image| image.hidden = true);
+        }
+        preview
+    });
+    let _ = events.send(Event::LinkPreview { link, preview });
 }
 
 fn parse(data: &Value) -> Option<LinkPreview> {

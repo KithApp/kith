@@ -5,9 +5,9 @@ use gpui::{
     Subscription, Window, div, prelude::*, px, rgb,
 };
 use kith_core::{
-    AccountCommand, AccountDetails, AdminUser, Client, ExploreCommand, GifCommand, IdentityCommand,
-    IdentityServer, MIN_TILE_SIZE, Person, RecoveryStatus, SecurityCommand, StorageProtection,
-    TransferCommand,
+    AccountCommand, AccountDetails, AdminUser, Client, EmailCommand, ExploreCommand, GifCommand,
+    IdentityCommand, IdentityServer, MIN_TILE_SIZE, Person, RecoveryStatus, SecurityCommand,
+    StorageProtection, TransferCommand,
 };
 
 use crate::{
@@ -24,8 +24,8 @@ use crate::{
 };
 
 use super::{
-    CloseSettings, Settings, block_lists::BlockListFields, prompt::Prompt, recovery_key::ShownKey,
-    sessions::Session,
+    CloseSettings, Settings, block_lists::BlockListFields, emails::Emails, login_code::ShownCode,
+    prompt::Prompt, recovery_key::ShownKey, sessions::Session,
 };
 
 pub const CONTEXT: &str = "Settings";
@@ -46,6 +46,7 @@ pub enum Section {
     Sessions,
     Identity,
     BlockLists,
+    Homeserver,
     Appearance,
     Customization,
     Notifications,
@@ -71,6 +72,7 @@ const NAV_GROUPS: [(&str, &[NavItem]); 2] = [
             (Section::Sessions, "Sessions"),
             (Section::Identity, "Being found"),
             (Section::BlockLists, "Block lists"),
+            (Section::Homeserver, "Homeserver"),
         ],
     ),
     (
@@ -101,6 +103,8 @@ pub struct SettingsView {
     pub(super) keys: Option<(bool, bool)>,
     pub(super) shown_key: ShownKey,
     pub qr_login_offered: bool,
+    pub(super) login_code: Option<ShownCode>,
+    pub(super) emails: Emails,
     pub(super) section: Section,
     nav_open: bool,
     pub(super) klipy: Entity<TextInput>,
@@ -127,7 +131,7 @@ pub struct SettingsView {
     focus_handle: FocusHandle,
     pub(super) picker: Entity<EmojiPicker>,
     pub(super) emoji_manager: Entity<EmojiManager>,
-    _subscriptions: [Subscription; 9],
+    _subscriptions: [Subscription; 11],
 }
 
 impl EventEmitter<SettingsEvent> for SettingsView {}
@@ -168,7 +172,9 @@ impl SettingsView {
             }),
             cx.observe_global::<ProfileStore>(|_, cx| cx.notify()),
             cx.observe_global::<people::Accounts>(|_, cx| cx.notify()),
+            cx.observe_global::<people::HomeserverAdmin>(|_, cx| cx.notify()),
             cx.observe_global::<crate::notifications::Rules>(|_, cx| cx.notify()),
+            cx.observe_global::<crate::media_previews::Known>(|_, cx| cx.notify()),
             cx.observe_global::<crate::updates::Updates>(|_, cx| cx.notify()),
         ];
         crate::profile::load_own(cx);
@@ -180,6 +186,8 @@ impl SettingsView {
             keys: None,
             shown_key: ShownKey::default(),
             qr_login_offered: false,
+            login_code: None,
+            emails: Emails::default(),
             section: if crate::emoji::take_open_manager(cx) {
                 Section::Emoji
             } else {
@@ -231,7 +239,7 @@ impl SettingsView {
             .save()
             .err()
             .map(|error| format!("Couldn't save settings: {error}").into());
-        cx.set_global(settings);
+        super::install(settings, cx);
         cx.refresh_windows();
         cx.notify();
     }
@@ -249,6 +257,9 @@ impl SettingsView {
         if section == Section::Identity {
             self.client.identity(IdentityCommand::Load);
         }
+        if section == Section::Notifications {
+            self.client.emails(EmailCommand::Load);
+        }
         if section == Section::Privacy {
             self.client.explore(ExploreCommand::LoadIgnored);
             self.client.transfer(TransferCommand::CheckRelay);
@@ -261,20 +272,31 @@ impl SettingsView {
         }
         self.section = section;
         self.shown_key = ShownKey::default();
+        self.login_code = None;
         self.prompt = None;
         self.nav_open = false;
         self.status = None;
         cx.notify();
     }
 
+    pub(super) fn shown_section(&self, cx: &App) -> Section {
+        match self.section {
+            Section::Homeserver if !people::is_homeserver_admin(cx) => Section::Accounts,
+            section => section,
+        }
+    }
+
     fn render_nav(&self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
         let mut nav = page_nav("settings-nav", compact).child(nav_head("Settings".into()));
+        let admin = people::is_homeserver_admin(cx);
+        let shown = |(section, _): &&NavItem| admin || *section != Section::Homeserver;
+        let current = self.shown_section(cx);
         for (group, sections) in NAV_GROUPS {
             nav = nav
                 .child(nav_group(group))
-                .children(sections.iter().map(|(section, label)| {
+                .children(sections.iter().filter(shown).map(|(section, label)| {
                     let section = *section;
-                    nav_row(label, self.section == section)
+                    nav_row(label, current == section)
                         .on_click(cx.listener(move |this, _, _, cx| this.select(section, cx)))
                         .child(*label)
                 }));

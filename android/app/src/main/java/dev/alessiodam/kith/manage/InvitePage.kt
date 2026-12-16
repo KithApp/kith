@@ -1,6 +1,7 @@
 package dev.alessiodam.kith.manage
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.clearText
@@ -11,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import dev.alessiodam.kith.chat.localPart
 import dev.alessiodam.kith.chat.trimmed
@@ -18,10 +20,14 @@ import dev.alessiodam.kith.core.ExploreCommand
 import dev.alessiodam.kith.core.IdentityCommand
 import dev.alessiodam.kith.core.Membership
 import dev.alessiodam.kith.core.Person
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.ServerCommand
+import dev.alessiodam.kith.core.phoneNumber
 import dev.alessiodam.kith.members.nextRequestId
 import dev.alessiodam.kith.settings.ActionRow
 import dev.alessiodam.kith.state.AppState
+import dev.alessiodam.kith.state.Page
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
@@ -49,6 +55,8 @@ fun emailIn(query: String): String? {
     return query.takeIf { valid }
 }
 
+private fun isContact(query: String) = emailIn(query) != null || phoneNumber(query) != null
+
 private fun wholeId(query: String) =
     query.startsWith('@') && ':' in query && query.none { it == ' ' } &&
         query.substringAfter(':').isNotEmpty()
@@ -66,7 +74,7 @@ fun InvitePage(state: AppState, model: ManageModel, back: () -> Unit) {
     }
     LaunchedEffect(typed) {
         delay(SEARCH_DELAY_MS)
-        if (typed.length >= SHORTEST_SEARCH && emailIn(typed) == null) {
+        if (typed.length >= SHORTEST_SEARCH && !isContact(typed)) {
             request = nextRequestId()
             state.client.explore(ExploreCommand.People(request, typed.trimStart('@')))
         }
@@ -84,29 +92,36 @@ fun InvitePage(state: AppState, model: ManageModel, back: () -> Unit) {
     LaunchedEffect(outcomes) {
         picked = picked.filter { outcomes[it] != null || it !in outcomes }
     }
-    val allowed = model.settings?.canInvite != false
+    val allowed = model.rights.allows(RoomRights::invite)
     ListPane(
         "Invite people to ${state.placeName(model.id)}",
         back,
         actions = {
-            Button(
-                if (picked.isEmpty()) "Invite" else "Invite ${picked.size}",
-                { state.client.server(ServerCommand.Invite(model.id, picked)) },
-                kind = ButtonKind.Primary,
-                enabled = allowed && picked.isNotEmpty(),
-            )
+            if (allowed) {
+                Button(
+                    if (picked.isEmpty()) "Invite" else "Invite ${picked.size}",
+                    { state.client.server(ServerCommand.Invite(model.id, picked)) },
+                    kind = ButtonKind.Primary,
+                    enabled = picked.isNotEmpty(),
+                )
+            }
         },
         top = {
-            Field(
-                input,
-                "Search by name or user ID",
-                Modifier.padding(Sizes.FieldPadding),
-                keyboard = Keyboards.Search,
-                icon = Icons.Search,
-            )
+            if (allowed) {
+                Field(
+                    input,
+                    "Search by name or user ID",
+                    Modifier.padding(Sizes.FieldPadding),
+                    keyboard = Keyboards.Search,
+                    icon = Icons.Search,
+                )
+            }
         },
     ) {
         item("note") { InviteNote(state, model, typed, allowed) }
+        if (!allowed) {
+            return@ListPane
+        }
         items(people, { it.userId }) { person ->
             val blocked = blockedLabel(model.known[person.userId])
             val checked = person.userId in picked
@@ -114,7 +129,7 @@ fun InvitePage(state: AppState, model: ManageModel, back: () -> Unit) {
             ListRow(
                 state.people.name(person.userId, person.name),
                 detail = problem?.message ?: person.userId,
-                enabled = blocked == null && allowed,
+                enabled = blocked == null,
                 onClick = {
                     if (blocked == null) {
                         picked = if (checked) picked - person.userId else picked + person.userId
@@ -132,10 +147,14 @@ fun InvitePage(state: AppState, model: ManageModel, back: () -> Unit) {
                 }
             }
         }
-        if (people.isEmpty() && emailIn(typed) == null) {
+        if (people.isEmpty() && !isContact(typed)) {
             item("none") {
                 Note(
-                    "No one matches. Type a full user ID like @name:example.org to invite someone new.",
+                    if (typed.isEmpty()) {
+                        "No suggestions yet. Type a full user ID like @name:example.org."
+                    } else {
+                        "No one matches \"$typed\". Type a full user ID like @name:example.org to invite someone new."
+                    },
                 )
             }
         }
@@ -146,19 +165,39 @@ fun InvitePage(state: AppState, model: ManageModel, back: () -> Unit) {
 private fun InviteNote(state: AppState, model: ManageModel, typed: String, allowed: Boolean) {
     val what = if (model.space) "space" else "room"
     val email = emailIn(typed)
+    val phone = phoneNumber(typed)?.let { "+$it" }
+    val accepted = state.settings.identity?.accepted == true
+    val room = state.rooms.room(model.id)
     Column {
+        if (allowed && room?.encrypted == true && room.newcomersReadHistory) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Note("People you invite can also read older messages of this room.", Modifier.weight(1f))
+                if (model.rights.allows(RoomRights::setHistory)) {
+                    Button("Change", {
+                        model.part = Part.Overview
+                        state.page = Page.RoomSettings(model.id)
+                    })
+                }
+            }
+        }
         when {
             !allowed -> Note(
                 "You need a higher role to invite people to this $what. Ask an admin or moderator.",
             )
-            email != null && state.settings.identity?.accepted == true -> ActionRow(
+            email != null && accepted -> ActionRow(
                 email,
                 "Your identity server gets $email and sends the invite.",
                 "Invite by email",
                 { state.client.identity(IdentityCommand.InviteEmail(model.id, email)) },
             )
-            email != null -> Note(
-                "To invite someone by email address, set up an identity server first, under Being found in Settings.",
+            phone != null && accepted -> ActionRow(
+                phone,
+                "Your identity server gets $phone and sends the invite.",
+                "Invite by phone",
+                { state.client.identity(IdentityCommand.InvitePhone(model.id, phone)) },
+            )
+            email != null || phone != null -> Note(
+                "To invite someone by email address or phone number, set up an identity server first, under Being found in Settings.",
             )
             model.space && typed.isEmpty() ->
                 Note("Invites to a space also cover its invite-only rooms.")

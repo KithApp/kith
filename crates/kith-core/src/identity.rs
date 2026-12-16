@@ -7,7 +7,7 @@ use matrix_sdk::{
         OwnedClientSecret, OwnedSessionId, RoomId, SessionId,
         api::client::{
             account::{IdentityServerInfo, bind_3pid, unbind_3pid},
-            membership::{Invite3pid, invite_user},
+            membership::{Invite3pid, Invite3pidInit, invite_user},
         },
         thirdparty::Medium,
     },
@@ -26,7 +26,9 @@ const SERVER_EVENT: &str = "m.identity_server";
 const TERMS_EVENT: &str = "m.accepted_terms";
 const API: &str = "_matrix/identity/v2";
 const CONNECT_ACTION: &str = "use the identity server";
-const INVITE_ACTION: &str = "invite by email";
+const INVITE_ACTION: &str = "send the invite";
+const SHORTEST_PHONE: usize = 7;
+const LONGEST_PHONE: usize = 15;
 const BIND_ACTION: &str = "change who can find you";
 const NO_SERVER: &str = "Enter an identity server and accept its terms first.";
 const NOT_A_SERVER: &str = "That is not an identity server.";
@@ -45,6 +47,7 @@ pub enum IdentityCommand {
     Accept,
     Disconnect,
     InviteEmail { room_id: Arc<str>, email: String },
+    InvitePhone { room_id: Arc<str>, phone: String },
     Publish(Contact),
     PublishPhone { contact: Contact, country: String },
     Unpublish(Contact),
@@ -54,6 +57,7 @@ pub enum IdentityCommand {
 pub enum IdentityEvent {
     Server(IdentityServer),
     EmailInvited { room_id: Arc<str>, email: Arc<str> },
+    PhoneInvited { room_id: Arc<str>, phone: Arc<str> },
     Published(Contact),
     Unpublished(Contact),
     Failed(Error),
@@ -111,25 +115,24 @@ impl Identity {
                 Ok(IdentityEvent::Server(IdentityServer::default()))
             }
             IdentityCommand::InviteEmail { room_id, email } => {
-                let server = self.credentials(INVITE_ACTION).await?;
-                let room = RoomId::parse(&*room_id)
-                    .map_err(|error| Error::matrix(INVITE_ACTION)(&error))?;
-                let address = email.trim().to_owned();
-                let recipient = invite_user::v3::InvitationRecipient::ThirdPartyId(
-                    Invite3pid::from(matrix_sdk::ruma::api::client::membership::Invite3pidInit {
-                        id_server: server.id_server,
-                        id_access_token: server.id_access_token,
-                        medium: Medium::Email,
-                        address: address.clone(),
-                    }),
-                );
-                self.client
-                    .send(invite_user::v3::Request::new(room, recipient))
-                    .await
-                    .map_err(|error| Error::matrix(INVITE_ACTION)(&error))?;
+                let email = email.trim();
+                self.invite(&room_id, Medium::Email, email.to_owned())
+                    .await?;
                 Ok(IdentityEvent::EmailInvited {
+                    email: email.into(),
                     room_id,
-                    email: address.into(),
+                })
+            }
+            IdentityCommand::InvitePhone { room_id, phone } => {
+                let number = phone_number(&phone).ok_or(Error::Refused {
+                    action: INVITE_ACTION,
+                    reason: "Enter the whole number with its country code, like +32 470 12 34 56.",
+                })?;
+                self.invite(&room_id, Medium::Msisdn, number.clone())
+                    .await?;
+                Ok(IdentityEvent::PhoneInvited {
+                    phone: format!("+{number}").into(),
+                    room_id,
                 })
             }
             IdentityCommand::Publish(contact) => self.publish_email(contact).await,
@@ -231,6 +234,23 @@ impl Identity {
         state.server.accepted = true;
         state.token = Some(token);
         Ok(IdentityEvent::Server(state.server.clone()))
+    }
+
+    async fn invite(&self, room_id: &str, medium: Medium, address: String) -> Result<(), Error> {
+        let server = self.credentials(INVITE_ACTION).await?;
+        let room = RoomId::parse(room_id).map_err(|error| Error::matrix(INVITE_ACTION)(&error))?;
+        let recipient =
+            invite_user::v3::InvitationRecipient::ThirdPartyId(Invite3pid::from(Invite3pidInit {
+                id_server: server.id_server,
+                id_access_token: server.id_access_token,
+                medium,
+                address,
+            }));
+        self.client
+            .send(invite_user::v3::Request::new(room, recipient))
+            .await
+            .map(drop)
+            .map_err(|error| Error::matrix(INVITE_ACTION)(&error))
     }
 
     async fn publish_email(&self, contact: Contact) -> Result<IdentityEvent, Error> {
@@ -460,9 +480,45 @@ fn parse_address(address: &str) -> Option<Url> {
     Some(url)
 }
 
+pub fn phone_number(text: &str) -> Option<String> {
+    let text = text.trim();
+    let number = text.strip_prefix('+').or_else(|| text.strip_prefix("00"))?;
+    if !number
+        .chars()
+        .all(|letter| letter.is_ascii_digit() || " -./()".contains(letter))
+    {
+        return None;
+    }
+    let digits: String = number.chars().filter(char::is_ascii_digit).collect();
+    (SHORTEST_PHONE..=LONGEST_PHONE)
+        .contains(&digits.len())
+        .then_some(digits)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phone_numbers_need_their_country_code() {
+        assert_eq!(
+            phone_number(" +32 470 12.34-56 ").as_deref(),
+            Some("32470123456")
+        );
+        assert_eq!(
+            phone_number("0032470123456").as_deref(),
+            Some("32470123456")
+        );
+        for text in [
+            "0470123456",
+            "+32",
+            "+32 call me",
+            "+1234567890123456",
+            "bob",
+        ] {
+            assert_eq!(phone_number(text), None, "{text}");
+        }
+    }
 
     #[test]
     fn country_codes_have_two_letters() {

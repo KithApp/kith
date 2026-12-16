@@ -18,9 +18,10 @@ use matrix_sdk_ui::timeline::{
 
 use crate::one_line::{line, name_or, one_line};
 use crate::{
-    Audio, Block, BlockKind, Emoji, File, Image, MediaRef, Message, MessageBody, MessageId,
-    Reaction, Reply, RichText, Span, SpanStyle, TimelineItem, Video, avatar, forward,
-    message_state, notice, rich_text, threads,
+    Audio, Block, BlockKind, Emoji, File, Gallery, Image, MediaRef, MediaVisibility, Message,
+    MessageBody, MessageId, PreviewLink, Reaction, Reply, RichText, Span, SpanStyle, TimelineItem,
+    Video, albums::AlbumMark, audio_message, avatar, first_link, forward, gallery, message_state,
+    notice, parse_link, rich_text, threads,
 };
 
 const UNNAMED_FILE: &str = "file";
@@ -89,6 +90,11 @@ pub(crate) fn convert(item: &SdkTimelineItem, own_user: &UserId) -> TimelineItem
         },
         body => body,
     };
+    let link = preview_link(&body);
+    let album_mark = match body {
+        MessageBody::Image(_) | MessageBody::Video(_) => AlbumMark::of(event),
+        _ => None,
+    };
     let (state, failure) = message_state::send_state(event);
     TimelineItem::Message(Box::new(Message {
         id: MessageId(event.identifier()),
@@ -127,7 +133,36 @@ pub(crate) fn convert(item: &SdkTimelineItem, own_user: &UserId) -> TimelineItem
             .filter(|reader| *reader != own_user)
             .map(|reader| Arc::from(reader.as_str()))
             .collect(),
+        link,
+        media: MediaVisibility::None,
+        album: None,
+        album_mark,
     }))
+}
+
+pub(crate) fn preview_link(body: &MessageBody) -> Option<PreviewLink> {
+    let words = match body {
+        MessageBody::Text { plain, .. } => plain.to_string(),
+        MessageBody::Image(Image { caption, .. })
+        | MessageBody::Video(Video { caption, .. })
+        | MessageBody::Audio(Audio { caption, .. })
+        | MessageBody::File(File { caption, .. })
+        | MessageBody::Gallery(Gallery { caption, .. }) => words(caption.as_ref()?),
+        _ => return None,
+    };
+    let url = first_link(&words).filter(|url| parse_link(url).is_none())?;
+    Some(PreviewLink {
+        url: url.into(),
+        pictures: true,
+    })
+}
+
+fn words(rich: &RichText) -> String {
+    let spans = rich.blocks.iter().flat_map(|block| {
+        let spans = block.spans.iter().map(|span| &*span.text);
+        spans.chain(["\n"])
+    });
+    spans.collect()
 }
 
 fn emote_text(rich: &RichText, sender_name: &str) -> RichText {
@@ -189,17 +224,18 @@ fn text_body(event: &EventTimelineItem, message: &SdkMessage) -> MessageBody {
 }
 
 pub(crate) fn body(message_type: &MessageType, plain: &str) -> MessageBody {
+    if let Some(gallery) = gallery::body(message_type, plain) {
+        return gallery;
+    }
     let formatted = match message_type {
         MessageType::Image(content) => {
             let info = content.info.as_deref();
             return MessageBody::Image(Image {
                 media: MediaRef::new(&content.source),
-                name: name_or(
-                    content.filename.as_deref().unwrap_or(&content.body),
-                    UNNAMED_FILE,
-                ),
+                name: file_name(content.filename.as_deref(), &content.body),
                 width: info.and_then(|info| info.width).and_then(to_u32),
                 height: info.and_then(|info| info.height).and_then(to_u32),
+                size: info.and_then(|info| info.size).map(u64::from),
                 animated: info.is_some_and(|info| {
                     info.is_animated == Some(true) || info.mimetype.as_deref() == Some("image/gif")
                 }),
@@ -209,12 +245,19 @@ pub(crate) fn body(message_type: &MessageType, plain: &str) -> MessageBody {
             });
         }
         MessageType::File(content) => {
-            return file(
-                &content.source,
-                content.filename.as_deref().unwrap_or(&content.body),
-                content.info.as_deref().and_then(|info| info.size),
-                caption(content.caption(), content.formatted_caption()),
-            );
+            if let Some(audio) = audio_message::from_file(content) {
+                return MessageBody::Audio(audio);
+            }
+            return MessageBody::File(File {
+                media: MediaRef::new(&content.source),
+                name: file_name(content.filename.as_deref(), &content.body),
+                size: content
+                    .info
+                    .as_deref()
+                    .and_then(|info| info.size)
+                    .map(u64::from),
+                caption: caption(content.caption(), content.formatted_caption()),
+            });
         }
         MessageType::Video(content) => {
             let info = content.info.as_deref();
@@ -223,10 +266,7 @@ pub(crate) fn body(message_type: &MessageType, plain: &str) -> MessageBody {
                 poster: info
                     .and_then(|info| info.thumbnail_source.as_ref())
                     .map(MediaRef::new),
-                name: name_or(
-                    content.filename.as_deref().unwrap_or(&content.body),
-                    UNNAMED_FILE,
-                ),
+                name: file_name(content.filename.as_deref(), &content.body),
                 width: info.and_then(|info| info.width).and_then(to_u32),
                 height: info.and_then(|info| info.height).and_then(to_u32),
                 size: info.and_then(|info| info.size).map(u64::from),
@@ -236,33 +276,7 @@ pub(crate) fn body(message_type: &MessageType, plain: &str) -> MessageBody {
             });
         }
         MessageType::Audio(content) => {
-            let info = content.info.as_deref();
-            let details = content.audio.as_ref();
-            return MessageBody::Audio(Audio {
-                media: MediaRef::new(&content.source),
-                name: name_or(
-                    content.filename.as_deref().unwrap_or(&content.body),
-                    UNNAMED_FILE,
-                ),
-                size: info.and_then(|info| info.size).map(u64::from),
-                duration_ms: details
-                    .map(|details| details.duration)
-                    .or_else(|| info.and_then(|info| info.duration))
-                    .map(milliseconds),
-                waveform: details
-                    .filter(|details| !details.waveform.is_empty())
-                    .map(|details| {
-                        details
-                            .waveform
-                            .iter()
-                            .map(|amplitude| {
-                                u16::try_from(u64::from(amplitude.get())).unwrap_or(u16::MAX)
-                            })
-                            .collect()
-                    }),
-                voice: content.voice.is_some(),
-                caption: caption(content.caption(), content.formatted_caption()),
-            });
+            return MessageBody::Audio(audio_message::from_audio(content));
         }
         MessageType::Location(content) => {
             return MessageBody::Location {
@@ -298,6 +312,7 @@ fn sticker_body(content: &StickerEventContent) -> MessageBody {
         name: one_line(&content.body).into(),
         width: info.width.and_then(to_u32),
         height: info.height.and_then(to_u32),
+        size: info.size.map(u64::from),
         animated: info.is_animated != Some(false)
             && matches!(
                 info.mimetype.as_deref(),
@@ -309,26 +324,19 @@ fn sticker_body(content: &StickerEventContent) -> MessageBody {
     })
 }
 
-fn file(
-    source: &MediaSource,
-    name: &str,
-    size: Option<UInt>,
-    caption: Option<Arc<RichText>>,
-) -> MessageBody {
-    MessageBody::File(File {
-        media: MediaRef::new(source),
-        name: name_or(name, UNNAMED_FILE),
-        size: size.map(u64::from),
-        caption,
-    })
+pub(crate) fn file_name(name: Option<&str>, body: &str) -> Arc<str> {
+    name_or(name.unwrap_or(body), UNNAMED_FILE)
 }
 
-fn caption(plain: Option<&str>, formatted: Option<&FormattedBody>) -> Option<Arc<RichText>> {
+pub(crate) fn caption(
+    plain: Option<&str>,
+    formatted: Option<&FormattedBody>,
+) -> Option<Arc<RichText>> {
     let plain = plain?;
     Some(Arc::new(rich_text::formatted(plain, formatted)))
 }
 
-fn milliseconds(duration: Duration) -> u64 {
+pub(crate) fn milliseconds(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 

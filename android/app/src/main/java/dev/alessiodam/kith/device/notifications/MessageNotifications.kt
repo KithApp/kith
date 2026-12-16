@@ -26,6 +26,7 @@ private const val MESSAGE = 1
 private const val OFFER = 4
 private const val INVITE = 5
 private const val AVATAR_SIDE = 128
+private const val SQUARE_CORNER = 1f / 12
 private const val UNKNOWN = "unknown"
 
 class OfferNotice(val id: String, val roomId: String, val sender: String, val text: String)
@@ -35,7 +36,12 @@ class MessageNotifications(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
     private var posted = emptySet<String>()
 
-    fun post(message: Event.Notification, senderName: String) {
+    fun post(
+        message: Event.Notification,
+        senderName: String,
+        roundAvatar: Boolean,
+        mayAnswer: Boolean,
+    ) {
         if (!mayPost()) return
         if (message.invite) {
             invited(message, senderName)
@@ -46,7 +52,7 @@ class MessageNotifications(private val context: Context) {
         val sender = Person.Builder()
             .setKey(message.senderId)
             .setName(senderName)
-            .setIcon(message.avatar?.let { round(it.bytes) })
+            .setIcon(message.avatar?.let { shaped(it.bytes, roundAvatar) })
             .build()
         val style = (shown(tag) ?: MessagingStyle(Person.Builder().setName("You").build()))
             .addMessage(message.body, System.currentTimeMillis(), sender)
@@ -54,7 +60,7 @@ class MessageNotifications(private val context: Context) {
             style.conversationTitle = message.roomName
             style.isGroupConversation = true
         }
-        manager.notify(tag, MESSAGE, build(place, style, message.quiet))
+        manager.notify(tag, MESSAGE, build(place, style, message.quiet, mayAnswer))
     }
 
     private fun invited(invite: Event.Notification, inviter: String) {
@@ -75,7 +81,7 @@ class MessageNotifications(private val context: Context) {
         val tag = tag(place)
         val style = shown(tag) ?: return
         style.addMessage(body, System.currentTimeMillis(), null as Person?)
-        if (mayPost()) manager.notify(tag, MESSAGE, build(place, style, quiet = true))
+        if (mayPost()) manager.notify(tag, MESSAGE, build(place, style, quiet = true, mayAnswer = true))
     }
 
     fun unknown() {
@@ -126,7 +132,7 @@ class MessageNotifications(private val context: Context) {
         .firstOrNull { it.tag == tag }
         ?.let { MessagingStyle.extractMessagingStyleFromNotification(it.notification) }
 
-    private fun build(place: Place, style: MessagingStyle, quiet: Boolean) =
+    private fun build(place: Place, style: MessagingStyle, quiet: Boolean, mayAnswer: Boolean) =
         NotificationCompat.Builder(context, MESSAGES)
             .setSmallIcon(R.drawable.ic_notification)
             .setStyle(style)
@@ -135,7 +141,7 @@ class MessageNotifications(private val context: Context) {
             .setContentIntent(opening(context, place))
             .setAutoCancel(true)
             .setSilent(quiet)
-            .addAction(answer(place))
+            .apply { if (mayAnswer) addAction(answer(place)) }
             .addAction(markRead(place))
             .build()
 
@@ -159,13 +165,14 @@ class MessageNotifications(private val context: Context) {
 
 private fun tag(place: Place) = listOfNotNull(place.roomId, place.threadId).joinToString(" ")
 
-private fun round(bytes: ByteArray): IconCompat? {
+private fun shaped(bytes: ByteArray, round: Boolean): IconCompat? {
     val picture = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
     val target = createBitmap(AVATAR_SIDE, AVATAR_SIDE, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(target)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    val radius = AVATAR_SIDE / 2f
-    canvas.drawCircle(radius, radius, radius, paint)
+    val side = AVATAR_SIDE.toFloat()
+    val radius = if (round) side / 2 else side * SQUARE_CORNER
+    canvas.drawRoundRect(0f, 0f, side, side, radius, radius, paint)
     paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
     canvas.drawBitmap(picture, null, Rect(0, 0, AVATAR_SIDE, AVATAR_SIDE), paint)
     return IconCompat.createWithBitmap(target)

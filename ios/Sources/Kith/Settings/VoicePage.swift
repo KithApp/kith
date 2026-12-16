@@ -11,7 +11,7 @@ struct VoicePage: View {
         let now = state.preferences.now
         let apply = { state.call.apply(state.preferences.now) }
         SettingsPage(
-            "Voice",
+            "Voice and video",
             hint: "Your phone picks the microphone and the speaker. You can switch the sound output during a call.",
             onBack: back
         ) {
@@ -23,11 +23,11 @@ struct VoicePage: View {
                     state.preferences.change { $0.outputVolume = level }
                 }
             }
-            SettingsGroup("Microphone") {
+            SettingsGroup("Sound") {
                 SwitchRow(
                     "Noise suppression",
                     on: now.noiseSuppression,
-                    detail: "Filters out fans, keyboards and other background noise."
+                    detail: "Takes background noise out of your microphone in calls."
                 ) { on in
                     state.preferences.change { $0.noiseSuppression = on }
                     apply()

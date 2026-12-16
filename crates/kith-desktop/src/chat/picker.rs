@@ -43,13 +43,14 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.open_room.is_none() {
+        if self.open_room.is_none() || !self.may_write() {
             return;
         }
         self.picker_target = PickerTarget::Composer;
         self.refocus_composer = false;
+        let stickers = self.may_here(|rights| rights.send_stickers);
         self.emoji_picker
-            .update(cx, |picker, cx| picker.open(position, true, window, cx));
+            .update(cx, |picker, cx| picker.open(position, stickers, window, cx));
     }
 
     pub fn open_reaction_picker(
@@ -76,6 +77,14 @@ impl ChatView {
         self.refocus_composer = false;
         self.emoji_picker
             .update(cx, |picker, cx| picker.open(position, false, window, cx));
+    }
+
+    pub fn picker_is_allowed(&self) -> bool {
+        match self.picker_target {
+            PickerTarget::Composer => self.may_write(),
+            PickerTarget::Reaction(_) => self.may_here(|rights| rights.react),
+            PickerTarget::Sound => true,
+        }
     }
 
     pub fn soundboard(&self, cx: &App) -> Entity<SoundboardView> {
@@ -110,7 +119,7 @@ impl ChatView {
     }
 
     pub fn sticker_picked(&mut self, picked: &PickedSticker) {
-        if self.open_room.is_some() {
+        if self.open_room.is_some() && self.may_here(|rights| rights.send_stickers) {
             self.send_sticker_to(picked.sticker.clone());
         }
     }

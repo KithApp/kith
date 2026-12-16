@@ -1,12 +1,14 @@
 use std::{path::PathBuf, sync::Arc};
 
-use gpui::{Context, Entity, SharedString, Window, prelude::*};
-use kith_core::{Access, AvatarChange, History, RoomSettings, ServerCommand, SettingsUpdate};
+use gpui::{App, Context, Entity, SharedString, Window, prelude::*};
+use kith_core::{
+    Access, AvatarChange, History, MediaRef, RoomSettings, ServerCommand, SettingsUpdate,
+};
 
 use crate::{avatar::Avatar, input::TextInput};
 
 use super::{
-    super::ChatView,
+    super::{ChatView, rights::Rights},
     panel::{Change, panel},
     text_input,
 };
@@ -71,25 +73,70 @@ impl Overview {
         self.guests = settings.guests;
     }
 
-    pub fn saved(&mut self, cx: &Context<ChatView>) {
+    pub fn update(&self, rights: Rights, cx: &App) -> Option<SettingsUpdate> {
+        let saved = self.settings.as_ref()?;
+        let typed = |input: &Entity<TextInput>| input.read(cx).text().trim().to_owned();
+        let (access, allowed_spaces) = if rights.allow(|rights| rights.set_access) {
+            (self.access, self.allowed.clone())
+        } else {
+            (saved.access, saved.allowed_spaces.clone())
+        };
+        Some(SettingsUpdate {
+            name: if rights.allow(|rights| rights.set_name) {
+                typed(&self.name)
+            } else {
+                saved.name.trim().to_owned()
+            },
+            topic: if rights.allow(|rights| rights.set_topic) {
+                typed(&self.topic)
+            } else {
+                saved.topic.trim().to_owned()
+            },
+            avatar: if rights.allow(|rights| rights.set_avatar) {
+                self.avatar.clone()
+            } else {
+                AvatarChange::Keep
+            },
+            access,
+            allowed_spaces,
+            encrypted: if rights.allow(|rights| rights.set_encryption) {
+                self.encrypted
+            } else {
+                saved.encrypted
+            },
+            history: if rights.allow(|rights| rights.set_history) {
+                self.history
+            } else {
+                saved.history
+            },
+            guests: (self.guests != saved.guests && rights.allow(|rights| rights.set_guests))
+                .then_some(self.guests),
+        })
+    }
+
+    pub fn saved(&mut self, rights: Rights, cx: &Context<ChatView>) {
+        let Some(update) = self.update(rights, cx) else {
+            return;
+        };
         let Some(settings) = &mut self.settings else {
             return;
         };
-        settings.name = self.name.read(cx).text().trim().into();
-        settings.topic = self.topic.read(cx).text().trim().into();
-        settings.access = self.access;
-        settings.allowed_spaces = self.allowed.clone();
-        settings.encrypted = self.encrypted;
-        settings.history = self.history;
-        settings.guests = self.guests;
-        match std::mem::replace(&mut self.avatar, AvatarChange::Keep) {
-            AvatarChange::Keep => {}
+        settings.name = update.name.into();
+        settings.topic = update.topic.into();
+        settings.access = update.access;
+        settings.allowed_spaces = update.allowed_spaces;
+        settings.encrypted = update.encrypted;
+        settings.history = update.history;
+        settings.guests = update.guests.unwrap_or(settings.guests);
+        match update.avatar {
+            AvatarChange::Keep => return,
             AvatarChange::Remove => {
                 settings.avatar = None;
                 self.uploaded = None;
             }
             AvatarChange::Set(path) => self.uploaded = Some(path),
         }
+        self.avatar = AvatarChange::Keep;
     }
 
     pub fn repaired(&mut self) {
@@ -111,17 +158,22 @@ impl Overview {
         )
     }
 
-    pub(super) fn changed(&self, cx: &Context<ChatView>) -> bool {
-        self.settings.as_ref().is_some_and(|settings| {
-            self.name.read(cx).text().trim() != &*settings.name
-                || self.topic.read(cx).text().trim() != &*settings.topic
-                || !matches!(self.avatar, AvatarChange::Keep)
-                || self.access != settings.access
-                || self.by_space() && self.allowed != settings.allowed_spaces
-                || self.encrypted != settings.encrypted
-                || self.history != settings.history
-                || self.guests != settings.guests
-        })
+    pub(super) fn changed(&self, rights: Rights, cx: &App) -> bool {
+        let (Some(saved), Some(update)) = (&self.settings, self.update(rights, cx)) else {
+            return false;
+        };
+        let by_space = matches!(
+            update.access,
+            Access::ServerMembers | Access::KnockOrServerMembers
+        );
+        update.name != saved.name.trim()
+            || update.topic != saved.topic.trim()
+            || !matches!(update.avatar, AvatarChange::Keep)
+            || update.access != saved.access
+            || by_space && update.allowed_spaces != saved.allowed_spaces
+            || update.encrypted != saved.encrypted
+            || update.history != saved.history
+            || update.guests.is_some()
     }
 
     pub fn name(&self) -> Option<SharedString> {
@@ -142,48 +194,35 @@ impl Overview {
             .map_or(&[], |settings| settings.closed_calls.as_slice())
     }
 
-    pub fn can_edit(&self) -> bool {
-        self.settings
-            .as_ref()
-            .is_some_and(|settings| settings.can_edit)
-    }
-
-    pub fn can_manage_rooms(&self) -> bool {
-        self.settings
-            .as_ref()
-            .is_some_and(|settings| settings.can_manage_channels)
-    }
-
-    pub fn picture(&self, room_id: &str) -> Option<Avatar> {
+    pub fn picture(&self, room_id: &str, is_space: bool) -> Option<Avatar> {
         let settings = self.settings.as_ref()?;
-        Some(Avatar::new(room_id, settings.avatar.clone()))
+        Some(tile(
+            room_id,
+            &settings.name,
+            is_space,
+            settings.avatar.clone(),
+        ))
+    }
+}
+
+pub(super) fn tile(id: &str, name: &str, is_space: bool, media: Option<MediaRef>) -> Avatar {
+    if is_space {
+        Avatar::space(name, media)
+    } else {
+        Avatar::new(id, media)
     }
 }
 
 impl ChatView {
     pub(super) fn save_settings(&mut self, cx: &mut Context<Self>) {
-        let Some(panel) = panel(self) else {
+        let Some(room_id) = panel(self).map(|panel| panel.room_id.clone()) else {
             return;
         };
-        let overview = &panel.overview;
-        let command = ServerCommand::SaveSettings {
-            room_id: panel.room_id.clone(),
-            update: SettingsUpdate {
-                name: overview.name.read(cx).text().trim().to_string(),
-                topic: overview.topic.read(cx).text().trim().to_string(),
-                avatar: overview.avatar.clone(),
-                access: overview.access,
-                allowed_spaces: overview.allowed.clone(),
-                encrypted: overview.encrypted,
-                history: overview.history,
-                guests: panel
-                    .overview
-                    .settings
-                    .as_ref()
-                    .is_some_and(|settings| settings.guests != overview.guests)
-                    .then_some(overview.guests),
-            },
+        let rights = self.rights_in(&room_id);
+        let Some(update) = panel(self).and_then(|panel| panel.overview.update(rights, cx)) else {
+            return;
         };
+        let command = ServerCommand::SaveSettings { room_id, update };
         self.panel_change(Change::Settings, command);
     }
 }

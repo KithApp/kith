@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.chat.DrawnPicture
@@ -65,7 +66,7 @@ fun GifGrid(
     onPick: (Gif) -> Unit,
     onLongPick: (Gif) -> Unit,
 ) {
-    var tags by remember { mutableStateOf(emptySet<String>()) }
+    var tag by remember { mutableStateOf<String?>(null) }
     if (view == GifView.Klipy) {
         LaunchedEffect(query) {
             if (query.isNotBlank()) {
@@ -75,10 +76,8 @@ fun GifGrid(
         }
     }
     val names = remember(model.library) { model.library?.tags().orEmpty() }
-    val gifs by produceState(emptyList<Gif>(), view, query, tags, model.library, model.found) {
-        val chosen = tags.mapNotNull { tag ->
-            names.indexOf(tag).takeIf { it >= 0 }?.toUShort()
-        }
+    val gifs by produceState(emptyList<Gif>(), view, query, tag, model.library, model.found) {
+        val chosen = names.indexOf(tag).takeIf { it >= 0 }?.toUShort()
         value = withContext(Dispatchers.Default) { model.shown(view, query, chosen) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(Sizes.Gap / 2)) {
@@ -89,30 +88,30 @@ fun GifGrid(
             } else {
                 model.suggestions.map { it to it }
             }
-            Chips(words.map { it.first }, emptySet()) { name ->
+            Chips(words.map { it.first }, null) { name ->
                 words.firstOrNull { it.first == name }?.let { onQuery(it.second) }
             }
         } else {
-            Chips(names, tags) { tags = if (it in tags) tags - it else tags + it }
+            Chips(names, tag) { picked -> tag = picked.takeIf { it != tag } }
         }
         when {
             gifs.isNotEmpty() -> Tiles(model, view, gifs, onPick, onLongPick)
             model.loading && view == GifView.Klipy ->
                 Box(Modifier.fillMaxSize(), Alignment.Center) { Dots() }
-            else -> Note(emptyText(model, view, query))
+            else -> Note(emptyText(model, view, query.isNotBlank() || tag in names))
         }
     }
 }
 
-private fun emptyText(model: GifModel, view: GifView, query: String) = when {
+private fun emptyText(model: GifModel, view: GifView, narrowed: Boolean) = when {
     view == GifView.Klipy -> model.error ?: "No GIFs match."
-    query.isNotBlank() -> "No GIFs match."
-    view == GifView.Favorites -> "No favorites yet. Hold a GIF here or in a chat to add it."
+    narrowed -> "No GIFs match."
+    view == GifView.Favorites -> "No favorite GIFs yet. Hold a GIF here or in a chat to add it."
     else -> "GIFs you send show up here."
 }
 
 @Composable
-private fun Chips(names: List<String>, chosen: Set<String>, onClick: (String) -> Unit) {
+private fun Chips(names: List<String>, chosen: String?, onClick: (String) -> Unit) {
     if (names.isEmpty()) {
         return
     }
@@ -126,8 +125,9 @@ private fun Chips(names: List<String>, chosen: Set<String>, onClick: (String) ->
             Box(
                 Modifier
                     .clip(Shapes.Small)
-                    .background(if (name in chosen) Palette.Selected else Palette.Field)
+                    .background(if (name == chosen) Palette.Selected else Palette.Field)
                     .clickable { onClick(name) }
+                    .semantics { if (name == chosen) selected = true }
                     .defaultMinSize(minHeight = Sizes.Row)
                     .padding(horizontal = Sizes.FieldPadding),
                 contentAlignment = Alignment.Center,
@@ -135,7 +135,7 @@ private fun Chips(names: List<String>, chosen: Set<String>, onClick: (String) ->
                 Line(
                     name,
                     style = LocalType.current.label,
-                    color = if (name in chosen) Palette.TextBright else Palette.TextSecondary,
+                    color = if (name == chosen) Palette.TextBright else Palette.TextSecondary,
                 )
             }
         }
@@ -184,7 +184,7 @@ private fun Tile(model: GifModel, gif: Gif, onClick: () -> Unit, onLongClick: ()
             .semantics { contentDescription = "GIF" },
     ) {
         val width = constraints.maxWidth
-        val media = MediaRef(gif.src, null)
+        val media = MediaRef(gif.src, null, false)
         when (val picture = model.previews.get(media, false, width)) {
             is Picture.Ready -> DrawnPicture(picture)
             Picture.Loading -> LaunchedEffect(gif.src) { model.load(gif, width) }

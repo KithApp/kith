@@ -54,6 +54,7 @@ class PickerTarget(
     val gif: ((Gif, GifView) -> Unit)? = null,
     val sticker: ((Sticker) -> Unit)? = null,
     val remove: (() -> Unit)? = null,
+    val picked: () -> Unit = {},
 )
 
 @Composable
@@ -70,6 +71,10 @@ fun PickerSheet(
     var held by remember { mutableStateOf<Emoji?>(null) }
     var heldGif by remember { mutableStateOf<Gif?>(null) }
     var tagging by remember { mutableStateOf(false) }
+    val tabs = PickerTab.entries.filter {
+        it == PickerTab.Emoji || it == PickerTab.Gifs && target.gif != null ||
+            it == PickerTab.Stickers && target.sticker != null
+    }
     val search = rememberTextFieldState()
     val query = search.text.toString()
     LaunchedEffect(Unit) { emoji.ensurePacks() }
@@ -94,10 +99,8 @@ fun PickerSheet(
                 height,
                 verticalArrangement = Arrangement.spacedBy(Sizes.Gap / 2),
             ) {
-                if (target.gif != null) {
-                    Choices(PickerTab.entries.map { it.label }, tab.ordinal) {
-                        tab = PickerTab.entries[it]
-                    }
+                if (tabs.size > 1) {
+                    Choices(tabs.map { it.label }, tabs.indexOf(tab)) { tab = tabs[it] }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Field(
@@ -132,9 +135,7 @@ fun PickerSheet(
                             { picked ->
                                 emoji.used(picked)
                                 target.emoji(picked)
-                                if (target.gif == null) {
-                                    sheet.close {}
-                                }
+                                sheet.close(target.picked)
                             },
                             { held = it },
                         )
@@ -190,7 +191,7 @@ private fun EmojiMenu(
         },
     )
     if (emoji.media != null) {
-        MenuRow(Icons.Copy, "Copy to pack", {
+        MenuRow(Icons.ImagePlus, "Copy to pack", {
             onCopy(model.sticker(emoji.key)?.let(::sourceOf) ?: sourceOf(emoji))
         }, opens = true)
     }

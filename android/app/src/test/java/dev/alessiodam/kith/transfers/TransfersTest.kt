@@ -1,7 +1,11 @@
 package dev.alessiodam.kith.transfers
 
+import dev.alessiodam.kith.chat.Album
 import dev.alessiodam.kith.chat.ChatRow
 import dev.alessiodam.kith.chat.Start
+import dev.alessiodam.kith.chat.Turn
+import dev.alessiodam.kith.chat.joinAlbums
+import dev.alessiodam.kith.core.AlbumPart
 import dev.alessiodam.kith.core.Transfer
 import dev.alessiodam.kith.core.TransferStage
 import dev.alessiodam.kith.sampleMessage
@@ -18,18 +22,21 @@ class TransfersTest {
         stages.fold(emptyList<Entry>()) { entries, stage -> follow(entries, transfer(stage, incoming)) }
 
     private fun row(id: String, minutes: Int, start: Start) =
-        ChatRow.Text(sampleMessage(id, "Bob", minutes), id, "", null, null, start)
+        ChatRow.Text(sampleMessage(id, "Bob", minutes), id, "", null, start)
 
     private val rows = listOf(row("a", 0, Start.Group), row("b", 2, Start.Same), row("c", 4, Start.Same))
 
-    private fun spot(minutes: Int) = Spot("$minutes", sampleMessage("x", "Bob", minutes).timestampMs)
+    private fun spot(minutes: Int, sender: String = "Alice") =
+        Spot("$minutes", Turn(sampleMessage("x", sender, minutes)))
+
+    private fun List<ChatRow>.starts() = map { (it as ChatRow.Text).start }
 
     @Test
     fun aTransferHangsBelowTheLastMessageBeforeIt() {
         val placed = placeTransfers(rows, listOf(spot(9), spot(3), spot(2)), true, true)
         assertEquals(setOf("b", "c"), placed.below.keys)
         assertEquals(listOf("2", "3"), placed.below.getValue("b").map { it.id })
-        assertEquals(listOf(Start.Group, Start.Same, Start.Group), placed.rows.map { (it as ChatRow.Text).start })
+        assertEquals(listOf(Start.Group, Start.Same, Start.Group), placed.rows.starts())
     }
 
     @Test
@@ -41,6 +48,40 @@ class TransfersTest {
         assertEquals(setOf("day"), placeTransfers(listOf(day) + rows, early, true, true).below.keys)
         assertEquals(early, placeTransfers(emptyList(), early, true, true).above)
         assertTrue(placeTransfers(rows, listOf(spot(9)), true, false).below.isEmpty())
+    }
+
+    @Test
+    fun whoSentWhatStaysClearAroundCards() {
+        val between = placeTransfers(rows, listOf(spot(1), spot(1, "Bob")), true, true)
+        assertEquals(listOf(false, false), between.below.getValue("a").map { it.joined })
+        assertEquals(listOf(Start.Group, Start.Same, Start.Same), between.rows.starts())
+        val own = placeTransfers(rows, listOf(spot(1, "Bob"), spot(3), spot(4), spot(20, "Bob")), true, true)
+        assertTrue(own.below.getValue("a").single().joined)
+        assertEquals(listOf(false), own.below.getValue("b").map { it.joined })
+        assertEquals(listOf(false, false), own.below.getValue("c").map { it.joined })
+        assertEquals(listOf(Start.Group, Start.Same, Start.Group), own.rows.starts())
+        val first = placeTransfers(rows, listOf(spot(-2), spot(-1)), true, true)
+        assertEquals(listOf(false, true), first.above.map { it.joined })
+        val answered = listOf(rows[0], row("b", 2, Start.Group))
+        val same = placeTransfers(answered, listOf(spot(1, "Bob")), true, true)
+        assertEquals(listOf(Start.Group, Start.Same), same.rows.starts())
+    }
+
+    @Test
+    fun anAlbumEndsWhereACardStands() {
+        val parts = listOf(AlbumPart.FIRST, AlbumPart.MIDDLE, AlbumPart.MIDDLE, AlbumPart.LAST)
+        val album = parts.mapIndexedTo(mutableListOf<ChatRow>()) { index, part ->
+            row("$index", index, Start.Same).let { it.copy(message = it.message.copy(album = part)) }
+        }
+        joinAlbums(album)
+        val split = { minutes: Int ->
+            placeTransfers(album, listOf(spot(minutes)), true, true).rows.map { shown ->
+                ((shown as ChatRow.Text).album as? Album.Head)?.members?.map { it.key }
+            }
+        }
+        assertEquals(listOf(listOf("0", "1"), null, listOf("2", "3"), null), split(1))
+        assertEquals(listOf(null, listOf("1", "2", "3"), null, null), split(0))
+        assertEquals(listOf(listOf("0", "1", "2", "3"), null, null, null), split(3))
     }
 
     @Test

@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use gpui::{AnyElement, Context, FontWeight, SharedString, div, prelude::*, px, rgb};
-use kith_core::{ListChange, MessageId, TimelineItem, without_small_marks};
+use kith_core::{
+    Applied, ListChange, ListFollower, ListKind, MessageId, TimelineItem, without_small_marks,
+};
 
 use crate::{chat::ChatView, icons, people, settings::Settings, theme, ui::icon_button};
 
@@ -16,8 +18,8 @@ const CODE_FENCE: &str = "```";
 #[derive(Default)]
 pub struct Pins {
     event_ids: Vec<Arc<str>>,
-    can_pin: bool,
     panel: Option<Vec<Entry>>,
+    follow: ListFollower,
 }
 
 struct Entry {
@@ -37,16 +39,15 @@ impl Pins {
 }
 
 impl ChatView {
-    pub fn pins_changed(&mut self, room_id: &str, event_ids: Vec<Arc<str>>, can_pin: bool) {
+    pub fn pins_changed(&mut self, room_id: &str, event_ids: Vec<Arc<str>>) {
         if self.is_open(room_id) {
             self.pins.event_ids = event_ids;
-            self.pins.can_pin = can_pin;
         }
     }
 
     pub fn pin_action(&self, id: &MessageId) -> Option<bool> {
         let event_id = id.event_id()?;
-        self.pins.can_pin.then(|| {
+        self.may_here(|rights| rights.pin).then(|| {
             !self
                 .pins
                 .event_ids
@@ -70,25 +71,27 @@ impl ChatView {
         let clock_24h = cx.global::<Settings>().clock_24h;
         let nicknames = crate::people::map(cx);
         for change in changes {
-            change
-                .map(|item| {
-                    let row = Row::new(item, &self.zone, clock_24h, &nicknames);
-                    let (text, date) = match &row {
-                        Row::Message(message) => (
-                            preview(message),
-                            format_time(message.timestamp_ms, DATE_FORMAT, &self.zone),
-                        ),
-                        _ => Default::default(),
-                    };
-                    Entry { row, text, date }
-                })
-                .apply(entries);
+            let change = change.map(|item| {
+                let row = Row::new(item, &self.zone, clock_24h, &nicknames);
+                let (text, date) = match &row {
+                    Row::Message(message) => (
+                        preview(message),
+                        format_time(message.timestamp_ms, DATE_FORMAT, &self.zone),
+                    ),
+                    _ => Default::default(),
+                };
+                Entry { row, text, date }
+            });
+            if self.pins.follow.apply(change, entries) == Applied::Broken {
+                self.client.list_broken(ListKind::Pins);
+            }
         }
         cx.notify();
     }
 
     pub fn open_pins(&mut self) {
         self.pins.panel = Some(Vec::new());
+        self.pins.follow.restart();
         self.client.show_pins(true);
     }
 
@@ -212,7 +215,7 @@ impl ChatView {
                             .child(entry.text.clone()),
                     ),
             )
-            .when(self.pins.can_pin, |this| {
+            .when(self.may_here(|rights| rights.pin), |this| {
                 this.child(
                     icon_button(("unpin", index), icons::PIN_OFF, "Unpin").on_click(cx.listener(
                         move |this, _, _, cx| {
@@ -230,6 +233,8 @@ pub fn preview(message: &MessageRow) -> SharedString {
     match &message.content {
         Content::Image { .. } => "Image".into(),
         Content::Video(_) => "Video".into(),
+        Content::Gallery(_) if message.plain.trim().is_empty() => "Album".into(),
+        Content::Gallery(_) => flat(&message.plain),
         Content::Audio(audio) if audio.voice => "Voice message".into(),
         Content::Audio(audio) => audio.name.clone(),
         Content::File { name, .. } => name.clone(),

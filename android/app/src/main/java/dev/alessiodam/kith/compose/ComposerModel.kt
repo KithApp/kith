@@ -20,6 +20,8 @@ import dev.alessiodam.kith.core.MediaDetails
 import dev.alessiodam.kith.core.Mention
 import dev.alessiodam.kith.core.MessageCommand
 import dev.alessiodam.kith.core.MessageId
+import dev.alessiodam.kith.core.PersonalDataChoice
+import dev.alessiodam.kith.core.PickedFile
 import dev.alessiodam.kith.core.PollCommand
 import dev.alessiodam.kith.core.Sticker
 import dev.alessiodam.kith.core.ThreadCommand
@@ -32,6 +34,7 @@ import dev.alessiodam.kith.device.media.VoiceRecorder
 import dev.alessiodam.kith.ui.Toasts
 import kotlinx.coroutines.CoroutineScope
 
+private const val NOT_ALLOWED = "You don't have permission to do that in this room."
 private const val VOICE_NAME = "voice-message.ogg"
 
 @Stable
@@ -43,6 +46,7 @@ class ComposerModel(
     private val roomId: String,
     private val rootId: String?,
     private val completer: Completer,
+    private val decide: (ComposerModel, PersonalFiles?, (PersonalDataChoice?) -> Unit) -> Unit,
     private val run: (CommandAction, ComposerModel) -> String?,
 ) {
     val text = TextFieldState()
@@ -59,6 +63,7 @@ class ComposerModel(
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    var wantsKeyboard by mutableStateOf(false)
     private val mentions = LinkedHashSet<Mention>()
     private var typing = false
 
@@ -82,6 +87,11 @@ class ComposerModel(
     }
 
     fun send() {
+        val takesFiles = target !is DraftTarget.Edit && files.ready
+        decide(this, files.personal.takeIf { takesFiles }, ::send)
+    }
+
+    private fun send(choice: PersonalDataChoice?) {
         val body = text.trimmed()
         val task = target
         if (task is DraftTarget.Edit) {
@@ -89,7 +99,7 @@ class ComposerModel(
                 return
             }
             client.edit(task.value, expanded(body), takeMentions())
-        } else if (!compose(body)) {
+        } else if (!compose(body, choice)) {
             return
         }
         text.clearText()
@@ -115,7 +125,7 @@ class ComposerModel(
             error = "The recording is empty."
             return
         }
-        upload(UploadSource.Data(clip.ogg, VOICE_NAME), null, clip.details)
+        upload(UploadSource.Data(clip.ogg, VOICE_NAME), null, clip.details, null)
         sent += 1
     }
 
@@ -177,19 +187,20 @@ class ComposerModel(
         replace((end - units).coerceAtLeast(0), end, words)
     }
 
-    private fun compose(body: String): Boolean {
+    private fun compose(body: String, choice: PersonalDataChoice?): Boolean {
         val replyTo = (target as? DraftTarget.Reply)?.value
         if (files.files.isNotEmpty()) {
-            return sendNew(expanded(body), replyTo)
+            return sendNew(expanded(body), replyTo, choice)
         }
         return when (val composed = parseCommand(expanded(body))) {
-            is Composed.Message -> sendNew(composed.text, replyTo)
+            is Composed.Message -> sendNew(composed.text, replyTo, choice)
             is Composed.Invalid -> {
                 error = composed.hint
                 false
             }
             is Composed.Command -> {
-                error = run(composed.action, this)
+                val name = body.drop(1).takeWhile { !it.isWhitespace() }
+                error = if (completer.allows(name)) run(composed.action, this) else NOT_ALLOWED
                 error == null
             }
         }
@@ -199,28 +210,42 @@ class ComposerModel(
 
     private fun takeMentions() = mentions.toList().also { mentions.clear() }
 
-    private fun sendNew(body: String, replyTo: MessageId?): Boolean {
+    private fun sendNew(body: String, replyTo: MessageId?, choice: PersonalDataChoice?): Boolean {
         if (!files.ready || body.isEmpty() && files.files.isEmpty()) {
             return false
         }
         val taken = files.take()
-        val captioned = taken.size == 1 && replyTo == null
-        if (body.isNotEmpty() && !captioned) {
-            post(body, replyTo)
-        }
-        taken.forEach { (source, details) ->
-            upload(source, body.takeIf { captioned && it.isNotEmpty() }, details)
+        if (taken.size == 1 && replyTo == null) {
+            val (source, details) = taken.single()
+            upload(source, body.ifEmpty { null }, details, choice)
+        } else {
+            if (body.isNotEmpty()) {
+                post(body, replyTo)
+            }
+            if (taken.isNotEmpty()) {
+                upload(taken, choice)
+            }
         }
         sent += 1
         return true
     }
 
-    private fun upload(source: UploadSource, caption: String?, details: MediaDetails?) =
-        if (rootId == null) {
-            client.upload(source, caption, emptyList(), details)
-        } else {
-            client.thread(ThreadCommand.Upload(source, caption, emptyList(), details))
-        }
+    private fun upload(
+        source: UploadSource,
+        caption: String?,
+        details: MediaDetails?,
+        choice: PersonalDataChoice?,
+    ) = if (rootId == null) {
+        client.upload(source, choice, caption, emptyList(), details)
+    } else {
+        client.thread(ThreadCommand.Upload(source, choice, caption, emptyList(), details))
+    }
+
+    private fun upload(files: List<PickedFile>, choice: PersonalDataChoice?) = if (rootId == null) {
+        client.uploadFiles(files, choice)
+    } else {
+        client.thread(ThreadCommand.UploadFiles(files, choice))
+    }
 
     fun textChanged() {
         val writes = text.text.isNotEmpty()

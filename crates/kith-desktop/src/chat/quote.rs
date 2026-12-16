@@ -116,11 +116,12 @@ impl ChatView {
                     name: FILE_NAME.into(),
                 };
                 match thread {
-                    _ if !same_room => {}
-                    None => this.client.upload(source, None, Vec::new(), None),
+                    _ if !same_room || !this.may_write() => {}
+                    None => this.client.upload(source, None, None, Vec::new(), None),
                     Some(root_id) if this.is_thread_open(&root_id) => {
                         this.client.thread(ThreadCommand::Upload {
                             source,
+                            personal_data: None,
                             caption: None,
                             mentions: Vec::new(),
                             details: None,

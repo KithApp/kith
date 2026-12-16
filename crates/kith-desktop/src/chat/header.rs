@@ -34,13 +34,12 @@ pub fn bar(view: &ChatView, cx: &mut Context<ChatView>) -> Div {
 pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> Div {
     let bar = bar(view, cx);
     let Some(room) = &view.open_room else {
-        return bar.children(view.shown_page().map(|page| {
-            title(match page {
-                Page::Invites => "Invites".into(),
-                Page::Inbox => "Inbox".into(),
-                Page::Devices => "My devices".into(),
-            })
-        }));
+        return match view.shown_page() {
+            Some(Page::Invites) => bar.child(title("Invites".into())),
+            Some(Page::Inbox) => view.render_inbox_header(bar, cx),
+            Some(Page::Devices) => bar.child(title("My devices".into())),
+            None => bar,
+        };
     };
     let name = people::room_name(room.direct_user.as_deref(), &room.name, cx);
     let subtitle: SharedString = if room.topic.is_empty() {
@@ -64,7 +63,13 @@ pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> Div {
                     this.tooltip(tooltip(subtitle.clone())).child(subtitle)
                 }),
         )
-        .child(call::header_actions(&view.call, room, &name, cx))
+        .child(call::header_actions(
+            &view.call,
+            room,
+            &name,
+            view.may_here(|rights| rights.call),
+            cx,
+        ))
         .child(
             icon_button("header-threads", icons::THREAD, "Threads")
                 .when(

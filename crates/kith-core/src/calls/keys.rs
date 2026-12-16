@@ -124,6 +124,7 @@ struct KeyMember {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ReceivedKey {
+    pub device_id: String,
     pub member_id: String,
     pub index: u8,
     pub key: Vec<u8>,
@@ -147,6 +148,7 @@ impl KeyEvent {
             .or(content.member.id)
             .unwrap_or_else(|| member_id(sender, &content.member.claimed_device_id));
         Some(ReceivedKey {
+            device_id: content.member.claimed_device_id,
             member_id,
             index: wire.index,
             key,
@@ -245,6 +247,7 @@ mod tests {
         assert_eq!(
             received,
             ReceivedKey {
+                device_id: "A".into(),
                 member_id: "@bob:localhost:A".into(),
                 index: 7,
                 key: outbound.key.to_vec(),
@@ -266,6 +269,7 @@ mod tests {
         assert_eq!(
             event.into_key("@carol:localhost", "!room:localhost"),
             Some(ReceivedKey {
+                device_id: "DEV".into(),
                 member_id: "@carol:localhost:DEV".into(),
                 index: 3,
                 key: vec![0, 1, 2],

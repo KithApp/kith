@@ -1,17 +1,18 @@
 package dev.alessiodam.kith.state
 
 import dev.alessiodam.kith.chat.ChatRow
+import dev.alessiodam.kith.chat.DateSearch
 import dev.alessiodam.kith.chat.PeekModel
 import dev.alessiodam.kith.compose.ComposerModel
+import dev.alessiodam.kith.compose.PersonalQuestion
 import dev.alessiodam.kith.compose.Pickers
-import dev.alessiodam.kith.core.Image
 import dev.alessiodam.kith.core.MediaRef
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.MessageId
 import dev.alessiodam.kith.core.Moderation
 import dev.alessiodam.kith.core.Poll
 import dev.alessiodam.kith.core.ReportTarget
-import dev.alessiodam.kith.media.Thumbnail
+import dev.alessiodam.kith.media.Shown
 import dev.alessiodam.kith.packs.CopySource
 import dev.alessiodam.kith.picker.PickerTarget
 import dev.alessiodam.kith.rooms.RoomRow
@@ -29,6 +30,7 @@ sealed interface Overlay {
         val pickers: Pickers,
         val direct: (() -> Unit)?,
         val composer: ComposerModel,
+        val polls: Boolean,
     ) : Overlay
 
     class NewPoll(
@@ -39,6 +41,7 @@ sealed interface Overlay {
     ) : Overlay
 
     class Location(val composer: ComposerModel, val back: Overlay) : Overlay
+    class Personal(val question: PersonalQuestion) : Overlay
     class Picker(val target: PickerTarget) : Overlay
     class Leave(val id: String, val name: String, val direct: Boolean) : Overlay
     class RoomCard(val address: String) : Overlay
@@ -58,11 +61,12 @@ sealed interface Overlay {
         val onAccept: () -> Unit,
     ) : Overlay
 
-    class Video(val media: MediaRef, val name: String) : Overlay
     class Room(val row: RoomRow) : Overlay
     class Space(val id: String) : Overlay
     class Category(val row: SidebarRow.Category) : Overlay
     data object AddMenu : Overlay
+    class Previews(val id: String) : Overlay
+    class JumpToDate(val search: DateSearch) : Overlay
     class Notify(val id: String, val name: String, val space: Boolean) : Overlay
     class MoveTo(val spaceId: String, val id: String) : Overlay
     class Create(val target: CreateTarget?) : Overlay
@@ -76,13 +80,14 @@ sealed interface Overlay {
     class SpaceProfile(val id: String, val name: String) : Overlay
     class LeaveSpace(val id: String, val name: String) : Overlay
     data object Status : Overlay
+    data object Accounts : Overlay
     data object ScanToLink : Overlay
     data object ScanToLogIn : Overlay
     class Asked(val form: Form) : Overlay
     class JoinCall(val roomId: String) : Overlay
     class Transfer(val id: String, val name: String) : Overlay
     class Sound(val userId: String, val name: String) : Overlay
-    class Viewer(val image: Image, val from: Thumbnail?) : Overlay
+    class Viewer(val slides: List<Shown>, val at: Int) : Overlay
     class Nickname(val userId: String, val name: String) : Overlay
     class Profile(val userId: String, val name: String, val avatar: MediaRef?) : Overlay
 }

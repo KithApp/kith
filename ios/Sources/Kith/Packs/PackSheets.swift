@@ -59,9 +59,9 @@ struct PackMenu: View {
     private func askDelete() {
         state.show(
             .confirm(
-                title: "Delete this pack?",
+                title: "Delete this pack and all its emoji for everyone?",
                 accept: "Delete",
-                hint: "The pack and all its emoji are gone for everyone.",
+                hint: "This can't be undone.",
                 danger: true,
                 onAccept: {
                     state.packs.edit(pack.pack, [.delete])
@@ -141,17 +141,27 @@ struct EntrySheet: View {
         }
         return SheetForm("Save", enabled: ready, error: problem, onAccept: save) {
             Field(text: $code, "Shortcode", keyboard: .url, onDone: save)
-            Field(text: $words, "Description, so search finds it", onDone: save)
+            Field(text: $words, "Description", onDone: save)
         }
     }
 
     @ViewBuilder private func rows(_ sheet: SheetScope) -> some View {
         MenuDivider()
         if pack.editable { MenuRow(Icons.image, "Replace image") { replacing = true } }
-        MenuRow(Icons.copy, "Copy to another pack", opens: true) { copying = true }
+        MenuRow(Icons.copy, "Copy to", opens: true) { copying = true }
         if pack.editable {
             MenuRow(Icons.delete, "Delete", danger: true) {
-                sheet.close { state.packs.edit(pack.pack, [.remove(value: [entry.shortcode])]) }
+                sheet.close {
+                    state.show(
+                        .confirm(
+                            title: "Delete :\(entry.shortcode): for everyone?",
+                            accept: "Delete",
+                            hint: "This can't be undone.",
+                            danger: true,
+                            onAccept: { state.packs.edit(pack.pack, [.remove(value: [entry.shortcode])]) }
+                        )
+                    )
+                }
             }
         }
     }

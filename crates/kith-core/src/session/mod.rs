@@ -14,12 +14,14 @@ use matrix_sdk_ui::{
 };
 #[cfg(feature = "mobile")]
 use tokio::sync::oneshot;
-use tokio::{sync::mpsc::UnboundedSender, task::JoinHandle};
+use tokio::{
+    sync::{Notify, mpsc::UnboundedSender},
+    task::JoinHandle,
+};
 
 use crate::{
-    Error, Event, GifCommand,
+    Error, Event, GifCommand, ListKind, admin,
     auth::Authorizer,
-    avatar,
     awake::{self, watch_awake},
     calls::{Call, Legacy, watch_moves},
     downloads::Downloads,
@@ -29,12 +31,15 @@ use crate::{
     engine::Signal,
     gifs::Gifs,
     identity::Identity,
-    ignored, inbox,
+    ignored,
+    inbox::{self, Inbox},
     link_preview::LinkPreviews,
+    media_previews::PreviewsTask,
     members::SyncedMembers,
     nicknames::Nicknames,
     notification_settings::Notifications,
     notifications::{self, Notifier},
+    own_account::OwnAccount,
     policy::PolicyLists,
     profile::{OwnStatus, PresenceWatcher, Profiles, StatusTask},
     rooms,
@@ -42,10 +47,11 @@ use crate::{
     secrets::{self, SecretKind},
     security::{self, CameraScan, Verifier},
     server::MemberPages,
+    server_features,
     soundboard::Sounds,
     spaces,
     storage::{AccountRecord, AccountStorage},
-    sync,
+    sync::{self, Reachable},
     thread_mentions::ThreadMentions,
     timeline::OpenRoom,
     transfers::Transfers,
@@ -61,9 +67,13 @@ pub(crate) struct Session {
     signals: UnboundedSender<Signal>,
     sync: Arc<SyncService>,
     room_list: Arc<RoomListService>,
+    reachable: Reachable,
     spaces: Arc<SpaceService>,
-    tasks: [JoinHandle<()>; 8],
+    tasks: [JoinHandle<()>; 10],
     open_room: Option<OpenRoom>,
+    rooms_again: Arc<Notify>,
+    inbox: Option<Inbox>,
+    previews: PreviewsTask,
     call: Option<Call>,
     legacy: Legacy,
     _legacy_handler: EventHandlerDropGuard,
@@ -107,7 +117,13 @@ impl Session {
             .map(|id| Arc::from(id.as_str()))
             .expect("session is logged in");
         let _ = events.send(Event::LoggedIn { user_id });
-        tokio::spawn(avatar::send_profile(client.clone(), events.clone()));
+        let own = OwnAccount {
+            client: client.clone(),
+            account_id: storage.id().to_owned(),
+            signals: signals.clone(),
+            events: events.clone(),
+        };
+        tokio::spawn(own.clone().announce());
         let _ = client
             .media()
             .set_media_retention_policy(MediaRetentionPolicy::default())
@@ -120,6 +136,8 @@ impl Session {
                 .map_err(|error| Error::matrix("start syncing")(&error))?,
         );
         let room_list = sync.room_list_service();
+        let reachable = Reachable::watch(&room_list);
+        let previews = PreviewsTask::start(&client, reachable.clone(), events.clone()).await;
         let spaces = Arc::new(SpaceService::new(client.clone()).await);
         let own_status = OwnStatus::default();
         let thread_mentions = ThreadMentions::start(&client, events.clone());
@@ -137,8 +155,14 @@ impl Session {
         security::register(&client, &verifier);
         let mut awake = watch_awake();
         let starts = *awake.borrow_and_update();
+        let rooms_again = Arc::new(Notify::new());
         let tasks = [
-            tokio::spawn(rooms::forward(room_list.clone(), events.clone())),
+            tokio::spawn(rooms::forward(
+                room_list.clone(),
+                reachable.clone(),
+                rooms_again.clone(),
+                events.clone(),
+            )),
             tokio::spawn(spaces::forward(spaces.clone(), events.clone())),
             tokio::spawn(encryption::forward(client.clone(), events.clone())),
             tokio::spawn(sync::supervise(
@@ -149,6 +173,16 @@ impl Session {
             )),
             tokio::spawn(awake::follow(sync.clone(), awake)),
             tokio::spawn(sync::keep_sending(client.clone())),
+            tokio::spawn(server_features::announce(
+                client.clone(),
+                reachable.clone(),
+                events.clone(),
+            )),
+            tokio::spawn(admin::announce(
+                client.clone(),
+                reachable.clone(),
+                events.clone(),
+            )),
             tokio::spawn(ignored::forward(client.clone(), events.clone())),
             tokio::spawn(sync::watch_session(
                 client.clone(),
@@ -165,13 +199,7 @@ impl Session {
             events.clone(),
         ));
         let presence = PresenceWatcher::new(events.clone());
-        let profiles = Profiles::start(
-            client.clone(),
-            spaces.clone(),
-            own_status.clone(),
-            presence.clone(),
-            events.clone(),
-        );
+        let profiles = Profiles::start(own, spaces.clone(), own_status.clone(), presence.clone());
         let status = StatusTask::start(&client, &own_status, presence, events.clone());
         let drafts = Drafts::start(&client, events.clone());
         let gifs = Gifs::start(&client, events.clone());
@@ -209,9 +237,13 @@ impl Session {
             pushes: crate::push::Pushes::new(notifier, sync.clone()),
             sync,
             room_list,
+            reachable,
             spaces,
             tasks,
             open_room: None,
+            rooms_again,
+            inbox: None,
+            previews,
             call: None,
             legacy,
             _legacy_handler: legacy_handler,
@@ -243,6 +275,11 @@ impl Session {
             .as_ref()
             .is_some_and(|open| open.room_id == room_id && open.event_id == event_id)
         {
+            self.send_again(ListKind::Messages, events);
+            let _ = events.send(Event::HistoryLoaded {
+                room_id,
+                reached_start: false,
+            });
             return Ok(());
         }
         self.open_room = None;
@@ -277,6 +314,14 @@ impl Session {
         let client = self.client.clone();
         self.pushes
             .receive(client, self.legacy.clone(), room_id, event_id, done);
+    }
+
+    pub fn send_again(&self, list: ListKind, events: &UnboundedSender<Event>) {
+        if list == ListKind::Rooms {
+            self.rooms_again.notify_one();
+        } else if let Some(open) = &self.open_room {
+            open.send_again(list, events);
+        }
     }
 
     pub async fn close(&mut self) {
@@ -315,6 +360,8 @@ impl Session {
                 .map(ToString::to_string)
                 .unwrap_or_default(),
             homeserver: self.client.homeserver().to_string(),
+            name: None,
+            avatar: None,
         }
     }
 

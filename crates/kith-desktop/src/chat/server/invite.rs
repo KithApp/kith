@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use gpui::{Context, Entity, SharedString, Subscription, UniformListScrollHandle, Window};
 use kith_core::{
-    Client, Error, IdentityCommand, Membership, NicknameMap, Person, RoomSettings, RoomSummary,
-    ServerCommand, ServerMember,
+    Client, Error, IdentityCommand, Membership, NicknameMap, Person, RoomSummary, ServerCommand,
+    ServerMember,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -41,7 +41,6 @@ pub struct InviteDialog {
     memberships: FxHashMap<Arc<str>, Membership>,
     checked: FxHashSet<Arc<str>>,
     pub(super) outcomes: FxHashMap<Arc<str>, Outcome>,
-    pub(super) allowed: Option<bool>,
     pub(super) scroll: UniformListScrollHandle,
     pub status: Status,
     pub lookup: Lookup,
@@ -90,7 +89,6 @@ impl InviteDialog {
             memberships: FxHashMap::default(),
             checked: FxHashSet::default(),
             outcomes: FxHashMap::default(),
-            allowed: None,
             scroll: UniformListScrollHandle::new(),
             status: Status::idle(),
             lookup: Lookup::default(),
@@ -100,12 +98,6 @@ impl InviteDialog {
         dialog.check(&view.client);
         view.client.identity(IdentityCommand::Load);
         ServerDialog::Invite(Box::new(dialog))
-    }
-
-    pub fn settings_loaded(&mut self, room_id: &str, settings: &RoomSettings) {
-        if &*self.room_id == room_id {
-            self.allowed = Some(settings.can_invite);
-        }
     }
 
     pub fn check(&mut self, client: &Client) {
@@ -205,7 +197,7 @@ impl InviteDialog {
     }
 
     pub(super) fn toggle(&mut self, position: usize) {
-        if self.allowed == Some(false) || self.status.busy {
+        if self.status.busy {
             return;
         }
         let Some(person) = self.row(position) else {
@@ -231,7 +223,7 @@ impl InviteDialog {
     }
 
     pub(super) fn ready(&self) -> bool {
-        self.allowed != Some(false) && !self.status.busy && !self.selected.is_empty()
+        !self.status.busy && !self.selected.is_empty()
     }
 }
 
@@ -256,13 +248,21 @@ impl ChatView {
         cx.notify();
     }
 
+    pub(super) fn may_invite_to(&self, room_id: &str) -> bool {
+        self.rights_in(room_id).allow(|rights| rights.invite)
+    }
+
     pub fn submit_invite(&mut self, cx: &mut Context<Self>) {
-        let Some(ServerDialog::Invite(dialog)) = &mut self.server.dialog else {
+        let Some(ServerDialog::Invite(dialog)) = &self.server.dialog else {
             return;
         };
-        if !dialog.ready() {
+        let room_id = dialog.room_id.clone();
+        if !dialog.ready() || !self.may_invite_to(&room_id) {
             return;
         }
+        let Some(ServerDialog::Invite(dialog)) = &self.server.dialog else {
+            return;
+        };
         let command = ServerCommand::Invite {
             room_id: dialog.room_id.clone(),
             user_ids: dialog

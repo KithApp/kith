@@ -28,24 +28,26 @@ struct AddSheet: View {
 
     private var title: String? {
         switch step {
-        case .poll: createPoll
+        case .poll: "New poll"
         case .location: "Share a location"
         case nil: nil
         }
     }
 
     @ViewBuilder private func choices(_ sheet: SheetScope) -> some View {
-        MenuRow(Icons.image, "Photos and videos") { photos = true }
-        MenuRow(Icons.file, "Files") { files = true }
         if let person = state.chat?.room.partner {
             MenuRow(Icons.send, "Send directly") { direct = true }
-                .sendsDirectly($direct, state.transfers, to: person) {
+                .sendsDirectly($direct, state, to: person) {
                     composer.sentElsewhere()
                     sheet.close()
                 }
         }
+        MenuRow(Icons.image, "Photos and videos") { photos = true }
         MenuRow(Icons.imagePlus, "Take a photo") { openCamera() }
-        MenuRow(Icons.poll, createPoll, opens: true) { step = .poll }
+        MenuRow(Icons.file, "Upload a file") { files = true }
+        if state.chat?.room.may(\.sendPolls) != false {
+            MenuRow(Icons.poll, createPoll, opens: true) { step = .poll }
+        }
         MenuRow(Icons.mapMarker, "Share a location", opens: true) { step = .location }
         Color.clear.frame(height: 0)
             .photosPicker(isPresented: $photos, selection: $picked, matching: .any(of: [.images, .videos]))
@@ -66,7 +68,7 @@ struct AddSheet: View {
                 picked = []
                 Task {
                     for item in items {
-                        if let file = try? await item.loadTransferable(type: PickedFile.self) {
+                        if let file = try? await item.loadTransferable(type: PhotoCopy.self) {
                             composer.files.add(file.url)
                         }
                     }
@@ -89,7 +91,7 @@ struct AddSheet: View {
     }
 }
 
-struct PickedFile: Transferable {
+struct PhotoCopy: Transferable {
     let url: URL
 
     static var transferRepresentation: some TransferRepresentation {
@@ -99,7 +101,7 @@ struct PickedFile: Transferable {
             try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
             let copy = place.appendingPathComponent(received.file.lastPathComponent)
             try FileManager.default.copyItem(at: received.file, to: copy)
-            return PickedFile(url: copy)
+            return PhotoCopy(url: copy)
         }
     }
 }

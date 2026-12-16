@@ -2,7 +2,7 @@ import KithCore
 import SwiftUI
 import UserNotifications
 
-private let modes: [NotificationMode] = [.allMessages, .mentionsAndKeywords, .mute]
+private let modes: [NotificationMode] = [.allMessages, .mentionsAndKeywords]
 
 func mayNotify() async -> Bool {
     let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -19,7 +19,7 @@ struct NotificationsPage: View {
     var body: some View {
         let rules = state.rules
         let client = state.client
-        SettingsPage("Notifications", hint: "What Kith tells you about, and when.", onBack: back) {
+        SettingsPage("Notifications", hint: "What notifies you, synced with your other apps through your homeserver. Rooms and spaces can change this from their menu.", onBack: back) {
             SettingsGroup("This phone") {
                 if !allowed {
                     ActionRow(
@@ -41,13 +41,12 @@ struct NotificationsPage: View {
                 )
                 Note("This build has no push service. Messages and calls only arrive while Kith is open.")
             }
-            Note("Everything below syncs with your other apps through your homeserver. Rooms and spaces can change it from their menu.")
-            SettingsGroup("Direct messages") {
+            SettingsGroup("Notify me about") {
+                ListRow("Direct messages", detail: "Every new message, or only mentions and keywords.")
                 ModeRows(current: rules?.directDefault) {
                     client.notifications(command: .setDefault(direct: true, mode: $0))
                 }
-            }
-            SettingsGroup("Rooms") {
+                ListRow("Rooms", detail: "Rooms with more than two people.")
                 ModeRows(current: rules?.groupDefault) {
                     client.notifications(command: .setDefault(direct: false, mode: $0))
                 }
@@ -58,14 +57,16 @@ struct NotificationsPage: View {
                 ) { client.notifications(command: .setRoomMentions(value: $0)) }
             }
             SettingsGroup("Keywords") {
-                Note("Messages that contain a keyword notify you like a mention.")
+                ListRow("Add a keyword", detail: "Messages that contain it notify you like a mention.")
+                Field(text: $keyword, "Keyword", onDone: add) { KithButton("Add", onClick: add) }
                 ForEach(rules?.keywords ?? [], id: \.self) { word in
                     ActionRow(word, detail: nil, action: "Remove") {
                         client.notifications(command: .removeKeyword(value: word))
                     }
                 }
-                Field(text: $keyword, "Keyword", onDone: add) { KithButton("Add", onClick: add) }
+                if rules?.keywords.isEmpty != false { Note("No keywords yet.") }
             }
+            EmailsGroup(state: state)
         }
         .task(id: phase) { if phase == .active { allowed = await mayNotify() } }
     }

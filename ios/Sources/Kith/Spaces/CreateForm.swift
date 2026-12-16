@@ -68,9 +68,9 @@ struct CreateForm: View {
                 Field(text: $name, "Category name", focused: true, onDone: create)
             case .room:
                 Field(text: $name, "Room name", focused: true)
-                Field(text: $topic, "Topic, if you want one")
+                Field(text: $topic, "What this room is about")
                 SwitchRow("Voice room", on: voice, detail: "Always open, people drop in to talk.") { voice = $0 }
-                SwitchRow("Encrypt messages", on: encrypted, detail: "Can't be turned off once it is on.") {
+                SwitchRow("Encrypt messages", on: encrypted, detail: "Encryption can be turned on later, but never turned off.") {
                     encrypted = $0
                 }
                 if let advanced {
@@ -94,7 +94,7 @@ struct CreateForm: View {
     private var hint: String? {
         switch target?.kind {
         case nil: "A space groups rooms together. It starts with a general room."
-        case .category: "A category groups rooms in the sidebar."
+        case .category: "Categories group rooms in the sidebar."
         case .room: nil
         }
     }

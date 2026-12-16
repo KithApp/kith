@@ -17,7 +17,6 @@ use super::{Clip, Player};
 const TRACK_HEIGHT: f32 = 4.0;
 const TRACK_HIT_HEIGHT: f32 = 16.0;
 const VOLUME_WIDTH: f32 = 56.0;
-const PLAY_FAILED: &str = "Couldn't play this file.";
 
 pub fn play_button(
     id: &'static str,
@@ -138,16 +137,25 @@ pub fn download(media: &MediaRef, name: &SharedString, cx: &mut Context<ChatView
 }
 
 pub fn time(player: Option<&Player>, idle: &SharedString) -> AnyElement {
-    let failed = player.is_some_and(|player| player.failed);
     div()
         .flex_none()
         .text_size(px(theme::SMALL_TEXT_SIZE))
-        .text_color(rgb(if failed { theme::ERROR } else { theme::MUTED }))
+        .text_color(rgb(theme::MUTED))
         .child(match player {
-            Some(_) if failed => SharedString::from(PLAY_FAILED),
-            Some(player) => player.time.clone(),
-            None => idle.clone(),
+            Some(player) if !player.failed => player.time.clone(),
+            _ => idle.clone(),
         })
+        .into_any_element()
+}
+
+pub fn problem(text: &'static str) -> AnyElement {
+    div()
+        .flex_1()
+        .min_w_0()
+        .whitespace_normal()
+        .text_size(px(theme::SMALL_TEXT_SIZE))
+        .text_color(rgb(theme::ERROR))
+        .child(text)
         .into_any_element()
 }
 

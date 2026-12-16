@@ -18,6 +18,7 @@ final class ManageModel {
     private(set) var levels: EventLevels?
     private(set) var addresses: Addresses?
     private(set) var access: ServerAccess?
+    private(set) var policyServer: String??
     private(set) var ranked: [ServerMember] = []
     private(set) var plain = 0
     private(set) var outcomes: [RoomOutcome] = []
@@ -49,6 +50,7 @@ final class ManageModel {
         client.server(command: .loadMemberList(value: id))
         client.room(command: .loadAddresses(value: id))
         client.room(command: .loadServerAccess(value: id))
+        if !space { client.room(command: .loadPolicyServer(value: id)) }
         loadPeople()
     }
 
@@ -129,6 +131,7 @@ final class ManageModel {
         switch event {
         case .addresses(let roomId, let value): if roomId == id { addresses = value }
         case .serverAccess(let roomId, let value): if roomId == id { access = value }
+        case .policyServer(let roomId, let server): if roomId == id { policyServer = .some(server) }
         default: break
         }
     }

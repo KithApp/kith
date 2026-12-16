@@ -86,9 +86,9 @@ pub fn render(cx: &App) -> Option<AnyElement> {
         let emoji = menu.source.emoji.clone();
         let on = !store.settings().is_favorite(&emoji);
         let (icon, label) = if on {
-            (icons::STAR_OUTLINE, "Favorite")
+            (icons::STAR_OUTLINE, "Add to favorites")
         } else {
-            (icons::STAR, "Remove favorite")
+            (icons::STAR, "Remove from favorites")
         };
         row("emoji-menu-favorite", icon, label).on_click(move |_, window, cx| {
             let emoji = emoji.clone();

@@ -302,14 +302,18 @@ impl Actor {
                     Some(GifEvent::Suggestions { id, suggestions })
                 });
             }
-            GifCommand::LoadEmbed(url) => {
+            GifCommand::LoadEmbed(link) => {
                 let (client, http, klipy) =
                     (self.client.clone(), self.http.clone(), self.klipy.clone());
                 let previews = self.previews.clone();
                 self.notify(async move {
-                    let _permit = previews.acquire().await.ok()?;
-                    let embed = embed::resolve(&client, &http, &klipy, &url).await;
-                    Some(GifEvent::Embed { url, embed })
+                    let embed = if link.pictures {
+                        let _permit = previews.acquire().await.ok()?;
+                        embed::resolve(&client, &http, &klipy, &link.url).await
+                    } else {
+                        None
+                    };
+                    Some(GifEvent::Embed { link, embed })
                 });
             }
             GifCommand::LoadPreview(src) => {

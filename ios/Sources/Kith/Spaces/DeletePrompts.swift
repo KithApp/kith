@@ -40,7 +40,7 @@ struct LeaveSpacePrompt: View {
         Prompt(
             "Leave \(name)?",
             accept: "Leave",
-            hint: "You can join again later if the space is open to you.",
+            hint: "You can join again later if the space is public or someone invites you.",
             danger: true,
             onAccept: {
                 state.client.server(command: .leaveServer(spaceId: id, leaveChannels: rooms))
@@ -48,7 +48,7 @@ struct LeaveSpacePrompt: View {
             },
             onClose: onClosed
         ) {
-            SwitchRow("Also leave its rooms", on: rooms) { rooms = $0 }
+            SwitchRow("Also leave all of its rooms", on: rooms) { rooms = $0 }
         }
     }
 }

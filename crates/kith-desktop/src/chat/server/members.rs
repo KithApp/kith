@@ -12,7 +12,7 @@ use crate::{
 };
 
 use super::{
-    super::ChatView,
+    super::{ChatView, rights::Rights},
     ServerAction,
     directory::{Directory, MemberRow, RoleMenu, role_name, role_options},
     form,
@@ -29,10 +29,15 @@ const MENU_WIDTH: f32 = 200.0;
 const MENU_PADDING: f32 = 6.0;
 const SEARCH_WIDTH: f32 = 280.0;
 const PAGE_RIGHT: f32 = 88.0;
-const DISABLED_OPACITY: f32 = 0.45;
 
 impl Directory {
-    pub fn render_members(&self, roles: Option<&Roles>, cx: &mut Context<ChatView>) -> AnyElement {
+    pub fn render_members(
+        &self,
+        roles: Option<&Roles>,
+        rights: Rights,
+        cx: &mut Context<ChatView>,
+    ) -> AnyElement {
+        let may_invite = rights.allow(|rights| rights.invite);
         let mut filters: Vec<(Option<Role>, SharedString)> = vec![
             (None, "All".into()),
             (Some(Role::Admin), "Admins".into()),
@@ -79,7 +84,7 @@ impl Directory {
                             .child(self.search.clone()),
                     )
                     .child(div().flex_1())
-                    .child(invite_button(cx)),
+                    .when(may_invite, |this| this.child(invite_button(cx))),
             )
             .child(form::choices(
                 "member-filter",
@@ -99,7 +104,13 @@ impl Directory {
             .into_any_element()
     }
 
-    pub fn render_moderation(&self, section: Section, cx: &mut Context<ChatView>) -> AnyElement {
+    pub fn render_moderation(
+        &self,
+        section: Section,
+        rights: Rights,
+        cx: &mut Context<ChatView>,
+    ) -> AnyElement {
+        let may_invite = rights.allow(|rights| rights.invite);
         let (count, empty) = match section {
             Section::Bans => (self.banned.len(), "No one is banned."),
             _ => (self.invited.len(), "No pending invites."),
@@ -144,7 +155,7 @@ impl Directory {
                             .child(self.search.clone()),
                     )
                     .child(div().flex_1())
-                    .when(section == Section::Invites, |this| {
+                    .when(section == Section::Invites && may_invite, |this| {
                         this.child(invite_button(cx))
                     }),
             )
@@ -166,33 +177,31 @@ impl Directory {
     ) -> Option<AnyElement> {
         let menu = self.menu.as_ref()?;
         let roles = roles?;
-        let items =
-            role_options(Some(roles))
-                .into_iter()
-                .enumerate()
-                .map(|(index, (level, name))| {
-                    let allowed =
-                        level != menu.level && roles.can_set_level(menu.level, menu.own, level);
-                    let user_id = menu.user_id.clone();
-                    menu_row(
-                        ("role-option", index),
-                        level == menu.level,
-                        theme::TEXT_SECONDARY,
-                    )
-                    .when(!allowed && level != menu.level, |this| {
-                        this.opacity(DISABLED_OPACITY).cursor_default()
-                    })
-                    .when(allowed, |this| {
-                        this.on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(panel) = panel(this) {
-                                panel.directory.menu = None;
-                            }
-                            this.set_member_level(user_id.clone(), level);
-                            cx.notify();
-                        }))
-                    })
-                    .child(name)
-                });
+        let items = role_options(Some(roles))
+            .into_iter()
+            .filter(|(level, _)| {
+                *level == menu.level || roles.can_set_level(menu.level, menu.own, *level)
+            })
+            .enumerate()
+            .map(|(index, (level, name))| {
+                let allowed = level != menu.level;
+                let user_id = menu.user_id.clone();
+                menu_row(
+                    ("role-option", index),
+                    level == menu.level,
+                    theme::TEXT_SECONDARY,
+                )
+                .when(allowed, |this| {
+                    this.on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(panel) = panel(this) {
+                            panel.directory.menu = None;
+                        }
+                        this.set_member_level(user_id.clone(), level);
+                        cx.notify();
+                    }))
+                })
+                .child(name)
+            });
         Some(
             deferred(
                 anchored().position(menu.position).child(
@@ -231,6 +240,7 @@ fn render_rows(
         _ => directory.joined_row(position),
     };
     let busy = panel.status.busy;
+    let may_invite = panel.rights(view).allow(|rights| rights.invite);
     range
         .map(|position| {
             let Some(row) = row_at(position) else {
@@ -238,11 +248,15 @@ fn render_rows(
             };
             let own = row.user_id == own_user;
             let actions = match section {
-                Section::Bans => vec![unban_button(position, row, roles, busy, cx)],
+                Section::Bans => unban_button(position, row, roles, busy, cx)
+                    .into_iter()
+                    .collect(),
                 Section::Invites if row.member.membership == Membership::Knocking => {
-                    answer_buttons(position, row, roles, busy, cx)
+                    answer_buttons(position, row, roles, may_invite, busy, cx)
                 }
-                Section::Invites => vec![revoke_button(position, row, roles, busy, cx)],
+                Section::Invites => revoke_button(position, row, roles, busy, cx)
+                    .into_iter()
+                    .collect(),
                 _ => member_actions(position, row, roles, own, busy, cx),
             };
             let detail: SharedString = match (section, &row.member.reason) {
@@ -312,9 +326,9 @@ fn member_actions(
         role_options(Some(roles))
             .iter()
             .any(|(option, _)| *option != level && roles.can_set_level(level, own, *option))
-    }) && !busy;
-    let can_kick = !own && !busy && roles.is_some_and(|roles| roles.can_kick(level));
-    let can_ban = !own && !busy && roles.is_some_and(|roles| roles.can_ban(level));
+    });
+    let can_kick = !own && roles.is_some_and(|roles| roles.can_kick(level));
+    let can_ban = !own && roles.is_some_and(|roles| roles.can_ban(level));
     let user_id = row.member.user_id.clone();
     let role = div()
         .id(("member-role", position))
@@ -326,28 +340,21 @@ fn member_actions(
         .w(px(ROLE_WIDTH))
         .px(px(GAP))
         .h(px(ROLE_HEIGHT))
-        .rounded(px(theme::RADIUS))
-        .bg(rgb(theme::FIELD))
         .text_size(px(theme::LABEL_TEXT_SIZE))
-        .text_color(rgb(if can_change {
-            theme::TEXT_SECONDARY
-        } else {
-            theme::DIM
-        }))
-        .tooltip(tooltip(if can_change {
-            "Change role"
-        } else {
-            "You can't change this role"
-        }))
+        .text_color(rgb(theme::TEXT_SECONDARY))
+        .child(div().min_w_0().truncate().child(role_name(level, roles)))
         .when(can_change, |this| {
             let user_id = user_id.clone();
-            this.cursor_pointer()
+            this.rounded(px(theme::RADIUS))
+                .bg(rgb(theme::FIELD))
+                .tooltip(tooltip("Change role"))
+                .cursor_pointer()
                 .hover(|style| style.bg(rgb(theme::SELECTED)))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                         cx.stop_propagation();
-                        if let Some(panel) = panel(this) {
+                        if let Some(panel) = panel(this).filter(|panel| !panel.status.busy) {
                             panel.directory.menu = Some(RoleMenu {
                                 user_id: user_id.clone(),
                                 level,
@@ -358,50 +365,55 @@ fn member_actions(
                         cx.notify();
                     }),
                 )
+                .child(div().flex_none().child(icons::CHEVRON_DOWN))
         })
-        .child(div().min_w_0().truncate().child(role_name(level, roles)))
-        .child(div().flex_none().child(icons::CHEVRON_DOWN))
         .into_any_element();
     let kick_user = user_id.clone();
     let name = people::name(&user_id, row.name().clone(), cx);
     let kick_name = name.clone();
-    vec![
-        role,
-        form::icon_button(
-            ("kick", position),
-            icons::ACCOUNT_REMOVE,
-            if can_kick {
-                "Remove"
-            } else {
-                "You can't remove this person"
-            },
-            can_kick,
-            Box::new(move |this, window, cx| {
-                this.ask_in_panel(
-                    kick_user.clone(),
-                    kick_name.clone(),
-                    Moderation::Kick,
-                    window,
-                    cx,
-                )
-            }),
-            cx,
-        ),
-        form::icon_button(
-            ("ban", position),
-            icons::BAN,
-            if can_ban {
-                "Ban"
-            } else {
-                "You can't ban this person"
-            },
-            can_ban,
-            Box::new(move |this, window, cx| {
-                this.ask_in_panel(user_id.clone(), name.clone(), Moderation::Ban, window, cx)
-            }),
-            cx,
-        ),
+    let kick = form::icon_button(
+        ("kick", position),
+        icons::ACCOUNT_REMOVE,
+        "Remove",
+        !busy,
+        Box::new(move |this, window, cx| {
+            this.ask_in_panel(
+                kick_user.clone(),
+                kick_name.clone(),
+                Moderation::Kick,
+                window,
+                cx,
+            )
+        }),
+        cx,
+    );
+    let ban = form::icon_button(
+        ("ban", position),
+        icons::BAN,
+        "Ban",
+        !busy,
+        Box::new(move |this, window, cx| {
+            this.ask_in_panel(user_id.clone(), name.clone(), Moderation::Ban, window, cx)
+        }),
+        cx,
+    );
+    let shown = |right: fn(&Roles) -> i64, allowed: bool, button: AnyElement| {
+        let any = roles.is_some_and(|roles| roles.own_level >= right(roles));
+        any.then(|| {
+            div()
+                .when(!allowed, |this| this.invisible())
+                .child(button)
+                .into_any_element()
+        })
+    };
+    [
+        Some(role),
+        shown(|roles| roles.kick, can_kick, kick),
+        shown(|roles| roles.ban, can_ban, ban),
     ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn unban_button(
@@ -410,49 +422,53 @@ fn unban_button(
     roles: Option<&Roles>,
     busy: bool,
     cx: &mut Context<ChatView>,
-) -> AnyElement {
-    let allowed = !busy && roles.is_some_and(|roles| roles.own_level >= roles.ban);
+) -> Option<AnyElement> {
+    let allowed =
+        roles.is_some_and(|roles| roles.own_level >= roles.ban && roles.own_level >= roles.kick);
     let user_id = row.member.user_id.clone();
-    form::button(
-        ("unban", position),
-        "Unban",
-        false,
-        allowed,
-        Box::new(move |this, _, _| this.moderate(user_id.clone(), Moderation::Unban)),
-        cx,
-    )
+    allowed.then(|| {
+        form::button(
+            ("unban", position),
+            "Unban",
+            false,
+            !busy,
+            Box::new(move |this, _, _| this.moderate(user_id.clone(), Moderation::Unban)),
+            cx,
+        )
+    })
 }
 
 fn answer_buttons(
     position: usize,
     row: &MemberRow,
     roles: Option<&Roles>,
+    may_invite: bool,
     busy: bool,
     cx: &mut Context<ChatView>,
 ) -> Vec<AnyElement> {
-    let allowed = !busy && roles.is_some_and(|roles| roles.own_level >= roles.kick);
-    let user_id = row.member.user_id.clone();
-    vec![
+    let may_decline = roles.is_some_and(|roles| roles.can_kick(row.member.power_level));
+    let (accepted, declined) = (row.member.user_id.clone(), row.member.user_id.clone());
+    let accept = may_invite.then(|| {
         form::button(
             ("accept", position),
             "Let in",
             false,
             !busy,
-            Box::new(move |this, _, _| this.let_in(user_id.clone())),
+            Box::new(move |this, _, _| this.let_in(accepted.clone())),
             cx,
-        ),
-        {
-            let user_id = row.member.user_id.clone();
-            form::button(
-                ("decline", position),
-                "Decline",
-                false,
-                allowed,
-                Box::new(move |this, _, _| this.moderate(user_id.clone(), Moderation::Kick)),
-                cx,
-            )
-        },
-    ]
+        )
+    });
+    let decline = may_decline.then(|| {
+        form::button(
+            ("decline", position),
+            "Decline",
+            false,
+            !busy,
+            Box::new(move |this, _, _| this.moderate(declined.clone(), Moderation::Kick)),
+            cx,
+        )
+    });
+    [accept, decline].into_iter().flatten().collect()
 }
 
 fn revoke_button(
@@ -461,20 +477,19 @@ fn revoke_button(
     roles: Option<&Roles>,
     busy: bool,
     cx: &mut Context<ChatView>,
-) -> AnyElement {
-    let allowed = !busy
-        && roles.is_some_and(|roles| {
-            roles.own_level >= roles.kick && row.member.power_level < roles.own_level
-        });
+) -> Option<AnyElement> {
+    let allowed = roles.is_some_and(|roles| roles.can_kick(row.member.power_level));
     let user_id = row.member.user_id.clone();
-    form::button(
-        ("revoke", position),
-        "Withdraw",
-        false,
-        allowed,
-        Box::new(move |this, _, _| this.moderate(user_id.clone(), Moderation::Kick)),
-        cx,
-    )
+    allowed.then(|| {
+        form::button(
+            ("revoke", position),
+            "Withdraw",
+            false,
+            !busy,
+            Box::new(move |this, _, _| this.moderate(user_id.clone(), Moderation::Kick)),
+            cx,
+        )
+    })
 }
 
 fn invite_button(cx: &mut Context<ChatView>) -> AnyElement {

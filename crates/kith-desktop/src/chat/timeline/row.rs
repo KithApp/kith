@@ -3,8 +3,9 @@ use std::{rc::Rc, sync::Arc};
 use gpui::SharedString;
 use jiff::tz::TimeZone;
 use kith_core::{
-    Emoji, MediaRef, Message, MessageBody, MessageId, NicknameMap, Reply, SendState, Sticker,
-    one_line, shortcode_from_file_name,
+    AlbumPart, Audio, Emoji, Gallery, GalleryItem, MediaRef, MediaVisibility, Message, MessageBody,
+    MessageId, NicknameMap, PreviewLink, Reply, SendState, Sticker, Video, one_line,
+    shortcode_from_file_name,
 };
 
 use crate::{
@@ -12,6 +13,7 @@ use crate::{
     chat::{
         media,
         player::{self, AudioInfo, VideoInfo},
+        slides::SlideMedia,
         thread::SummaryRow,
     },
     emoji::CopySource,
@@ -30,7 +32,10 @@ pub struct MessageRow {
     pub own: bool,
     pub deleted: bool,
     pub plain: SharedString,
-    pub embed_url: Option<SharedString>,
+    pub link: Option<PreviewLink>,
+    pub media: MediaVisibility,
+    pub sent_album: Option<AlbumPart>,
+    pub album: Option<AlbumPart>,
     pub caption: Option<RenderedText>,
     pub sender_id: Arc<str>,
     pub sender_name: SharedString,
@@ -63,6 +68,8 @@ pub enum Content {
     },
     Image {
         media: MediaRef,
+        name: SharedString,
+        file_size: SharedString,
         size: Option<(u32, u32)>,
         animated: bool,
         blurhash: Option<Arc<str>>,
@@ -75,11 +82,116 @@ pub enum Content {
         name: SharedString,
         size: SharedString,
     },
+    Gallery(Box<GalleryRow>),
     Poll(Box<PollRow>),
     Location {
         text: SharedString,
         map: Option<SharedString>,
     },
+}
+
+pub struct GalleryRow {
+    pub(super) slides: Vec<GalleryMedia>,
+    pub(super) files: Vec<GalleryFile>,
+}
+
+pub struct GalleryMedia {
+    pub(super) item: usize,
+    pub media: SlideMedia,
+}
+
+pub enum GalleryFile {
+    Audio {
+        item: usize,
+        audio: Rc<AudioInfo>,
+    },
+    File {
+        media: MediaRef,
+        name: SharedString,
+        size: SharedString,
+    },
+}
+
+impl GalleryRow {
+    fn new(gallery: Gallery) -> Self {
+        let mut row = Self {
+            slides: Vec::new(),
+            files: Vec::new(),
+        };
+        for (item, found) in gallery.items.into_iter().enumerate() {
+            match found {
+                GalleryItem::Image(image) => row.slides.push(GalleryMedia {
+                    item,
+                    media: SlideMedia::Picture {
+                        size: image.width.zip(image.height),
+                        animated: image.animated,
+                        media: image.media,
+                    },
+                }),
+                GalleryItem::Video(video) => row.slides.push(GalleryMedia {
+                    item,
+                    media: SlideMedia::Video(Rc::new(video_info(video))),
+                }),
+                GalleryItem::Audio(audio) => row.files.push(GalleryFile::Audio {
+                    item,
+                    audio: Rc::new(audio_info(audio)),
+                }),
+                GalleryItem::File(file) => row.files.push(GalleryFile::File {
+                    size: media::size_label(file.size),
+                    name: file.name.into(),
+                    media: file.media,
+                }),
+            }
+        }
+        row
+    }
+
+    pub fn slides(&self) -> impl Iterator<Item = &SlideMedia> {
+        self.slides.iter().map(|slide| &slide.media)
+    }
+
+    pub fn media_key(&self, item: usize) -> Option<&str> {
+        let video = self.slides.iter().find_map(|slide| match &slide.media {
+            SlideMedia::Video(video) if slide.item == item => Some(&*video.media.key),
+            _ => None,
+        });
+        video.or_else(|| {
+            self.files.iter().find_map(|file| match file {
+                GalleryFile::Audio { item: at, audio } if *at == item => Some(&*audio.media.key),
+                _ => None,
+            })
+        })
+    }
+}
+
+fn video_info(video: Video) -> VideoInfo {
+    let name = SharedString::from(video.name);
+    VideoInfo {
+        size: video.width.zip(video.height),
+        idle: idle_label(video.duration_ms, &name),
+        name,
+        file_size: media::size_label(video.size),
+        duration_ms: video.duration_ms,
+        poster: video.poster,
+        media: video.media,
+    }
+}
+
+fn audio_info(audio: Audio) -> AudioInfo {
+    let name = SharedString::from(audio.name);
+    AudioInfo {
+        idle: if audio.voice {
+            player::duration_label(audio.duration_ms)
+        } else {
+            idle_label(audio.duration_ms, &SharedString::default())
+        },
+        name,
+        file_size: media::size_label(audio.size),
+        duration_ms: audio.duration_ms,
+        bars: audio.waveform.as_deref().map(player::voice_bars),
+        voice: audio.voice,
+        media: audio.media,
+    }
 }
 
 pub(super) struct ReplyPreview {
@@ -127,6 +239,9 @@ impl MessageRow {
         else {
             return None;
         };
+        if media.hidden {
+            return None;
+        }
         Some(CopySource::sticker(&Sticker {
             emoji: Emoji {
                 key: media.key.clone(),
@@ -159,7 +274,13 @@ impl MessageRow {
         for emoji in inline.into_iter().chain(
             self.reactions
                 .iter()
-                .filter(|reaction| reaction.emoji.media.is_some())
+                .filter(|reaction| {
+                    reaction
+                        .emoji
+                        .media
+                        .as_ref()
+                        .is_some_and(|media| !media.hidden)
+                })
                 .map(|reaction| reaction.emoji.clone()),
         ) {
             if !found.contains(&emoji) {
@@ -180,6 +301,7 @@ impl MessageRow {
             MessageBody::Video(video) => video.caption.as_ref(),
             MessageBody::Audio(audio) => audio.caption.as_ref(),
             MessageBody::File(file) => file.caption.as_ref(),
+            MessageBody::Gallery(gallery) => gallery.caption.as_ref(),
             _ => None,
         };
         let caption = source.map(|caption| rich::prepare(caption, nicknames));
@@ -197,6 +319,8 @@ impl MessageRow {
             ),
             MessageBody::Image(image) => (
                 Content::Image {
+                    name: image.name.to_string().into(),
+                    file_size: media::size_label(image.size),
                     size: image.width.zip(image.height),
                     animated: image.animated,
                     blurhash: image.blurhash,
@@ -210,48 +334,27 @@ impl MessageRow {
                 },
                 theme::TEXT,
             ),
-            MessageBody::Video(video) => {
-                let name = SharedString::from(video.name);
-                (
-                    Content::Video(Rc::new(VideoInfo {
-                        size: video.width.zip(video.height),
-                        idle: idle_label(video.duration_ms, &name),
-                        name,
-                        file_size: media::size_label(video.size),
-                        duration_ms: video.duration_ms,
-                        poster: video.poster,
-                        media: video.media,
-                    })),
-                    SharedString::default(),
-                    theme::TEXT,
-                )
-            }
-            MessageBody::Audio(audio) => {
-                let name = SharedString::from(audio.name);
-                (
-                    Content::Audio(Rc::new(AudioInfo {
-                        idle: if audio.voice {
-                            player::duration_label(audio.duration_ms)
-                        } else {
-                            idle_label(audio.duration_ms, &SharedString::default())
-                        },
-                        name,
-                        file_size: media::size_label(audio.size),
-                        duration_ms: audio.duration_ms,
-                        bars: audio.waveform.as_deref().map(player::voice_bars),
-                        voice: audio.voice,
-                        media: audio.media,
-                    })),
-                    SharedString::default(),
-                    theme::TEXT,
-                )
-            }
+            MessageBody::Video(video) => (
+                Content::Video(Rc::new(video_info(video))),
+                SharedString::default(),
+                theme::TEXT,
+            ),
+            MessageBody::Audio(audio) => (
+                Content::Audio(Rc::new(audio_info(audio))),
+                SharedString::default(),
+                theme::TEXT,
+            ),
             MessageBody::File(file) => (
                 Content::File {
                     size: media::size_label(file.size),
                     name: file.name.into(),
                     media: file.media,
                 },
+                SharedString::default(),
+                theme::TEXT,
+            ),
+            MessageBody::Gallery(gallery) => (
+                Content::Gallery(Box::new(GalleryRow::new(gallery))),
                 SharedString::default(),
                 theme::TEXT,
             ),
@@ -293,13 +396,14 @@ impl MessageRow {
             SendState::Failed => theme::ERROR,
             SendState::Sent => color,
         };
-        let embed_url =
-            kith_core::first_link(&plain).map(|url| SharedString::from(url.to_string()));
         Self {
             id: message.id,
             own: message.own,
             deleted,
-            embed_url,
+            link: message.link,
+            media: message.media,
+            sent_album: message.album,
+            album: message.album,
             caption,
             plain,
             sender_color: theme::sender_color(&message.sender_id),

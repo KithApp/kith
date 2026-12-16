@@ -80,7 +80,7 @@ private fun LogInForm(state: LoginState, methods: LoginMethods) {
     }
     if (methods.qrCode && !state.again) {
         Button(
-            "Show a QR code",
+            "Log in with a QR code",
             state::submitQrCode,
             Modifier.fillMaxWidth(),
             enabled = state.busy == LoginBusy.No,
@@ -88,7 +88,7 @@ private fun LogInForm(state: LoginState, methods: LoginMethods) {
     }
     if (methods.password && state.withPassword) {
         if (!state.again) {
-            UserField(state.user, ContentType.Username)
+            UserField("Username or email address", state.user, ContentType.Username)
         }
         PasswordField("Password", state.password, ContentType.Password, state::submit)
         Submit(state, "Log in")
@@ -105,7 +105,7 @@ private fun RegisterForm(state: LoginState, methods: LoginMethods) {
         return
     }
     methods.providers.forEach { BrowserButton(state, "Sign up with ${it.name}", it) }
-    UserField(state.user, ContentType.NewUsername)
+    UserField("Username", state.user, ContentType.NewUsername)
     PasswordField("Password", state.password, ContentType.NewPassword)
     PasswordField("Password again", state.repeat, ContentType.NewPassword, state::submit)
     Submit(state, "Create account")
@@ -128,11 +128,11 @@ private fun ResetForm(state: LoginState) {
 }
 
 @Composable
-private fun UserField(user: TextFieldState, type: ContentType) {
-    Labeled("Username") {
+private fun UserField(title: String, user: TextFieldState, type: ContentType) {
+    Labeled(title) {
         Field(
             user,
-            "Your username, like alice",
+            "Like alice",
             Modifier.semantics { contentType = type },
             keyboard = Keyboards.Name,
         )

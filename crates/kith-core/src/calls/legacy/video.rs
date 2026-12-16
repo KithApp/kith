@@ -110,6 +110,12 @@ impl LegacyCall {
             .any(|info| info.purpose == SCREEN_SHARE && !info.video_muted)
     }
 
+    pub(super) fn other_films(&self) -> bool {
+        self.remote_streams
+            .values()
+            .any(|info| info.purpose == USER_MEDIA && !info.video_muted)
+    }
+
     pub(super) fn shown_videos(&self) -> Vec<VideoFeed> {
         let sent = self.camera.iter().chain(&self.screen);
         let received = self.remote_videos.iter().filter(|video| {

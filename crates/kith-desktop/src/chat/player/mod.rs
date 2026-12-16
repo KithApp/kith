@@ -85,7 +85,7 @@ impl Player {
     }
 
     fn is_active(&self) -> bool {
-        self.playing && self.playback.is_some()
+        self.playing && !self.failed && self.playback.is_some()
     }
 
     fn needs_tick(&self) -> bool {
@@ -102,7 +102,7 @@ impl ChatView {
         if let Some(player) = self
             .player
             .as_mut()
-            .filter(|player| player.spot == clip.spot)
+            .filter(|player| player.spot == clip.spot && !player.failed)
         {
             if player.path.is_none() {
                 return;
@@ -217,7 +217,7 @@ impl ChatView {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
                 return Some(format!("Saved {}", one_line(&name)).into());
             }
-            MediaEvent::Progress { .. } => {}
+            MediaEvent::Progress { .. } | MediaEvent::Playable { .. } => {}
         }
         None
     }
@@ -359,6 +359,22 @@ impl ChatView {
             }
         }
         cx.notify();
+    }
+
+    pub fn is_playing_fullscreen(&self) -> bool {
+        self.player.as_ref().is_some_and(Player::is_fullscreen)
+    }
+
+    pub fn play_fullscreen(
+        &mut self,
+        video: &Rc<VideoInfo>,
+        spot: Spot,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.stop_player();
+        self.toggle_playback(&video.clip(spot), window, cx);
+        self.toggle_fullscreen(video, window, cx);
     }
 
     pub fn close_fullscreen(&mut self, cx: &mut Context<Self>) -> bool {

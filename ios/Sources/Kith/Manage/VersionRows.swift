@@ -11,7 +11,7 @@ struct Version: View {
 
     var body: some View {
         let title = "Version \(settings.version)"
-        if let newer = settings.newestVersion, settings.canUpgrade {
+        if let newer = settings.newestVersion, state.may(\.upgrade, in: model.id) {
             ActionRow(
                 title,
                 detail: "A newer version is available. An upgrade makes a new one and moves people over.",
@@ -36,19 +36,19 @@ struct Repairs: View {
     let settings: RoomSettings
 
     var body: some View {
-        let weak = settings.weakLevels
-        let closed = settings.closedCalls
+        let weak = settings.weakLevels.filter { state.may(\.setPowerLevels, in: $0) }
+        let closed = settings.closedCalls.filter { state.may(\.setPowerLevels, in: $0) }
         if !weak.isEmpty {
             ActionRow(
-                "Permissions are too open",
-                detail: "Moderators can change roles and encryption \(whereOf(weak)). Only admins should be able to do that.",
-                action: "Fix"
+                "Moderators can change roles and encryption \(whereOf(weak)).",
+                detail: "Only admins should be able to do that.",
+                action: "Fix permissions"
             ) { model.send(.repairLevels(value: weak)) }
         }
         if !closed.isEmpty {
             ActionRow(
-                "Calls are closed",
-                detail: "Members can't join calls \(whereOf(closed)). On this homeserver an admin has to allow it.",
+                "Members can't join calls \(whereOf(closed)).",
+                detail: "On this homeserver an admin has to allow it.",
                 action: "Allow calls"
             ) { model.send(.allowCalls(value: closed)) }
         }

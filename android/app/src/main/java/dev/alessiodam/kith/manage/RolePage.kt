@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import dev.alessiodam.kith.core.CustomRole
 import dev.alessiodam.kith.core.Permission
 import dev.alessiodam.kith.core.Roles
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.core.SpaceChange
 import dev.alessiodam.kith.core.canSetLevel
@@ -14,10 +15,14 @@ import dev.alessiodam.kith.settings.SaveField
 import dev.alessiodam.kith.settings.SettingsPage
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Overlay
+import dev.alessiodam.kith.state.allows
+import dev.alessiodam.kith.theme.LocalType
+import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
 import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.ButtonKind
+import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.ListRow
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.SwitchRow
@@ -32,11 +37,11 @@ fun RolePage(state: AppState, model: ManageModel, level: Long, back: () -> Unit)
         model.send(ServerCommand.SaveCustomRoles(model.id, next))
     }
     SettingsPage(title, "Power level $level", back) {
-        if (custom != null && manages(roles) && level < roles.ownLevel) {
+        if (custom != null && model.rights.allows(RoomRights::setCustomRoles) && level < roles.ownLevel) {
             Group("Name") {
                 SaveField("Role name", { name ->
                     save(roles.custom.map { if (it.level == level) it.copy(name = name) else it })
-                }, given = custom.name)
+                }, given = custom.name, accept = "Save name")
             }
             ActionRow("Delete role", "People keep their power level.", "Delete", {
                 save(roles.custom.filter { it.level != level })
@@ -134,20 +139,24 @@ private fun PermissionRow(
     val next = if (on) roles.levelAbove(level) else level
     val allowed = next != null && canSetPermission(roles, spread.highest, next)
     val (title, detail) = permissionText(permission, model.space)
+    val shown = if (spread.mixed) "$detail Differs between rooms." else detail
+    if (!allowed) {
+        ListRow(title, detail = shown, titleLines = 2) {
+            Line(if (on) "Allowed" else "Not allowed", style = LocalType.current.label, color = Palette.Muted)
+        }
+        return
+    }
     SwitchRow(
         title,
         on,
         {
-            if (next != null) {
-                if (model.space) {
-                    val change = SpaceChange.Permission(permission, next)
-                    askSpace(state, model, change, model.roomsWith(permission))
-                } else {
-                    model.send(ServerCommand.SetPermission(model.id, permission, next))
-                }
+            if (model.space) {
+                val change = SpaceChange.Permission(permission, next)
+                askSpace(state, model, change, model.roomsWith(permission))
+            } else {
+                model.send(ServerCommand.SetPermission(model.id, permission, next))
             }
         },
-        detail = if (spread.mixed) "$detail Differs between rooms." else detail,
-        enabled = allowed,
+        detail = shown,
     )
 }

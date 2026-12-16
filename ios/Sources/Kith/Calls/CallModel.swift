@@ -14,6 +14,8 @@ final class CallModel {
     var small = false
     private(set) var startedAt: Date?
     var focused: String?
+    @ObservationIgnored var onChoice: (MuteSound) -> Void = { _ in }
+    @ObservationIgnored private var asked = AskedSound()
     @ObservationIgnored private var muted = false
     @ObservationIgnored private var deafened = false
     @ObservationIgnored private var shownVideo = true
@@ -29,6 +31,7 @@ final class CallModel {
         let before = state
         let starts = next != nil && next?.roomId != before?.roomId
         if starts || next == nil {
+            asked = AskedSound()
             startedAt = nil
             sounds.callChanged(next?.roomId)
             focused = nil
@@ -40,6 +43,7 @@ final class CallModel {
                 startedAt = Date(timeIntervalSinceNow: -TimeInterval(connected) / 1000)
             }
             if starts { restoreAudio(next) }
+            if let sound = asked.answer(muted: next.muted, deafened: next.deafened) { onChoice(sound) }
             if !tiles(next).contains(where: { $0.key == focused }) { focused = nil }
         }
         state = next
@@ -64,12 +68,14 @@ final class CallModel {
     func toggleMute() {
         guard let now = state else { return }
         muted = !now.muted
+        asked.muted = muted
         client.setMuted(muted: muted)
     }
 
     func toggleDeafen() {
         guard let now = state else { return }
         deafened = !now.deafened
+        asked.deafened = deafened
         client.setDeafened(deafened: deafened)
     }
 

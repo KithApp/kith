@@ -27,6 +27,7 @@ struct ComposerField: UIViewRepresentable {
         view.onPasteFiles = onPasteFiles
         view.text = composer.text
         context.coordinator.applied = composer.revision
+        context.coordinator.focused = composer.focusRequests
         return view
     }
 
@@ -39,6 +40,10 @@ struct ComposerField: UIViewRepresentable {
             context.coordinator.applied = composer.revision
             view.text = composer.text
             view.selectedRange = composer.selection
+        }
+        if context.coordinator.focused != composer.focusRequests {
+            context.coordinator.focused = composer.focusRequests
+            DispatchQueue.main.async { view.becomeFirstResponder() }
         }
         view.setNeedsDisplay()
     }
@@ -55,6 +60,7 @@ struct ComposerField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var shown: ComposerField
         var applied = 0
+        var focused = 0
 
         init(_ shown: ComposerField) { self.shown = shown }
 

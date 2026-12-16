@@ -46,7 +46,7 @@ fun StatusForm(state: AppState, onClosed: () -> Unit) {
     val status = rememberTextFieldState(own.status.orEmpty())
     var presence by remember { mutableStateOf(own.presence) }
     SheetForm(
-        "Your status",
+        "Set a status",
         "Save",
         { sheet ->
             val command = ProfileCommand.SetPresence(presence, status.trimmed().ifEmpty { null })
@@ -56,7 +56,7 @@ fun StatusForm(state: AppState, onClosed: () -> Unit) {
     ) {
         Field(status, "What are you up to?") {
             if (status.text.isNotEmpty()) {
-                IconButton(Icons.Close, "Clear the message", { status.clearText() })
+                IconButton(Icons.Close, "Clear", { status.clearText() })
             }
         }
         PresenceRows(presence) { presence = it }

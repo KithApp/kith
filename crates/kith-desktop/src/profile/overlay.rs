@@ -14,7 +14,7 @@ use crate::{
     ui::{ButtonKind, button, popover, tooltip},
 };
 
-use super::{CONTEXT, CloseProfile, ProfileStore, card, nickname, server};
+use super::{CONTEXT, CloseProfile, ProfileStore, card, nickname, server, shared_rooms};
 
 const LAYER: usize = 3;
 const WINDOW_MARGIN: f32 = 8.0;
@@ -36,11 +36,17 @@ pub fn render_overlay(avatars: &Avatars, cx: &mut Context<ChatView>) -> Option<A
         card.presence.as_ref(),
         avatars,
     );
+    let shared = shared_rooms::render(&card.view.mutual_rooms.clone(), avatars, cx);
     let footer = match nickname::render(cx) {
         Some(field) => field,
         None => render_buttons(user_id, name, own, personal.is_some(), cx).into_any_element(),
     };
-    Some(beside("profile-card", position, body.child(footer), cx))
+    Some(beside(
+        "profile-card",
+        position,
+        body.children(shared).child(footer),
+        cx,
+    ))
 }
 
 pub fn beside(

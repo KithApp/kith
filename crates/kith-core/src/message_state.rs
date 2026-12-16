@@ -91,7 +91,7 @@ pub(crate) fn send_state(event: &EventTimelineItem) -> (SendState, Option<Arc<st
                 SendState::Failed
             };
             let error = Error::matrix(SEND_ACTION)(&**error);
-            (state, Some(error.to_string().into()))
+            (state, Some(error.sentence().into()))
         }
         _ => (SendState::Sent, None),
     }

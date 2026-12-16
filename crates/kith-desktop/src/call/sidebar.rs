@@ -87,7 +87,9 @@ pub fn member_row(
                             .inset(px(-RING_WIDTH))
                             .border(px(RING_WIDTH))
                             .border_color(rgb(theme::LIVE))
-                            .rounded(px(theme::RADIUS + RING_WIDTH)),
+                            .rounded(px(
+                                crate::avatar::radius(PARTICIPANT_AVATAR_SIZE) + RING_WIDTH
+                            )),
                     )
                 }),
         )

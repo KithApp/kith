@@ -5,40 +5,104 @@ import dev.alessiodam.kith.core.RoomSummary
 import dev.alessiodam.kith.core.TimelineChange
 import dev.alessiodam.kith.core.TimelineItem
 
-fun MutableList<RoomSummary>.apply(change: RoomChange) {
-    when (change) {
-        is RoomChange.Append -> addAll(change.values)
-        RoomChange.Clear -> clear()
-        is RoomChange.PushFront -> add(0, change.value)
-        is RoomChange.PushBack -> add(change.value)
-        RoomChange.PopFront -> removeAt(0)
-        RoomChange.PopBack -> removeAt(lastIndex)
-        is RoomChange.Insert -> add(change.index.toInt(), change.value)
-        is RoomChange.Set -> set(change.index.toInt(), change.value)
-        is RoomChange.Remove -> removeAt(change.index.toInt())
-        is RoomChange.Truncate -> subList(change.length.toInt(), size).clear()
-        is RoomChange.Reset -> {
-            clear()
-            addAll(change.values)
+sealed interface ListChange<out T> {
+    data class Append<T>(val values: List<T>) : ListChange<T>
+    data object Clear : ListChange<Nothing>
+    data class PushFront<T>(val value: T) : ListChange<T>
+    data class PushBack<T>(val value: T) : ListChange<T>
+    data object PopFront : ListChange<Nothing>
+    data object PopBack : ListChange<Nothing>
+    data class Insert<T>(val index: UInt, val value: T) : ListChange<T>
+    data class Set<T>(val index: UInt, val value: T) : ListChange<T>
+    data class Remove(val index: UInt) : ListChange<Nothing>
+    data class Truncate(val length: UInt) : ListChange<Nothing>
+    data class Reset<T>(val values: List<T>) : ListChange<T>
+}
+
+private fun ListChange<*>.fits(size: UInt) = when (this) {
+    ListChange.PopFront, ListChange.PopBack -> size > 0u
+    is ListChange.Insert -> index <= size
+    is ListChange.Set -> index < size
+    is ListChange.Remove -> index < size
+    is ListChange.Truncate -> length <= size
+    is ListChange.Append, ListChange.Clear, is ListChange.PushFront, is ListChange.PushBack,
+    is ListChange.Reset,
+    -> true
+}
+
+// Keeps a copy of a list of the core in step. An empty or broken copy takes nothing until
+// the whole list comes, because changes of an older one can still be on the way.
+class FollowedList<T>(private val onBroken: () -> Unit) {
+    private val rows = ArrayList<T>()
+    private var inStep = false
+    val items: List<T> get() = rows
+
+    fun restart() {
+        rows.clear()
+        inStep = false
+    }
+
+    // Says whether the list took anything.
+    fun apply(changes: List<ListChange<T>>): Boolean {
+        var changed = false
+        for (change in changes) {
+            if (change is ListChange.Reset) inStep = true
+            if (!inStep) continue
+            if (change.fits(rows.size.toUInt())) {
+                take(change)
+                changed = true
+            } else {
+                inStep = false
+                onBroken()
+            }
+        }
+        return changed
+    }
+
+    private fun take(change: ListChange<T>) {
+        when (change) {
+            is ListChange.Append -> rows.addAll(change.values)
+            ListChange.Clear -> rows.clear()
+            is ListChange.PushFront -> rows.add(0, change.value)
+            is ListChange.PushBack -> rows.add(change.value)
+            ListChange.PopFront -> rows.removeAt(0)
+            ListChange.PopBack -> rows.removeAt(rows.lastIndex)
+            is ListChange.Insert -> rows.add(change.index.toInt(), change.value)
+            is ListChange.Set -> rows[change.index.toInt()] = change.value
+            is ListChange.Remove -> rows.removeAt(change.index.toInt())
+            is ListChange.Truncate -> rows.subList(change.length.toInt(), rows.size).clear()
+            is ListChange.Reset -> {
+                rows.clear()
+                rows.addAll(change.values)
+            }
         }
     }
 }
 
-fun <T> MutableList<T>.apply(change: TimelineChange, row: (TimelineItem) -> T) {
-    when (change) {
-        is TimelineChange.Append -> addAll(change.values.map(row))
-        TimelineChange.Clear -> clear()
-        is TimelineChange.PushFront -> add(0, row(change.value))
-        is TimelineChange.PushBack -> add(row(change.value))
-        TimelineChange.PopFront -> removeAt(0)
-        TimelineChange.PopBack -> removeAt(lastIndex)
-        is TimelineChange.Insert -> add(change.index.toInt(), row(change.value))
-        is TimelineChange.Set -> set(change.index.toInt(), row(change.value))
-        is TimelineChange.Remove -> removeAt(change.index.toInt())
-        is TimelineChange.Truncate -> subList(change.length.toInt(), size).clear()
-        is TimelineChange.Reset -> {
-            clear()
-            addAll(change.values.map(row))
-        }
-    }
+fun RoomChange.step(): ListChange<RoomSummary> = when (this) {
+    is RoomChange.Append -> ListChange.Append(values)
+    RoomChange.Clear -> ListChange.Clear
+    is RoomChange.PushFront -> ListChange.PushFront(value)
+    is RoomChange.PushBack -> ListChange.PushBack(value)
+    RoomChange.PopFront -> ListChange.PopFront
+    RoomChange.PopBack -> ListChange.PopBack
+    is RoomChange.Insert -> ListChange.Insert(index, value)
+    is RoomChange.Set -> ListChange.Set(index, value)
+    is RoomChange.Remove -> ListChange.Remove(index)
+    is RoomChange.Truncate -> ListChange.Truncate(length)
+    is RoomChange.Reset -> ListChange.Reset(values)
+}
+
+fun <T> TimelineChange.step(row: (TimelineItem) -> T): ListChange<T> = when (this) {
+    is TimelineChange.Append -> ListChange.Append(values.map(row))
+    TimelineChange.Clear -> ListChange.Clear
+    is TimelineChange.PushFront -> ListChange.PushFront(row(value))
+    is TimelineChange.PushBack -> ListChange.PushBack(row(value))
+    TimelineChange.PopFront -> ListChange.PopFront
+    TimelineChange.PopBack -> ListChange.PopBack
+    is TimelineChange.Insert -> ListChange.Insert(index, row(value))
+    is TimelineChange.Set -> ListChange.Set(index, row(value))
+    is TimelineChange.Remove -> ListChange.Remove(index)
+    is TimelineChange.Truncate -> ListChange.Truncate(length)
+    is TimelineChange.Reset -> ListChange.Reset(values.map(row))
 }

@@ -3,6 +3,8 @@ import SwiftUI
 
 private let voiceName = "voice-message.m4a"
 
+typealias Decide = (PersonalFiles?, ComposerModel, _ send: @escaping (PersonalDataChoice?) -> Void) -> Void
+
 @MainActor @Observable
 final class ComposerModel {
     @ObservationIgnored private let client: Client
@@ -10,6 +12,7 @@ final class ComposerModel {
     @ObservationIgnored private let rootId: String?
     @ObservationIgnored private let completer: Completer
     @ObservationIgnored private let run: (CommandAction, ComposerModel) -> String?
+    @ObservationIgnored private let decide: Decide
     @ObservationIgnored private var saved = Draft(text: "", target: .new)
     @ObservationIgnored private var mentions: [Mention] = []
     @ObservationIgnored private var typing = false
@@ -22,6 +25,7 @@ final class ComposerModel {
     private(set) var target = DraftTarget.new
     private(set) var sent = 0
     private(set) var taskChanges = 0
+    private(set) var focusRequests = 0
     var recorder: VoiceRecorder?
     private(set) var completion: Completion?
     private(set) var error: String?
@@ -32,13 +36,15 @@ final class ComposerModel {
         roomId: String,
         rootId: String?,
         completer: Completer,
-        run: @escaping (CommandAction, ComposerModel) -> String?
+        run: @escaping (CommandAction, ComposerModel) -> String?,
+        decide: @escaping Decide
     ) {
         self.client = client
         self.roomId = roomId
         self.rootId = rootId
         self.completer = completer
         self.run = run
+        self.decide = decide
         files = PendingFiles { toasts.error($0) }
     }
 
@@ -75,9 +81,15 @@ final class ComposerModel {
         if case .edit(let id) = target {
             guard !body.isEmpty else { return }
             client.edit(id: id, body: expanded(body), mentions: takeMentions())
-        } else if !compose(body) {
-            return
+            finish()
+        } else if files.ready {
+            decide(files.personal, self) { [weak self] choice in
+                if let self, compose(body, choice) { finish() }
+            }
         }
+    }
+
+    private func finish() {
         replaceAll("")
         turn(to: .new)
         textChanged()
@@ -96,9 +108,11 @@ final class ComposerModel {
             error = "The recording is empty."
             return
         }
-        upload(.data(bytes: clip.audio, name: voiceName), caption: nil, details: clip.details)
+        upload(.data(bytes: clip.audio, name: voiceName), nil, caption: nil, details: clip.details)
         sent += 1
     }
+
+    func focus() { focusRequests += 1 }
 
     func insert(_ words: String) { replace(selection, with: words) }
 
@@ -179,12 +193,12 @@ final class ComposerModel {
         if !Task.isCancelled { completion = found }
     }
 
-    private func compose(_ body: String) -> Bool {
+    private func compose(_ body: String, _ choice: PersonalDataChoice?) -> Bool {
         var replyTo: MessageId?
         if case .reply(let id) = target { replyTo = id }
-        if !files.files.isEmpty { return sendNew(expanded(body), replyTo) }
+        if !files.files.isEmpty { return sendNew(expanded(body), replyTo, choice) }
         switch parseCommand(body: expanded(body)) {
-        case .message(let text): return sendNew(text, replyTo)
+        case .message(let text): return sendNew(text, replyTo, choice)
         case .invalid(let hint):
             error = hint
             return false
@@ -205,23 +219,37 @@ final class ComposerModel {
         return seen
     }
 
-    private func sendNew(_ body: String, _ replyTo: MessageId?) -> Bool {
+    private func sendNew(_ body: String, _ replyTo: MessageId?, _ choice: PersonalDataChoice?) -> Bool {
         guard files.ready, !(body.isEmpty && files.files.isEmpty) else { return false }
         let taken = files.take()
         let captioned = taken.count == 1 && replyTo == nil
         if !body.isEmpty && !captioned { post(body, replyTo: replyTo) }
-        for (source, details) in taken {
-            upload(source, caption: captioned && !body.isEmpty ? body : nil, details: details)
+        if taken.count > 1 {
+            uploadTogether(taken.map { PickedFile(source: $0.0, details: $0.1) }, choice)
+        } else if let (source, details) = taken.first {
+            upload(source, choice, caption: captioned && !body.isEmpty ? body : nil, details: details)
         }
         sent += 1
         return true
     }
 
-    private func upload(_ source: UploadSource, caption: String?, details: MediaDetails?) {
+    private func uploadTogether(_ files: [PickedFile], _ choice: PersonalDataChoice?) {
         if rootId == nil {
-            client.upload(source: source, caption: caption, mentions: [], details: details)
+            client.uploadFiles(files: files, personalData: choice)
         } else {
-            client.thread(command: .upload(source: source, caption: caption, mentions: [], details: details))
+            client.thread(command: .uploadFiles(files: files, personalData: choice))
+        }
+    }
+
+    private func upload(
+        _ source: UploadSource, _ choice: PersonalDataChoice?, caption: String?, details: MediaDetails?
+    ) {
+        if rootId == nil {
+            client.upload(source: source, personalData: choice, caption: caption, mentions: [], details: details)
+        } else {
+            client.thread(
+                command: .upload(source: source, personalData: choice, caption: caption, mentions: [], details: details)
+            )
         }
     }
 

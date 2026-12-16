@@ -11,19 +11,20 @@ struct SpaceProfileForm: View {
     var body: some View {
         SheetForm(
             "Save",
-            hint: "Only for this space and its rooms. Changing your global name later replaces the nickname.",
+            hint: "Used in this space and its rooms. Leave the nickname empty to use your global name. Changing your global name later replaces it.",
             onAccept: save
         ) {
             HStack(spacing: Sizes.fieldPadding) {
-                PictureTile(path: chosen, label: "Choose a picture", toasts: state.toasts) {
+                PictureTile(path: chosen, label: "Change picture", toasts: state.toasts) {
                     picture = .set(value: $0)
                 }
-                Field(text: $nickname, "Nickname, or empty for your global name", onDone: save)
+                Field(text: $nickname, "Nickname", onDone: save)
             }
             SwitchRow(
                 "Use global picture",
                 on: picture == .remove,
-                detail: chosen == nil && picture != .remove ? "Your picture here stays as it is." : nil
+                detail: chosen != nil ? nil
+                    : picture == .remove ? "Uses your global picture." : "Keeps your current picture in this space."
             ) { picture = $0 ? .remove : .keep }
         }
     }

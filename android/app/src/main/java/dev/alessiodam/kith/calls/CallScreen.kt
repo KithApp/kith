@@ -77,12 +77,12 @@ fun CallScreen(state: AppState, device: CallDevice) {
             detail = callStatus(model),
             back = { model.show(false) },
             backIcon = Icons.ChevronDown,
-            backLabel = "Make the call small",
+            backLabel = "Close call view",
         ) {
             if (call.camera) {
                 IconButton(Icons.Replay, "Switch the camera", device::flipCamera)
             }
-            IconButton(Icons.Message, "Open the chat", {
+            IconButton(Icons.Message, "Show chat", {
                 model.show(false)
                 state.page = null
                 state.openRoom(call.roomId)

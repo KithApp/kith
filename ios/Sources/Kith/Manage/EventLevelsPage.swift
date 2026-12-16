@@ -13,10 +13,11 @@ struct EventLevelsPage: View {
             onBack: back
         ) {
             if let levels = model.levels {
+                let editable = state.may(\.setPowerLevels, in: model.id)
                 SettingsGroup("Everything else") {
-                    row("Messages of any other type", .messages, levels.messages, levels.canEdit)
-                    row("Settings of any other type", .state, levels.state, levels.canEdit)
-                    row("New members start with", .members, levels.members, levels.canEdit)
+                    row("Messages of any other type", .messages, levels.messages, editable)
+                    row("Settings of any other type", .state, levels.state, editable)
+                    row("New members start with", .members, levels.members, editable)
                 }
                 SettingsGroup("Single event types") {
                     ForEach(levels.events, id: \.event) { entry in
@@ -25,13 +26,13 @@ struct EventLevelsPage: View {
                         LevelRow(
                             title: title ?? entry.event,
                             level: entry.level,
-                            editable: levels.canEdit,
+                            editable: editable,
                             detail: title == nil ? nil : entry.event,
                             onReset: { model.send(.setEventLevel(roomId: model.id, slot: slot, level: nil)) },
                             onEdit: { edit(title ?? entry.event, slot, entry.level) }
                         )
                     }
-                    if levels.canEdit {
+                    if editable {
                         KithButton("Add an event type") { addType() }
                     }
                 }
@@ -87,8 +88,12 @@ private struct LevelRow: View {
 
     var body: some View {
         ListRow(title, detail: detail, trailing: {
-            if let onReset, editable { KithButton("Default", kind: .quiet, onClick: onReset) }
-            KithButton("\(level)", enabled: editable, onClick: onEdit)
+            if let onReset, editable { IconButton(Icons.close, "Use the default", onClick: onReset) }
+            if editable {
+                KithButton("\(level)", onClick: onEdit)
+            } else {
+                Line("\(level)", style: .label, color: Palette.muted)
+            }
         })
     }
 }

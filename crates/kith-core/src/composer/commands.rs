@@ -1,7 +1,5 @@
 use std::{ops::Range, sync::Arc};
 
-use super::SUGGESTION_LIMIT;
-
 const SLASH: char = '/';
 const SHRUG: &str = r"¯\\\_(ツ)\_/¯";
 const TABLEFLIP: &str = "(╯°□°)╯︵ ┻━┻";
@@ -148,7 +146,6 @@ pub fn matching_commands(query: &str) -> impl Iterator<Item = &'static SlashComm
     COMMANDS
         .iter()
         .filter(move |command| command.name.starts_with(query))
-        .take(SUGGESTION_LIMIT)
 }
 
 impl SlashCommand {

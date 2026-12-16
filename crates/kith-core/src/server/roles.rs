@@ -23,7 +23,7 @@ const ADMIN_LEVEL: i64 = 100;
 const MODERATOR_LEVEL: i64 = 50;
 const CREATOR_LEVEL: i64 = i64::MAX;
 const MEMBER_LEVEL: i64 = 0;
-const ROLES_EVENT: &str = "dev.kith.roles";
+pub(crate) const ROLES_EVENT: &str = "dev.kith.roles";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {

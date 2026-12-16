@@ -61,7 +61,7 @@ final class SwipeReply: NSObject, UIGestureRecognizerDelegate {
             haptic.prepare()
         case .changed:
             guard let held else { return }
-            guard let path = table.indexPath(for: held.cell), allowed(path)?.key == held.row.key else {
+            guard let path = table.indexPath(for: held.cell), allowed(path)?.holds(held.row.key) == true else {
                 release(held)
                 return
             }
@@ -79,7 +79,8 @@ final class SwipeReply: NSObject, UIGestureRecognizerDelegate {
         guard let path = table.indexPathForRow(at: pan.location(in: table)), let row = allowed(path),
               let cell = table.cellForRow(at: path)
         else { return nil }
-        return (row, cell)
+        let part = cell.replyKey(pan.location(in: cell))
+        return (row.album.first { $0.key == part } ?? row, cell)
     }
 
     private func pull(_ held: Held, to distance: CGFloat) {
@@ -161,7 +162,29 @@ struct KeepsSideways: UIViewRepresentable {
     func updateUIView(_ view: UIView, context: Context) {}
 }
 
+// Names the message of an album that lies under the finger.
+struct ReplyMark: UIViewRepresentable {
+    fileprivate final class Mark: UIView {
+        var key = ""
+    }
+
+    let key: String
+
+    func makeUIView(context: Context) -> UIView {
+        let mark = Mark()
+        mark.isUserInteractionEnabled = false
+        return mark
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { (view as? Mark)?.key = key }
+}
+
 private extension UIView {
+    func replyKey(_ point: CGPoint) -> String? {
+        if let mark = self as? ReplyMark.Mark { return bounds.contains(point) ? mark.key : nil }
+        return subviews.lazy.compactMap { $0.replyKey(self.convert(point, to: $0)) }.first
+    }
+
     func keepsSideways(_ point: CGPoint) -> Bool {
         if bounds.contains(point) {
             if self is KeepsSideways.Mark { return true }

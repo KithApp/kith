@@ -8,12 +8,14 @@ use super::*;
 pub struct MediaRef {
     pub key: String,
     pub encryption: Option<String>,
+    pub hidden: bool,
 }
 
 impl FromCore<kith_core::MediaRef> for MediaRef {
     fn from_core(media: kith_core::MediaRef) -> Self {
         Self {
             encryption: media.encryption(),
+            hidden: media.hidden,
             key: media.key.as_ref().into(),
         }
     }
@@ -21,7 +23,7 @@ impl FromCore<kith_core::MediaRef> for MediaRef {
 
 impl IntoCore<kith_core::MediaRef> for MediaRef {
     fn into_core(self) -> kith_core::MediaRef {
-        kith_core::MediaRef::from_parts(&self.key, self.encryption.as_deref())
+        kith_core::MediaRef::from_parts(&self.key, self.encryption.as_deref(), self.hidden)
     }
 }
 
@@ -160,13 +162,10 @@ impl GifLibrary {
         &self,
         collection: Collection,
         query: String,
-        tags: Vec<u16>,
+        tag: Option<u16>,
         untagged: bool,
     ) -> Vec<Gif> {
-        FromCore::from_core(
-            self.0
-                .filter(collection.into_core(), &query, &tags, untagged),
-        )
+        FromCore::from_core(self.0.filter(collection.into_core(), &query, tag, untagged))
     }
 }
 

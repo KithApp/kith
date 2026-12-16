@@ -35,6 +35,7 @@ fun Header(
     backIcon: Icon = Icons.ChevronLeft,
     backLabel: String = "Back",
     onTitle: (() -> Unit)? = null,
+    titleFills: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Column(
@@ -53,8 +54,7 @@ fun Header(
             back?.let { IconButton(backIcon, backLabel, it) }
             val press = onTitle?.let { Modifier.clickable(onClick = it) } ?: Modifier
             Column(
-                Modifier
-                    .weight(1f)
+                (if (titleFills) Modifier.weight(1f) else Modifier)
                     .fillMaxHeight()
                     .then(press)
                     .padding(horizontal = Sizes.Gap)

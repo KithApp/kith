@@ -27,7 +27,7 @@ use tokio::sync::mpsc::{self, UnboundedReceiver};
 
 use super::{
     keys::{KEY_EVENT_TYPE, KEY_RING_SIZE, KeyEvent, OutboundKey, STICKY_KEY_EVENT_TYPE},
-    membership::{Membership, livekit_identity},
+    membership::{Membership, livekit_identity, member_id},
 };
 use crate::Error;
 
@@ -56,7 +56,11 @@ pub(crate) struct Distributed {
 }
 
 impl CallEncryption {
-    pub fn start(room: &Room, own: Membership) -> Result<(Self, IncomingKeys), Error> {
+    pub fn start(
+        room: &Room,
+        own: Membership,
+        identity: String,
+    ) -> Result<(Self, IncomingKeys), Error> {
         let provider = KeyProvider::new(KeyProviderOptions {
             ratchet_window_size: RATCHET_WINDOW_SIZE,
             key_ring_size: KEY_RING_SIZE.into(),
@@ -65,7 +69,7 @@ impl CallEncryption {
         });
         let outbound =
             OutboundKey::new(0, Instant::now()).map_err(|error| Error::matrix(ACTION)(&error))?;
-        let own_identity = ParticipantIdentity(own.identity());
+        let own_identity = ParticipantIdentity(identity);
         provider.set_key(&own_identity, outbound.index.into(), outbound.key.to_vec());
         let (sender, receiver) = mpsc::unbounded_channel();
         let client = room.client();
@@ -113,14 +117,16 @@ impl CallEncryption {
             return false;
         };
         let identity = livekit_identity(sender.as_str(), &key.member_id);
-        if identity == self.own_identity.0
-            || !self.provider.set_key(
-                &ParticipantIdentity(identity.clone()),
-                key.index.into(),
-                key.key,
-            )
-        {
+        if identity == self.own.identity() {
             return false;
+        }
+        let clear = member_id(sender.as_str(), &key.device_id);
+        for name in [identity.clone(), clear] {
+            let name = ParticipantIdentity(name);
+            let index = key.index.into();
+            if !self.provider.set_key(&name, index, key.key.clone()) {
+                return false;
+            }
         }
         self.received.insert(identity, key.index);
         self.select_own_key_for_data();

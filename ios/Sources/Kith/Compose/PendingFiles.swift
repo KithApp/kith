@@ -14,6 +14,7 @@ struct Pending: Identifiable {
     var preview: UIImage?
     var file: URL?
     var details: MediaDetails?
+    var personalData: PersonalData?
 }
 
 @MainActor @Observable
@@ -25,6 +26,8 @@ final class PendingFiles {
     init(onError: @escaping (String) -> Void) { self.onError = onError }
 
     var ready: Bool { files.allSatisfy { $0.file != nil } }
+
+    var personal: PersonalFiles? { PersonalFiles(files.map(\.personalData)) }
 
     static func clear() {
         let manager = FileManager.default
@@ -85,6 +88,7 @@ private func readFile(_ id: Int, _ address: URL) async -> Pending? {
     let size = (try? manager.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.uint64Value
     let type = UTType(filenameExtension: file.pathExtension)
     var pending = Pending(id: id, name: file.lastPathComponent, size: size, file: file)
+    pending.personalData = await examine(file)
     if type?.conforms(to: .movie) == true, let video = await probe(file) {
         pending.details = video.details
         pending.preview = video.frame

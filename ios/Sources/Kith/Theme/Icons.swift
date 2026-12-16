@@ -35,8 +35,10 @@ enum Icons {
     static let search = Icon(glyph: "\u{f0349}")
     static let bellOff = Icon(glyph: "\u{f009b}")
     static let bellOutline = Icon(glyph: "\u{f009c}")
+    static let bellBadge = Icon(glyph: "\u{f116b}")
     static let bellRing = Icon(glyph: "\u{f009e}")
     static let lock = Icon(glyph: "\u{f033e}")
+    static let shieldAccount = Icon(glyph: "\u{f088f}")
     static let shieldLock = Icon(glyph: "\u{f099d}")
     static let key = Icon(glyph: "\u{f0306}")
     static let logOut = Icon(glyph: "\u{f0343}")
@@ -95,4 +97,5 @@ enum Icons {
     static let chevronLeft = Icon(glyph: "\u{f0141}")
     static let chevronRight = Icon(glyph: "\u{f0142}")
     static let thread = Icon(glyph: "\u{f0822}")
+    static let calendar = Icon(glyph: "\u{f00ed}")
 }

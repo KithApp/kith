@@ -11,6 +11,11 @@ extension AppState {
             advanced = Advanced(standard: standard, available: available)
         case .peeked(let roomId, let page):
             if case .peek(_, let model) = overlay?.kind, model.roomId == roomId { model.handle(page) }
+        case .dateFound(let roomId, let answer):
+            if case .jumpToDate(let jump) = overlay?.kind, jump.roomId == roomId, let eventId = jump.found(answer) {
+                overlay = nil
+                jumpTo(roomId, eventId)
+            }
         case .link(let value):
             copy(value)
             toasts.info("Link copied.")

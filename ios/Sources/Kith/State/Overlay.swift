@@ -13,6 +13,7 @@ struct Overlay: Identifiable {
         case add(ComposerModel)
         case newPoll(ComposerModel, question: String = "", edited: (id: MessageId, poll: Poll)? = nil)
         case picker(PickerTarget)
+        case personalData(PersonalQuestion)
         case leave(id: String, name: String, direct: Bool)
         case roomCard(address: String)
         case chatMenu(ChatModel)
@@ -26,7 +27,6 @@ struct Overlay: Identifiable {
             title: String, accept: String, hint: String, danger: Bool = false,
             onAccept: () -> Void
         )
-        case video(MediaRef, name: String)
         case room(RoomRow)
         case space(String)
         case category(id: String, name: String)
@@ -44,7 +44,8 @@ struct Overlay: Identifiable {
         case soundPack(SoundPack)
         case transferMenu(Transfer)
         case sound(userId: String, name: String)
-        case viewer(CoreImage, PictureSpot)
+        case jumpToDate(DateJump)
+        case viewer([AlbumMedia], at: Int, PictureSpot)
         case profile(userId: String, name: String, avatar: MediaRef?)
     }
 }

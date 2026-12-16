@@ -12,7 +12,7 @@ Kith uses the same keys on Linux, Windows and macOS. On a Mac, too, it is ++ctrl
 | ++alt+shift+up++ / ++alt+shift+down++ | Previous or next space |
 | ++ctrl+f++ | Search messages |
 | ++ctrl+u++ | Show who is in the room |
-| ++shift+escape++ | Mark the open space as read |
+| ++shift+escape++ | Mark all rooms of the open space as read |
 | ++ctrl+comma++ | Open settings |
 | ++ctrl+q++ | Quit |
 

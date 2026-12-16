@@ -26,7 +26,7 @@ struct Footer: View {
             FlowLayout(spacing: Sizes.padding) {
                 KithText(note, style: .label, color: failed ? Palette.error : Palette.muted)
                     .frame(maxWidth: failed ? .infinity : nil, alignment: .leading)
-                if failed { TextLink("Try again") { actions?.retry(message.id) } }
+                if failed, actions?.may(\.sendMessages) != false { TextLink("Try again") { actions?.retry(message.id) } }
                 TextLink(failed ? "Delete" : "Cancel") { actions?.cancel(message.id) }
             }
         }
@@ -52,7 +52,9 @@ private struct ReactionChip: View {
     var body: some View {
         let color = reaction.mine ? Palette.textBright : Palette.textSecondary
         HStack(spacing: Sizes.gap / 2) {
-            if let media = reaction.media {
+            if reaction.media?.hidden == true {
+                Glyph(Icons.image, size: chipEmoji, color: color, label: "Picture")
+            } else if let media = reaction.media {
                 Emoticon(media: media, alt: reaction.key, size: chipEmoji)
             } else {
                 Line(reaction.key, style: .label, color: color)
@@ -65,12 +67,14 @@ private struct ReactionChip: View {
         .frame(minHeight: chipHeight)
         .background(reaction.mine ? Palette.accentField : Palette.field, in: Shapes.small)
         .pressable(onLongPress: { actions?.showReactions(message) }) {
-            actions?.react(message.id, reaction)
+            if changeable { actions?.react(message.id, reaction) } else { actions?.showReactions(message) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityValue(reaction.mine ? "You reacted" : "")
         .accessibilityAction(named: "Who reacted") { actions?.showReactions(message) }
     }
+
+    private var changeable: Bool { actions?.may(reaction.mine ? \.redactOwn : \.react) != false }
 }
 
 struct ThreadLine: View {

@@ -24,7 +24,6 @@ import dev.alessiodam.kith.rooms.presenceColor
 import dev.alessiodam.kith.state.PeopleModel
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.Palette
-import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
 import dev.alessiodam.kith.ui.Field
@@ -34,6 +33,7 @@ import dev.alessiodam.kith.ui.Keyboards
 import dev.alessiodam.kith.ui.ListRow
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.SectionLabel
+import dev.alessiodam.kith.ui.avatarShape
 
 private const val AWAY_ALPHA = 0.5f
 
@@ -44,7 +44,7 @@ fun MembersPane(
     rows: List<MemberRow>,
     search: TextFieldState,
     onBack: () -> Unit,
-    onInvite: () -> Unit,
+    onInvite: (() -> Unit)?,
     onOpen: (Member) -> Unit,
 ) {
     val total = model.listing?.total?.toInt() ?: 0
@@ -56,7 +56,7 @@ fun MembersPane(
     ) {
         val count = if (total == 1) "1 person" else "%,d people".format(total)
         Header("Members", detail = count, background = Palette.Surface, back = onBack) {
-            IconButton(Icons.AccountPlus, "Invite people", onInvite)
+            onInvite?.let { IconButton(Icons.AccountPlus, "Invite people", it) }
         }
         Field(
             search,
@@ -66,7 +66,7 @@ fun MembersPane(
             icon = Icons.Search,
         )
         if (rows.isEmpty() && model.others == 0 && model.listing != null) {
-            Note("Nobody here has that name.")
+            Note("Nobody here matches.")
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -112,7 +112,7 @@ private fun OtherRow(
             Box(
                 Modifier
                     .size(Sizes.AvatarTimeline)
-                    .background(Palette.Field, Shapes.Small),
+                    .background(Palette.Field, avatarShape()),
             )
         })
     } else {

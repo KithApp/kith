@@ -16,9 +16,12 @@ import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.chat.text.RichTextView
 import dev.alessiodam.kith.core.Deletion
 import dev.alessiodam.kith.core.File
+import dev.alessiodam.kith.core.Image
+import dev.alessiodam.kith.core.MediaVisibility
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.MessageBody
 import dev.alessiodam.kith.core.SendState
+import dev.alessiodam.kith.core.Video
 import dev.alessiodam.kith.media.Use
 import dev.alessiodam.kith.theme.Icon
 import dev.alessiodam.kith.theme.Icons
@@ -41,27 +44,48 @@ fun MessageContent(row: ChatRow.Text, revealed: Set<Int>) {
         message.notice -> Palette.TextSecondary
         else -> Palette.Text
     }
-    val preview = linkPreview(row.link)
+    val preview = linkPreview(row.message.link)
     val onlyLink = preview?.gif != null && plainOf(message).trim() == preview.url
-    row.text?.takeIf { !onlyLink }?.let { RichTextView(it, revealed, LocalType.current.body.copy(color = color)) }
+    val words = @Composable {
+        row.text?.takeIf { !onlyLink }
+            ?.let { RichTextView(it, revealed, LocalType.current.body.copy(color = color)) }
+    }
+    if (message.body !is MessageBody.Gallery) {
+        words()
+    }
+    val actions = LocalChatActions.current
+    val hidden = message.media == MediaVisibility.HIDDEN
+    val show = { actions.showMedia(message.id, true) }
     when (val body = message.body) {
         is MessageBody.Text -> Unit
-        is MessageBody.Image -> PictureAttachment(body.value)
-        is MessageBody.Video -> VideoAttachment(body.value)
-        is MessageBody.Audio -> AudioCard(body.value, LocalChatActions.current.files)
+        is MessageBody.Image -> PictureOf(body.value, hidden, show)
+        is MessageBody.Video -> VideoOf(body.value, hidden, show)
+        is MessageBody.Audio -> AudioCard(body.value, actions.files)
         is MessageBody.File -> FileCard(body.value)
+        is MessageBody.Gallery -> {
+            GalleryContent(row, body)
+            words()
+        }
         is MessageBody.Poll -> PollCard(body.value, message.id, message.own)
         is MessageBody.Location -> {
             val links = LocalUriHandler.current
             val open = body.place?.let { place -> { links.openUri(mapLink(place)) } }
-            Card(Icons.MapMarker, body.text, "Opens openstreetmap.org", open)
+            Card(Icons.MapMarker, body.text, "Opens openstreetmap.org in your browser, which then knows the place", open)
         }
         is MessageBody.Undecryptable -> Muted(undecryptableText(body.value))
         is MessageBody.Redacted -> Muted(deletedText(body.value, message))
         MessageBody.Unsupported -> Muted("Kith can't show this message.")
     }
-    preview?.let { LinkCard(it) }
+    preview?.let { LinkCard(it, show) }
 }
+
+@Composable
+private fun PictureOf(image: Image, hidden: Boolean, onShow: () -> Unit) =
+    if (hidden) HiddenPicture(image, onShow) else PictureAttachment(image)
+
+@Composable
+private fun VideoOf(video: Video, hidden: Boolean, onShow: () -> Unit) =
+    if (hidden) HiddenVideo(video, onShow) else VideoAttachment(video)
 
 private fun deletedText(deletion: Deletion, message: Message): String {
     val by = deletion.by?.takeIf { it != message.senderId }
@@ -77,15 +101,17 @@ private fun deletedText(deletion: Deletion, message: Message): String {
 @Composable
 private fun Muted(text: String) = Text(text, color = Palette.Muted)
 
+fun loadingText(progress: Float) = "Loading ${(progress * 100).toInt()}%"
+
 @Composable
-private fun FileCard(file: File) {
+fun FileCard(file: File) {
     val actions = LocalChatActions.current
     val progress = actions.files.loading[file.media.key]
-    val detail = progress?.let { "Loading ${(it * 100).toInt()}%" } ?: sizeLabel(file.size)
+    val detail = progress?.let(::loadingText) ?: sizeLabel(file.size)
     Card(Icons.File, file.name, detail, { actions.useFile(file.media, file.name, Use.Open) }) {
         IconButton(
             Icons.Download,
-            "Save ${file.name}",
+            "Download ${file.name}",
             { actions.useFile(file.media, file.name, Use.Save) },
         )
     }

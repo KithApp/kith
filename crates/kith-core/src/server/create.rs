@@ -3,7 +3,7 @@ use std::{path::Path, sync::Arc};
 use matrix_sdk::{
     Client,
     ruma::{
-        OwnedMxcUri, OwnedUserId, RoomVersionId, SpaceChildOrder,
+        OwnedUserId, RoomVersionId, SpaceChildOrder,
         api::client::room::{
             Visibility,
             create_room::v3::{Request, RoomPreset},
@@ -50,7 +50,7 @@ pub(crate) async fn server(
     let action = "create the space";
     let mut initial_state = Vec::new();
     if let Some(path) = avatar {
-        let url = upload_avatar(client, path).await?;
+        let url = media::store_picture(client, path).await?;
         initial_state.push(state("m.room.avatar", "", json!({ "url": url })));
     }
     let mut request = Request::new();
@@ -191,16 +191,6 @@ pub(crate) async fn channel(
         .await
         .map_err(|error| Error::matrix(action)(&error))?;
     Ok(room.room_id().as_str().into())
-}
-
-pub(crate) async fn upload_avatar(client: &Client, path: &Path) -> Result<OwnedMxcUri, Error> {
-    let bytes = tokio::fs::read(path).await.map_err(Error::Storage)?;
-    let response = client
-        .media()
-        .upload(&media::mime_type(path), bytes, None)
-        .await
-        .map_err(|error| Error::matrix("upload the picture")(&error))?;
-    Ok(response.content_uri)
 }
 
 async fn default_rules(client: &Client) -> AuthorizationRules {

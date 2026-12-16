@@ -4659,28 +4659,31 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kith-bindgen"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "uniffi",
 ]
 
 [[package]]
 name = "kith-core"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "argon2",
+ "async-trait",
  "base64 0.23.1",
  "blurhash",
  "chacha20poly1305",
  "cpal",
  "dirs 7.0.0",
  "emojis",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "heif-oxide",
  "html5ever",
  "image",
  "imagesize",
+ "jiff 1.1.1",
  "keyring-core",
  "libpulse-binding",
  "livekit",
@@ -4723,7 +4726,7 @@ dependencies = [
 
 [[package]]
 name = "kith-desktop"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "dirs 7.0.0",
  "futures-util",
@@ -4752,7 +4755,7 @@ dependencies = [
 
 [[package]]
 name = "kith-mobile"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "bytemuck",
  "jni 0.21.1",

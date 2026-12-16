@@ -8,13 +8,13 @@ private let stayOpen = "Keep Kith open until it is done."
 extension View {
     func sendsDirectly(
         _ shown: Binding<Bool>,
-        _ transfers: TransfersModel,
+        _ state: AppState,
         to userId: String,
         onPicked: @escaping () -> Void = {}
     ) -> some View {
         fileImporter(isPresented: shown, allowedContentTypes: [.item]) { result in
             guard case .success(let file) = result else { return }
-            transfers.send(file, to: userId)
+            state.sendDirectly(file, to: userId)
             onPicked()
         }
     }
@@ -23,26 +23,35 @@ extension View {
 struct TransferRow: View {
     let state: AppState
     let transfer: Transfer
+    var joined = false
 
     var body: some View {
         let look = state.preferences.now
-        let own = !transfer.incoming || transfer.userId == state.people.userId
-        let sender = own ? state.people.userId : transfer.userId
+        let sender = transfer.sender(state.people.userId)
+        let own = sender == state.people.userId
         let name = (own ? state.rooms.view.own?.name : person) ?? localPart(sender)
         let avatar = own ? state.rooms.view.own?.avatar : state.rooms.direct(with: transfer.userId)?.avatar
         HStack(alignment: .top, spacing: Sizes.fieldPadding) {
-            if look.showAvatars { Avatar(sender, avatar, size: Sizes.avatarTimeline) }
+            if look.showAvatars {
+                if joined {
+                    Color.clear.frame(width: Sizes.avatarTimeline, height: 1)
+                } else {
+                    Avatar(sender, avatar, size: Sizes.avatarTimeline)
+                }
+            }
             VStack(alignment: .leading, spacing: Sizes.gap / 2) {
-                HStack(alignment: .firstTextBaseline, spacing: Sizes.gap) {
-                    Line(name, style: .strong, color: Palette.sender(sender))
-                    Line(state.clock.recent(transfer.atMs), style: .small)
+                if !joined {
+                    HStack(alignment: .firstTextBaseline, spacing: Sizes.gap) {
+                        Line(name, style: .strong, color: Palette.sender(sender))
+                        Line(state.clock.recent(transfer.atMs), style: .small)
+                    }
                 }
                 block
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, Sizes.fieldPadding)
-        .padding(.top, messageGap(compact: look.compact))
+        .padding(.top, joined ? lineGap : messageGap(compact: look.compact))
         .contentShape(Rectangle())
         .onLongPressGesture { openMenu() }
         .accessibilityElement(children: .contain)
@@ -65,11 +74,7 @@ struct TransferRow: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: Sizes.fieldPadding) {
                 Glyph(Icons.file)
-                VStack(alignment: .leading, spacing: 0) {
-                    KithText(transfer.name, lines: 2)
-                    Line(sizeLabel(transfer.size), style: .small)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                KithText(transfer.name, lines: 2).frame(maxWidth: .infinity, alignment: .leading)
             }
             if case .running = transfer.stage { bar.padding(.top, Sizes.gap) }
             KithText(status, style: .label, color: failed ? Palette.error : Palette.textSecondary)

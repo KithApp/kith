@@ -5,7 +5,8 @@ use std::{
 
 use gpui::{Context, Entity, SharedString, Window};
 use kith_core::{
-    CommandAction, Composed, Emoji, Mention, MessageId, expand_shortcodes, parse_command,
+    CommandAction, Composed, Emoji, Mention, MessageId, PersonalDataChoice, expand_shortcodes,
+    parse_command,
 };
 
 use crate::{emoji::EmojiStore, input::TextInput, people};
@@ -65,6 +66,9 @@ impl ChatView {
     }
 
     pub fn start_reply(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.may_write() {
+            return;
+        }
         self.activate_pane_of(index, cx);
         let Some(Row::Message(row)) = self.row_at(index) else {
             return;
@@ -82,6 +86,9 @@ impl ChatView {
         let Some(Row::Message(row)) = self.row_at(index) else {
             return;
         };
+        if !self.may_edit(row) {
+            return;
+        }
         let (id, text) = (row.id.clone(), row.plain.clone());
         if let Content::Poll(poll) = &row.content {
             let (question, answers) = (poll.question(), poll.answers());
@@ -92,7 +99,7 @@ impl ChatView {
     }
 
     pub fn edit_last(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.composer.read(cx).text().is_empty() {
+        if !self.may_write() || !self.composer.read(cx).text().is_empty() {
             return false;
         }
         let Some(row) = last_own_message(self.active_rows()) else {
@@ -167,6 +174,9 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.may_write() {
+            return;
+        }
         let mention = Mention::User {
             user_id: user_id.into(),
             name: self.display_name(user_id).unwrap_or_else(|| name.into()),
@@ -186,12 +196,46 @@ impl ChatView {
         cx.notify();
     }
 
+    pub fn send_files(
+        &mut self,
+        composer: &Entity<TextInput>,
+        choice: Option<PersonalDataChoice>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let body = composer.read(cx).text().trim().to_string();
+        let tone = cx.global::<EmojiStore>().settings().skin_tone;
+        let body = expand_shortcodes(&body, tone).unwrap_or(body);
+        let mut files = self.take_pending();
+        if files.len() == 1 && matches!(self.compose, Compose::New) {
+            self.send_file(files.remove(0), choice, Some(body));
+        } else {
+            if !body.is_empty() {
+                let mentions = self.take_mentions();
+                match std::mem::replace(&mut self.compose, Compose::New) {
+                    Compose::Reply { id, .. } => self.send_text(body, Some(id), mentions),
+                    _ => self.send_text(body, None, mentions),
+                }
+            }
+            self.send_files_together(files, choice);
+        }
+        self.compose = Compose::New;
+        self.release_bar(MESSAGE_WAIT, cx);
+        self.completion = None;
+        composer.update(cx, |composer, cx| composer.clear(window, cx));
+        self.send_typing(false);
+        cx.notify();
+    }
+
     pub fn send(
         &mut self,
         composer: &Entity<TextInput>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.may_write() {
+            return;
+        }
         if self.recording.is_some() {
             self.send_recording(cx);
             return;
@@ -206,29 +250,9 @@ impl ChatView {
             if self.send_after_probe {
                 return;
             }
-            let tone = cx.global::<EmojiStore>().settings().skin_tone;
-            let body = expand_shortcodes(&body, tone).unwrap_or(body);
-            let mut files = self.take_pending();
-            if files.len() == 1 && matches!(self.compose, Compose::New) {
-                self.send_file(files.remove(0), Some(body));
-            } else {
-                if !body.is_empty() {
-                    let mentions = self.take_mentions();
-                    match std::mem::replace(&mut self.compose, Compose::New) {
-                        Compose::Reply { id, .. } => self.send_text(body, Some(id), mentions),
-                        _ => self.send_text(body, None, mentions),
-                    }
-                }
-                for file in files {
-                    self.send_file(file, None);
-                }
+            if let Some(choice) = self.personal_choice(composer, cx) {
+                self.send_files(composer, choice, window, cx);
             }
-            self.compose = Compose::New;
-            self.release_bar(MESSAGE_WAIT, cx);
-            self.completion = None;
-            composer.update(cx, |composer, cx| composer.clear(window, cx));
-            self.send_typing(false);
-            cx.notify();
             return;
         }
         self.completion = None;
@@ -239,6 +263,10 @@ impl ChatView {
             (_, Composed::Message(message)) => message.to_string(),
             (_, Composed::Invalid(hint)) => {
                 self.command_failed(hint, cx);
+                return;
+            }
+            (_, Composed::Command(_)) if !self.may_run(&body) => {
+                self.command_failed("You don't have permission to do that in this room.", cx);
                 return;
             }
             (_, Composed::Command(CommandAction::Poll(question))) => {

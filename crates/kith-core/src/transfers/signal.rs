@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::one_line::one_line;
+use crate::{calls::Note, one_line::one_line};
 
 pub(super) const EVENT_TYPE: &str = "dev.kith.transfer";
 const MAX_NAME_BYTES: usize = 180;
@@ -22,8 +22,13 @@ pub(super) enum Step {
         name: String,
         size: u64,
         sent_ms: u64,
+        #[serde(default)]
+        relay: Note,
     },
-    Accept,
+    Accept {
+        #[serde(default)]
+        relay: Note,
+    },
     Call(Description),
     Answer(Description),
     End,
@@ -33,6 +38,8 @@ pub(super) enum Step {
 pub(super) struct Description {
     pub sdp: String,
     pub candidates: Vec<String>,
+    #[serde(default)]
+    pub relay: Note,
 }
 
 pub(super) fn safe_name(name: &str) -> String {
@@ -102,10 +109,15 @@ mod tests {
                 name: "cat.png".into(),
                 size: 5,
                 sent_ms: 1,
+                relay: Note::default(),
             },
         };
         let json = serde_json::to_value(&offer).unwrap();
         assert_eq!(json["step"], "offer");
         assert_eq!(serde_json::from_value::<Signal>(json).unwrap(), offer);
+        let older = r#"{ "id": "a", "step": "accept" }"#;
+        let relay = Note::default();
+        let accept = serde_json::from_str::<Signal>(older).unwrap().step;
+        assert_eq!(accept, Step::Accept { relay });
     }
 }

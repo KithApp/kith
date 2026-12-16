@@ -10,7 +10,7 @@ enum GifView: CaseIterable {
         switch self {
         case .favorites: "Favorites"
         case .recent: "Recent"
-        case .search: "KLIPY"
+        case .search: "Klipy"
         }
     }
 
@@ -36,7 +36,7 @@ func gifOf(_ image: CoreImage) -> ChatGif {
 }
 
 func gifIn(_ message: Message, _ linked: Gif?) -> ChatGif? {
-    guard message.id.sent else { return nil }
+    guard message.id.sent, message.media != .hidden else { return nil }
     if case .image(let image) = message.body { return gifOf(image) }
     return linked.map { ChatGif(url: $0.url, add: .setFavorite(gifs: [$0], favorite: true)) }
 }
@@ -86,11 +86,11 @@ final class GifModel {
         }
     }
 
-    func shown(_ view: GifView, _ query: String, _ tags: [UInt16]) -> [Gif] {
+    func shown(_ view: GifView, _ query: String, _ tag: UInt16?) -> [Gif] {
         switch view {
         case .favorites:
-            library?.filter(collection: .favorites, query: query, tags: tags, untagged: false) ?? []
-        case .recent: library?.filter(collection: .recent, query: query, tags: tags, untagged: false) ?? []
+            library?.filter(collection: .favorites, query: query, tag: tag, untagged: false) ?? []
+        case .recent: library?.filter(collection: .recent, query: query, tag: tag, untagged: false) ?? []
         case .search: found
         }
     }
@@ -119,14 +119,14 @@ final class GifModel {
     func random(_ tag: String) -> Gif? {
         guard let known = library else { return nil }
         let wanted = tag.trimmed
-        var tags: [UInt16] = []
+        var chosen: UInt16?
         if !wanted.isEmpty {
             guard let index = known.tags().firstIndex(where: {
                 $0.caseInsensitiveCompare(wanted) == .orderedSame
             }) else { return nil }
-            tags = [UInt16(clamping: index)]
+            chosen = UInt16(clamping: index)
         }
-        return known.filter(collection: .favorites, query: "", tags: tags, untagged: false).randomElement()
+        return known.filter(collection: .favorites, query: "", tag: chosen, untagged: false).randomElement()
     }
 
     func importLibrary(_ path: String) {
@@ -154,7 +154,7 @@ final class GifModel {
         added = nil
         toasts.info(
             favorite.gif.encrypted?.synced == false
-                ? "Added to favorites on this phone only. It is gone when you log out."
+                ? "Favorite on this device only. It is gone when you log out."
                 : "Added to favorites."
         )
     }

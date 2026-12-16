@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.core.MediaRef
 import dev.alessiodam.kith.state.LocalAvatars
+import dev.alessiodam.kith.state.LocalPreferences
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Shapes
@@ -33,9 +34,14 @@ private val PresenceBorder = 2.dp
 private val PresenceOffset = 3.dp
 private val TagSize = 14.dp
 private const val TAG_LETTERS = 2
+private const val CIRCLE_EDGE = 0.146f
 
 @Composable
 fun fixedSize(size: Dp): TextUnit = with(LocalDensity.current) { size.toSp() }
+
+@Composable
+fun avatarShape(): Shape =
+    if (LocalPreferences.current?.now?.roundAvatars == true) CircleShape else Shapes.Small
 
 @Composable
 fun Avatar(
@@ -43,7 +49,7 @@ fun Avatar(
     media: MediaRef?,
     size: Dp,
     modifier: Modifier = Modifier,
-    shape: Shape = Shapes.Small,
+    shape: Shape = avatarShape(),
     presence: Color? = null,
     around: Color = Palette.Background,
 ) {
@@ -51,10 +57,11 @@ fun Avatar(
     Box(modifier.size(size)) {
         Picture(picture, Palette.sender(seed), shape, size)
         presence?.let {
+            val offset = if (shape == CircleShape) PresenceSize / 2 - size * CIRCLE_EDGE else PresenceOffset
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(PresenceOffset, PresenceOffset)
+                    .offset(offset, offset)
                     .size(PresenceSize)
                     .background(it, CircleShape)
                     .border(PresenceBorder, around, CircleShape),
@@ -100,7 +107,7 @@ fun avatarPicture(media: MediaRef?, size: Dp): ImageBitmap? {
     val pixels = with(LocalDensity.current) { size.roundToPx() }
     val picture = avatars.get(media, pixels)
     if (picture == null) {
-        LaunchedEffect(media, pixels) { avatars.load(media, pixels) }
+        LaunchedEffect(media, pixels, avatars.round) { avatars.load(media, pixels) }
     }
     return picture
 }

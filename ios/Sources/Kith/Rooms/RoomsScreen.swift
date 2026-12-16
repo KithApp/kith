@@ -51,7 +51,7 @@ struct RoomsScreen: View {
             switcher: { state.page = .find },
             newMessage: { state.page = .find },
             profile: { state.show(.status) },
-            settings: { state.page = .settings },
+            settings: { state.openSettings() },
             encryption: { recovery in
                 switch recovery {
                 case .incomplete: state.show(.unlock)
@@ -70,11 +70,11 @@ private struct SidebarHeader: View {
     var body: some View {
         let inSpace = view.space != nil
         Header(view.title, background: Palette.surface, onTitle: inSpace ? actions.spaceMenu : nil) {
-            IconButton(Icons.search, "Go to a room or person", onClick: actions.switcher)
+            IconButton(Icons.search, "Find a room or person", onClick: actions.switcher)
             if inSpace {
                 IconButton(Icons.more, "Space menu", onClick: actions.spaceMenu)
             } else {
-                IconButton(Icons.add, "New message", onClick: actions.newMessage)
+                IconButton(Icons.add, "Join a room or message someone", onClick: actions.newMessage)
             }
         }
     }
@@ -178,7 +178,7 @@ private struct UserPanel: View {
             .frame(maxWidth: .infinity, minHeight: Sizes.header, alignment: .leading)
             .pressable(action: actions.profile)
             .accessibilityElement(children: .combine)
-            .accessibilityHint("Open your profile")
+            .accessibilityHint("Change your status, profile or account")
             .accessibilityAddTraits(.isButton)
             IconButton(Icons.settings, "Settings", onClick: actions.settings)
         }

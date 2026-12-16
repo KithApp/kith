@@ -37,6 +37,7 @@ import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.Separator
 import dev.alessiodam.kith.ui.SwitchRow
 import dev.alessiodam.kith.ui.Text
+import dev.alessiodam.kith.ui.avatarShape
 
 private val PortraitSize = 88.dp
 
@@ -47,7 +48,7 @@ fun ProfilePage(state: AppState, back: () -> Unit) {
     val editor = state.people.editor
     val client = state.client
     val changes = editor.changes()
-    SettingsPage("Profile", null, back, bottom = {
+    SettingsPage("Profile", "How other people see you. Your name and picture are public on your homeserver.", back, bottom = {
         if (changes.isNotEmpty()) {
             SaveBar(editor::reset) { if (editor.check()) changes.forEach(client::profile) }
         }
@@ -109,9 +110,9 @@ private fun OwnPicture(state: AppState, own: OwnProfile, editable: Boolean) {
     val pick = rememberPicturePicker(state) { send(AvatarChange.Set(it)) }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         val change = Modifier
-            .clip(Shapes.Small)
+            .clip(avatarShape())
             .clickable(role = Role.Button, onClick = pick)
-            .semantics { contentDescription = "Change your picture" }
+            .semantics { contentDescription = "Change picture" }
         Avatar(own.userId, own.avatar, PortraitSize, if (editable) change else Modifier)
         if (editable && own.avatar != null) {
             Box(

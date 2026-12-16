@@ -1,4 +1,5 @@
 use std::{
+    io::Read,
     path::Path,
     sync::{
         Arc,
@@ -11,9 +12,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::{
     fs::File,
-    io::{AsyncReadExt, AsyncWriteExt, BufWriter},
+    io::{AsyncWriteExt, BufWriter},
     sync::mpsc::UnboundedReceiver,
 };
+
+use crate::personal_data::Outgoing;
 
 const CHUNK_BYTES: usize = 64 * 1024;
 const WINDOW_BYTES: u64 = 8 * 1024 * 1024;
@@ -139,11 +142,14 @@ impl<F: Fn(u64)> Progress<F> {
 
 pub(super) async fn send(
     mut pipe: Pipe,
-    path: &Path,
-    size: u64,
+    file: &Outgoing,
     progress: impl Fn(u64),
 ) -> Result<(), Problem> {
-    let mut file = File::open(path).await.map_err(|_| Problem::CantRead)?;
+    let size = file.size();
+    let mut file = file
+        .open()
+        .map_err(|_| Problem::CantRead)?
+        .ok_or(Problem::Changed)?;
     let mut progress = Progress {
         report: progress,
         last: None,
@@ -159,7 +165,14 @@ pub(super) async fn send(
             }
             progress.at(confirmed);
         }
-        let length = file.read(&mut chunk).await.map_err(|_| Problem::CantRead)?;
+        let length;
+        (file, chunk, length) = tokio::task::spawn_blocking(move || {
+            let length = file.read(&mut chunk);
+            (file, chunk, length)
+        })
+        .await
+        .map_err(|_| Problem::CantRead)?;
+        let length = length.map_err(|_| Problem::CantRead)?;
         if length == 0 {
             break;
         }
@@ -295,6 +308,10 @@ mod tests {
         folder
     }
 
+    async fn outgoing(path: &Path) -> Outgoing {
+        Outgoing::new(path.into(), "send", None).await.unwrap()
+    }
+
     #[tokio::test]
     async fn a_file_larger_than_the_window_arrives_whole() {
         let folder = folder("whole");
@@ -305,8 +322,9 @@ mod tests {
         std::fs::write(&from, &bytes).unwrap();
         let size = bytes.len() as u64;
         let (left, right) = pipes();
+        let offered = outgoing(&from).await;
         let (sent, received) = tokio::join!(
-            send(left, &from, size, |_| {}),
+            send(left, &offered, |_| {}),
             receive(right, &part, &to, size, |_| {})
         );
         assert_eq!((sent, received), (Ok(()), Ok(())));
@@ -337,9 +355,11 @@ mod tests {
     async fn a_file_that_grew_after_the_offer_is_not_sent() {
         let folder = folder("grew");
         let from = folder.join("a");
+        std::fs::write(&from, b"one").unwrap();
+        let offered = outgoing(&from).await;
         std::fs::write(&from, b"longer").unwrap();
         let (left, _right) = pipes();
-        assert_eq!(send(left, &from, 3, |_| {}).await, Err(Problem::Changed));
+        assert_eq!(send(left, &offered, |_| {}).await, Err(Problem::Changed));
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

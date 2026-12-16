@@ -16,7 +16,8 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::one_line::name_or;
 use crate::{
-    Error, Event, MediaRef, Network, Person, avatar, ignored, networks, one_line, spaces, working,
+    Error, Event, MediaRef, Network, Person, avatar, ignored, media_previews, networks, one_line,
+    spaces, working,
 };
 
 const PEOPLE_LIMIT: u64 = 30;
@@ -243,7 +244,8 @@ fn public_room(chunk: PublicRoomsChunk) -> PublicRoom {
         alias,
         topic: one_line(&chunk.topic.unwrap_or_default()).into(),
         members: chunk.num_joined_members.into(),
-        avatar: avatar::media_ref(chunk.avatar_url.as_deref()),
+        avatar: avatar::media_ref(chunk.avatar_url.as_deref())
+            .filter(|_| media_previews::shows_picture_of(Some(chunk.join_rule.as_str()))),
         is_space: chunk.room_type == Some(RoomType::Space),
     }
 }

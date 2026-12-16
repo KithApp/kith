@@ -9,9 +9,9 @@ use std::{
 use tokio::sync::{Notify, mpsc::UnboundedSender};
 
 use crate::{
-    AccountCommand, AdminCommand, EmojiCommand, Event, ExploreCommand, IdentityCommand,
-    MembershipChange, NotificationCommand, PolicyCommand, ProfileCommand, RoomCommand,
-    SecurityCommand, ServerCommand,
+    AccountCommand, AdminCommand, EmailCommand, EmojiCommand, Event, ExploreCommand,
+    IdentityCommand, MembershipChange, NotificationCommand, PolicyCommand, ProfileCommand,
+    RoomCommand, SecurityCommand, ServerCommand,
 };
 
 const PATIENCE: Duration = Duration::from_millis(400);
@@ -177,6 +177,15 @@ impl Labelled for AdminCommand {
     }
 }
 
+impl Labelled for EmailCommand {
+    fn label(&self) -> Option<&'static str> {
+        match self {
+            Self::Load => None,
+            Self::Set { .. } => Some("Saving"),
+        }
+    }
+}
+
 impl Labelled for IdentityCommand {
     fn label(&self) -> Option<&'static str> {
         match self {
@@ -184,7 +193,7 @@ impl Labelled for IdentityCommand {
             Self::Enter(_) => Some("Reading the terms"),
             Self::Accept => Some("Connecting"),
             Self::Disconnect => Some("Disconnecting"),
-            Self::InviteEmail { .. } => Some("Sending the invite"),
+            Self::InviteEmail { .. } | Self::InvitePhone { .. } => Some("Sending the invite"),
             Self::Publish(_) | Self::PublishPhone { .. } => Some("Publishing"),
             Self::Unpublish(_) => Some("Removing"),
         }
@@ -195,12 +204,14 @@ impl Labelled for RoomCommand {
     fn label(&self) -> Option<&'static str> {
         match self {
             Self::Preview(_) => Some("Looking up the address"),
+            Self::FindDate { .. } => Some("Looking for the date"),
             Self::Forget(_) | Self::RemoveAddress { .. } => Some("Removing"),
             Self::Upgrade { .. } => Some("Upgrading the room"),
             Self::AddAddress { .. } => Some("Adding the address"),
             Self::SetMainAddress { .. }
             | Self::SetListed { .. }
             | Self::SetServerAccess { .. }
+            | Self::SetPolicyServer { .. }
             | Self::SavePlaces(_)
             | Self::SetPlace { .. } => Some("Saving"),
             Self::MakeLink { .. } => Some("Making the link"),
@@ -210,6 +221,7 @@ impl Labelled for RoomCommand {
             | Self::LoadVersions
             | Self::LoadAddresses(_)
             | Self::LoadServerAccess(_)
+            | Self::LoadPolicyServer(_)
             | Self::Peek { .. }
             | Self::SetMarkedUnread { .. } => None,
         }
@@ -293,7 +305,8 @@ impl Labelled for SecurityCommand {
             Self::ChangeRecoveryKey => Some("Making a new recovery key"),
             Self::ResetEncryption { .. } => Some("Resetting encryption"),
             Self::RenameDevice { .. } => Some("Renaming"),
-            Self::SignOut { .. } => Some("Signing out the device"),
+            Self::SignOut { .. } => Some("Logging out the device"),
+            Self::MakeLoginCode => Some("Making a login code"),
             Self::VerifyOwnDevice(_) | Self::VerifyUser(_) | Self::Accept(_) => {
                 Some("Starting the verification")
             }

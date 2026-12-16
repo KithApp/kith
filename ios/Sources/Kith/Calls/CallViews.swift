@@ -19,10 +19,10 @@ struct CallScreen: View {
                     state.placeName(call.roomId),
                     back: { model.show(false) },
                     backIcon: Icons.chevronDown,
-                    backLabel: "Make the call small",
+                    backLabel: "Close call view",
                     actions: {
                         if call.camera { IconButton(Icons.replay, "Switch the camera") { device.flipCamera() } }
-                        IconButton(Icons.message, "Open the chat") {
+                        IconButton(Icons.message, "Show chat") {
                             model.show(false)
                             state.page = nil
                             state.openRoom(call.roomId)

@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import dev.alessiodam.kith.calls.joinCall
 import dev.alessiodam.kith.calls.rememberMicrophone
 import dev.alessiodam.kith.core.Message
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.members.MembersPane
 import dev.alessiodam.kith.members.memberRows
 import dev.alessiodam.kith.search.SearchPane
@@ -23,6 +24,7 @@ import dev.alessiodam.kith.state.ChatModel
 import dev.alessiodam.kith.state.Overlay
 import dev.alessiodam.kith.state.Page
 import dev.alessiodam.kith.state.Side
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.state.closeRoom
 import dev.alessiodam.kith.state.shownName
 import dev.alessiodam.kith.theme.Icons
@@ -101,13 +103,16 @@ private fun VoiceButton(state: AppState, chat: ChatModel) {
     val id = chat.room.id
     val people = (state.rooms.room(id) ?: chat.room).callMembers.size
     val here = state.call.state?.roomId == id
+    if (!here && !chat.room.rights.allows(RoomRights::call)) {
+        return
+    }
     if (people > 0) {
         Line("$people", style = LocalType.current.small, color = Palette.Live)
     }
     IconButton(
         Icons.Phone,
         when {
-            here -> "Open the call"
+            here -> "Call view"
             people == 0 -> "Join voice"
             people == 1 -> "Join voice, 1 person is in the call"
             else -> "Join voice, $people people are in the call"
@@ -145,6 +150,7 @@ private fun MembersOf(state: AppState, chat: ChatModel) {
         rows,
         search,
         chat::closeSide,
-        { state.page = Page.Invite(chat.room.id) },
+        { state.page = Page.Invite(chat.room.id) }
+            .takeIf { chat.room.rights.allows(RoomRights::invite) },
     ) { state.openProfile(it.userId, it.name, it.avatar) }
 }

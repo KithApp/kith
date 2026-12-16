@@ -14,16 +14,21 @@ import androidx.compose.ui.Modifier
 import dev.alessiodam.kith.chat.trimmed
 import dev.alessiodam.kith.core.EventLevel
 import dev.alessiodam.kith.core.LevelSlot
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.settings.Group
 import dev.alessiodam.kith.settings.SaveField
 import dev.alessiodam.kith.settings.SettingsPage
 import dev.alessiodam.kith.state.AppState
+import dev.alessiodam.kith.state.allows
+import dev.alessiodam.kith.theme.LocalType
+import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.ButtonKind
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Keyboards
+import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.ListRow
 import dev.alessiodam.kith.ui.Note
 
@@ -39,14 +44,18 @@ fun EventLevelsPage(state: AppState, model: ManageModel, back: () -> Unit) {
             Note("Loading the levels.")
             return@SettingsPage
         }
+        val own = model.roles?.ownLevel
+        val editable = { level: Long ->
+            model.rights.allows(RoomRights::setPowerLevels) && (own == null || level <= own)
+        }
         val set = { slot: LevelSlot ->
             { level: Long -> model.send(ServerCommand.SetEventLevel(model.id, slot, level)) }
         }
         Note("Members have level 0, moderators 50, admins 100.")
         Group("Everything else") {
-            LevelRow("Messages of any other type", levels.messages, levels.canEdit, onSet = set(LevelSlot.Messages))
-            LevelRow("Settings of any other type", levels.state, levels.canEdit, onSet = set(LevelSlot.State))
-            LevelRow("New members start with", levels.members, levels.canEdit, onSet = set(LevelSlot.Members))
+            LevelRow("Messages of any other type", levels.messages, editable(levels.messages), onSet = set(LevelSlot.Messages))
+            LevelRow("Settings of any other type", levels.state, editable(levels.state), onSet = set(LevelSlot.State))
+            LevelRow("New members start with", levels.members, editable(levels.members), onSet = set(LevelSlot.Members))
         }
         Group("Single event types") {
             levels.events.forEach { entry: EventLevel ->
@@ -55,7 +64,7 @@ fun EventLevelsPage(state: AppState, model: ManageModel, back: () -> Unit) {
                 LevelRow(
                     title ?: entry.event,
                     entry.level,
-                    levels.canEdit,
+                    editable(entry.level),
                     detail = entry.event.takeIf { title != null },
                     onReset = {
                         model.send(ServerCommand.SetEventLevel(model.id, slot, null))
@@ -63,7 +72,7 @@ fun EventLevelsPage(state: AppState, model: ManageModel, back: () -> Unit) {
                     onSet = set(slot),
                 )
             }
-            if (levels.canEdit) {
+            if (model.rights.allows(RoomRights::setPowerLevels)) {
                 AddEventType { event, level -> set(LevelSlot.Event(event))(level) }
             }
         }
@@ -88,7 +97,7 @@ private fun AddEventType(onAdd: (String, Long) -> Unit) {
         onAdd(event.trimmed(), it.toLong())
         event.clearText()
     }, accept = "Add", keyboard = Keyboards.Number) {
-        if (event.trimmed().isEmpty()) "Enter the event type first." else levelProblem(it)
+        if (event.trimmed().isEmpty()) "Fill in an event type and a whole number." else levelProblem(it)
     }
 }
 
@@ -104,11 +113,15 @@ private fun LevelRow(
     var open by remember { mutableStateOf(false) }
     ListRow(title, detail = detail) {
         if (onReset != null && editable) {
-            Button("Default", onReset, kind = ButtonKind.Quiet)
+            Button("Use the default", onReset, kind = ButtonKind.Quiet)
         }
-        Button("$level", { open = !open }, enabled = editable)
+        if (editable) {
+            Button("$level", { open = !open })
+        } else {
+            Line("$level", style = LocalType.current.label, color = Palette.Muted)
+        }
     }
-    if (open) {
+    if (open && editable) {
         SaveField("Level", {
             open = false
             onSet(it.toLong())

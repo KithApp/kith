@@ -11,7 +11,7 @@ impl Error {
             Error::Matrix { action, message } => {
                 format!("Couldn't {action}. {}", detail(message))
             }
-            Error::Refused { .. } => self.to_string(),
+            Error::Refused { .. } | Error::TooLarge { .. } => self.to_string(),
             Error::NoDataDirectory => "Couldn't find a folder to store your data in.".into(),
             Error::Storage(_) => {
                 "Couldn't read or write local files. Check your disk space.".into()

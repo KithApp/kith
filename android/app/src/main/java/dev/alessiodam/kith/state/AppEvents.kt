@@ -32,6 +32,7 @@ class AppEvents(private val state: AppState) {
 
     fun inOrder(event: Event): Boolean {
         when (event) {
+            is Event.TimelineFocus -> state.chatOf(event.roomId)?.main?.focused(event.eventId)
             is Event.Timeline -> state.chatOf(event.roomId)?.main?.timelineChanged(event.changes)
             is Event.UnreadStart -> state.chatOf(event.roomId)?.main?.readUntil(event.readUntilMs)
             is Event.Thread -> state.chat?.threadEvent(event.value)
@@ -130,9 +131,9 @@ class AppEvents(private val state: AppState) {
             }
             is Event.Gifs -> {
                 state.gifs.handle(event.value)
-                (event.value as? GifEvent.Embed)?.let { state.previews.embedLoaded(it.url, it.embed) }
+                (event.value as? GifEvent.Embed)?.let { state.previews.embedLoaded(it.link, it.embed) }
             }
-            is Event.LinkPreview -> state.previews.linkPreviewed(event.url, event.preview)
+            is Event.LinkPreview -> state.previews.linkPreviewed(event.link, event.preview)
             is Event.Message -> when (val answer = event.value) {
                 is MessageEvent.Edits -> state.edits = answer.revisions
                 is MessageEvent.EditsFailed ->
@@ -172,7 +173,9 @@ class AppEvents(private val state: AppState) {
             is Event.Rooms -> {
                 state.rooms.roomsChanged(event.value)
                 state.manage?.let { open ->
-                    if (event.value.any { (it as? RoomChange.Set)?.value?.id == open.id }) open.roomChanged()
+                    if (event.value.any { (it as? RoomChange.Set)?.value?.id == open.id }) {
+                        open.roomChanged(state.rooms.room(open.id)?.rights)
+                    }
                 }
                 state.chat?.let { open ->
                     state.rooms.room(open.room.id)?.let { open.room = it }
@@ -185,8 +188,12 @@ class AppEvents(private val state: AppState) {
                 state.rules = event.value
                 state.rooms.rulesChanged(event.value)
             }
+            is Event.ServerFeatures -> state.features = event.value
+            is Event.Emails -> state.settings.emails(event.value)
+            is Event.MediaPreviews -> state.mediaPreviews = event.value
             is Event.People -> state.directory.known = event.value
             is Event.Inbox -> state.inbox.loaded(event.id, event.page)
+            is Event.InboxChanged -> state.inbox.changed(event.id, event.changes)
             is Event.Profile -> state.rooms.update { view ->
                 view.copy(
                     own = view.own?.copy(
@@ -237,11 +244,10 @@ class AppEvents(private val state: AppState) {
 
     private fun connectionChanged(connection: Connection) {
         val online = connection == Connection.ONLINE
+        if (online) {
+            state.loadPicturesAgain()
+        }
         if (online && state.rooms.view.connection != Connection.ONLINE) {
-            state.avatars.forgetFailed()
-            state.emoji.images.forgetFailed()
-            state.gifs.previews.forgetFailed()
-            state.pictures.forgetFailed()
             state.chat?.let { client.loadMembers(it.room.id) }
         }
         state.rooms.update { it.copy(connection = connection) }
@@ -256,7 +262,6 @@ class AppEvents(private val state: AppState) {
             is AccountEvent.Support -> state.support = event.value
             is AccountEvent.Details, AccountEvent.PasswordChanged -> state.settings.account(event)
             is AccountEvent.Failed -> if (!state.locked) state.failed(event.value)
-            else -> Unit
         }
     }
 
@@ -268,7 +273,6 @@ private fun Event.roomId(): String? = when (this) {
     is Event.Members -> roomId
     is Event.Pins -> roomId
     is Event.PinnedTimeline -> roomId
-    is Event.TimelineFocus -> roomId
     is Event.NewerLoaded -> roomId
     is Event.Typing -> roomId
     else -> null

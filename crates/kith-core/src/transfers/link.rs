@@ -17,7 +17,6 @@ use livekit::webrtc::{
     },
     session_description::{SdpType, SessionDescription},
 };
-use matrix_sdk::Client;
 use tokio::sync::{
     mpsc::{self, UnboundedReceiver, UnboundedSender},
     watch,
@@ -27,7 +26,7 @@ use super::{
     flow::{Packet, Pipe, Problem, Queue},
     signal::Description,
 };
-use crate::calls::{ice_servers, offers_hiding};
+use crate::calls::{Note, Relays};
 
 const LABEL: &str = "file";
 const ONLY_MID: &str = "0";
@@ -50,14 +49,13 @@ pub(super) struct Link {
 }
 
 impl Link {
-    pub async fn new(client: &Client, hides_address: bool) -> Result<Self, Problem> {
-        let ice_servers = ice_servers(client).await;
-        if hides_address && !offers_hiding(&ice_servers) {
+    pub fn new(relays: &Relays) -> Result<Self, Problem> {
+        if !relays.can_hide() {
             return Err(Problem::NoRelay);
         }
         let mut configuration = RtcConfiguration::default();
-        configuration.ice_servers = ice_servers;
-        if hides_address {
+        configuration.ice_servers = relays.servers().to_vec();
+        if relays.hides() {
             configuration.ice_transport_type = IceTransportsType::Relay;
         }
         Self::with(configuration)
@@ -170,7 +168,11 @@ impl Link {
         while let Ok(candidate) = self.candidates.try_recv() {
             candidates.push(candidate);
         }
-        Ok(Description { sdp, candidates })
+        Ok(Description {
+            sdp,
+            candidates,
+            relay: Note::default(),
+        })
     }
 
     pub async fn open(&mut self) -> Result<Pipe, Problem> {
@@ -223,6 +225,19 @@ fn follow(
 #[cfg(test)]
 mod tests {
     use super::{super::flow, *};
+    use crate::personal_data::Outgoing;
+
+    #[tokio::test]
+    async fn a_hidden_address_without_an_own_relay_never_shows() {
+        assert!(matches!(
+            Link::new(&Relays::new(Vec::new(), true, true)),
+            Err(Problem::NoRelay)
+        ));
+        let mut configuration = RtcConfiguration::default();
+        configuration.ice_transport_type = IceTransportsType::Relay;
+        let offer = Link::with(configuration).unwrap().call().await.unwrap();
+        assert!(offer.candidates.is_empty() && !offer.sdp.contains("a=candidate"));
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_file_crosses_a_real_connection() {
@@ -237,9 +252,10 @@ mod tests {
         let offer = sender.call().await.unwrap();
         let answer = receiver.answer(&offer).await.unwrap();
         sender.accept(&answer, SdpType::Answer).await.unwrap();
+        let outgoing = Outgoing::new(from, "send", None).await.unwrap();
         let sending = async {
             let pipe = sender.open().await?;
-            let sent = flow::send(pipe, &from, size, |_| {}).await;
+            let sent = flow::send(pipe, &outgoing, |_| {}).await;
             drop(sender);
             sent
         };

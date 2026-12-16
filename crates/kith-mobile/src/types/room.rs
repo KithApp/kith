@@ -61,6 +61,9 @@ choice! {
         SetListed { room_id: String, listed: bool },
         LoadServerAccess(value: String),
         SetServerAccess { room_id: String, access: ServerAccess },
+        LoadPolicyServer(value: String),
+        SetPolicyServer { room_id: String, server: Option<String> },
+        FindDate { room_id: String, from_ms: u64, until_ms: u64 },
         MakeLink { room_id: String, event_id: Option<String> },
         Report { target: ReportTarget, reason: String },
     }
@@ -75,6 +78,8 @@ choice! {
         Upgraded { room_id: String, replacement: String },
         Addresses { room_id: String, addresses: Addresses },
         ServerAccess { room_id: String, access: ServerAccess },
+        PolicyServer { room_id: String, server: Option<String> },
+        DateFound { room_id: String, found: DateAnswer },
         Link(value: String),
         Reported,
         Failed(value: Problem),
@@ -113,6 +118,42 @@ choice! {
         Knocked,
         Left,
         Banned,
+    }
+}
+
+record! {
+    both RoomRights {
+        send_messages: bool,
+        send_stickers: bool,
+        send_polls: bool,
+        vote: bool,
+        end_polls: bool,
+        react: bool,
+        redact_own: bool,
+        redact_others: bool,
+        pin: bool,
+        mention_room: bool,
+        call: bool,
+        invite: bool,
+        kick: bool,
+        ban: bool,
+        unban: bool,
+        set_name: bool,
+        set_topic: bool,
+        set_avatar: bool,
+        set_encryption: bool,
+        set_access: bool,
+        set_guests: bool,
+        set_history: bool,
+        set_addresses: bool,
+        set_server_access: bool,
+        set_policy_server: bool,
+        set_power_levels: bool,
+        set_custom_roles: bool,
+        upgrade: bool,
+        manage_rooms: bool,
+        edit_emoji: bool,
+        edit_sounds: bool,
     }
 }
 

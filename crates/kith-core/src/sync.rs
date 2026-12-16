@@ -8,8 +8,11 @@ use futures_util::{Stream, StreamExt};
 use matrix_sdk::{
     Client, SessionChange, config::RequestConfig, ruma::api::client::account::whoami,
 };
-use matrix_sdk_ui::sync_service::{State, SyncService};
-use tokio::sync::{broadcast::error::RecvError, mpsc::UnboundedSender};
+use matrix_sdk_ui::{
+    room_list_service::{self, RoomListService},
+    sync_service::{State, SyncService},
+};
+use tokio::sync::{broadcast::error::RecvError, mpsc::UnboundedSender, watch};
 
 use crate::{
     Event, awake,
@@ -29,6 +32,29 @@ pub enum Connection {
     Offline,
     Failing,
     Locked,
+}
+
+#[derive(Clone)]
+pub(crate) struct Reachable(watch::Receiver<bool>);
+
+impl Reachable {
+    pub fn watch(service: &RoomListService) -> Self {
+        let is_running = |state| state == room_list_service::State::Running;
+        let mut states = service.state();
+        let (sender, receiver) = watch::channel(is_running(states.next_now()));
+        tokio::spawn(async move {
+            while let Some(state) = states.next().await {
+                if sender.send(is_running(state)).is_err() {
+                    return;
+                }
+            }
+        });
+        Self(receiver)
+    }
+
+    pub async fn wait(&mut self) -> Option<()> {
+        self.0.wait_for(|running| *running).await.ok().map(drop)
+    }
 }
 
 pub(crate) async fn supervise(

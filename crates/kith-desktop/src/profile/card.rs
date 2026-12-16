@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui::{Div, FontWeight, Pixels, Point, SharedString, div, prelude::*, px, rgb};
 use jiff::{Timestamp, tz::TimeZone};
-use kith_core::{Role, UserCard};
+use kith_core::{MutualRoom, Role, UserCard};
 
 use crate::{
     avatar::{Avatar, Avatars},
@@ -35,6 +35,7 @@ pub struct CardView {
     member_since: Option<SharedString>,
     mutual_servers: Option<SharedString>,
     mutual_direct: Option<SharedString>,
+    pub mutual_rooms: Vec<MutualRoom>,
 }
 
 pub struct OpenCard {
@@ -58,6 +59,7 @@ impl CardView {
             member_since: None,
             mutual_servers: None,
             mutual_direct: None,
+            mutual_rooms: Vec::new(),
         }
     }
 
@@ -94,6 +96,7 @@ impl CardView {
                 .and_then(|since| time::date(since, zone)),
             mutual_servers: listed(&card.mutual_servers),
             mutual_direct: listed(&card.mutual_direct),
+            mutual_rooms: card.mutual_rooms.clone().unwrap_or_default(),
             ..Self::placeholder(&card.user_id, name, avatar)
         }
     }

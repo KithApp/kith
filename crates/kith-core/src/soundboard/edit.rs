@@ -4,13 +4,13 @@ use serde_json::{Value, json};
 use crate::{
     Error, account_data,
     emoji::{object_entry, shortcode_from_file_name, unique_shortcode},
-    room_state,
+    media, room_state,
 };
 
 use super::{
     SoundPlace,
     draft::Upload,
-    packs::{ENABLED_TYPES, ROOM_TYPES, WRITTEN, emoji},
+    packs::{ENABLED_TYPES, ROOM_TYPES, WRITTEN, WRITTEN_EVENT, emoji},
 };
 
 const ADD_ACTION: &str = "add the sound";
@@ -26,17 +26,12 @@ pub(super) async fn add(
     name: &str,
     symbol: Option<&str>,
 ) -> Result<(), Error> {
-    let size = upload.bytes.len();
-    let uploaded = client
-        .media()
-        .upload(&upload.kind, upload.bytes, None)
-        .await
-        .map_err(|error| Error::matrix(ADD_ACTION)(&error))?;
+    let stored = media::store(client, &upload.kind, upload.bytes, ADD_ACTION).await?;
     let mut sound = json!({
-        "url": uploaded.content_uri.to_string(),
+        "url": stored.url.to_string(),
         "info": {
             "mimetype": upload.kind.essence_str(),
-            "size": size,
+            "size": stored.size,
             "duration": upload.duration_ms,
         },
     });
@@ -129,7 +124,7 @@ async fn change(
     }
     let mut content = content.unwrap_or_else(|| json!({}));
     edit(&mut content);
-    room.send_state_event_raw(ROOM_TYPES[WRITTEN], &place.state_key, content)
+    room.send_state_event_raw(WRITTEN_EVENT, &place.state_key, content)
         .await
         .map(drop)
         .map_err(|error| Error::matrix(action)(&error))

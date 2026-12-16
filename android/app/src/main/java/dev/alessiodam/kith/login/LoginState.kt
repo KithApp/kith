@@ -58,7 +58,7 @@ class LoginState(
     init {
         if (ended != null && !ended.again) {
             notice =
-                "You are signed out of ${ended.userId}. The homeserver ended this session."
+                "You are logged out of ${ended.userId}. The homeserver ended this session."
         } else if (ended != null && homeserverOfSession != null) {
             busy = LoginBusy.Waiting
             client.discoverLogin(homeserverOfSession)
@@ -182,7 +182,7 @@ class LoginState(
         return when {
             again && secret.isEmpty() -> "Fill in the password."
             again -> null.also { client.loginAgain(secret) }
-            name.isEmpty() || secret.isEmpty() -> "Fill in the username and password."
+            name.isEmpty() || secret.isEmpty() -> "Fill in the username or email address, and the password."
             else -> null.also { client.login(server, name, secret) }
         }
     }

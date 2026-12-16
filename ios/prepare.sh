@@ -52,7 +52,7 @@ for font in IBMPlexMono-Regular IBMPlexSans-Italic IBMPlexSans-Medium IBMPlexSan
     update "../assets/fonts/$font.ttf" ".resources/$font.ttf"
 done
 update PrivacyInfo.xcprivacy .resources/PrivacyInfo.xcprivacy
-for sound in Ringtone Message Invite; do
+for sound in Ringtone Message Invite Mute Unmute Deafen Undeafen; do
     update "$sound.wav" ".resources/$sound.wav"
 done
 for picture in AppIcon Wordmark; do

@@ -2,11 +2,13 @@ use std::{collections::hash_map::Entry, ops::Range, sync::Arc};
 
 use gpui::{App, Context, Image, ImageFormat, ImageSource, RenderImage, prelude::*};
 use image::{Frame, imageops::FilterType};
+use kith_core::MediaRef;
 use rustc_hash::FxHashMap;
 
 use super::media::BLUR_SIZE;
 use super::{
     ChatView,
+    slides::SlideMedia,
     timeline::{Content, Row},
 };
 
@@ -128,6 +130,14 @@ impl ChatView {
             let Some(Row::Message(message)) = self.row_at(index) else {
                 continue;
             };
+            if let Content::Gallery(gallery) = &message.content {
+                let wanted: Vec<(MediaRef, bool)> =
+                    gallery.slides().filter_map(SlideMedia::thumbnail).collect();
+                for (media, thumbnail) in wanted {
+                    self.request_one(media, thumbnail, None);
+                }
+                continue;
+            }
             let (media, thumbnail, blurhash) = match &message.content {
                 Content::Image {
                     media,
@@ -141,13 +151,20 @@ impl ChatView {
                 },
                 _ => continue,
             };
-            if let Entry::Vacant(entry) = self.media.entries.entry((media.key.clone(), thumbnail)) {
-                entry.insert(MediaState::Loading);
-                if let Some(hash) = blurhash {
-                    self.media.blur(&media.key, &hash);
-                }
-                self.client.load_media(media, thumbnail);
+            self.request_one(media, thumbnail, blurhash);
+        }
+    }
+
+    fn request_one(&mut self, media: MediaRef, thumbnail: bool, blurhash: Option<Arc<str>>) {
+        if media.hidden {
+            return;
+        }
+        if let Entry::Vacant(entry) = self.media.entries.entry((media.key.clone(), thumbnail)) {
+            entry.insert(MediaState::Loading);
+            if let Some(hash) = blurhash {
+                self.media.blur(&media.key, &hash);
             }
+            self.client.load_media(media, thumbnail);
         }
     }
 

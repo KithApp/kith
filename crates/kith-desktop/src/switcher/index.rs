@@ -277,6 +277,7 @@ mod tests {
             is_space: false,
             is_voice: false,
             encrypted: false,
+            newcomers_read_history: false,
             unread_messages: 0,
             unread_mentions: 0,
             invited: false,
@@ -295,6 +296,7 @@ mod tests {
             topic: Arc::default(),
             joined_members: 0,
             parent_space: None,
+            rights: None,
         }
     }
 

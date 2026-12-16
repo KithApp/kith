@@ -1,5 +1,6 @@
 package dev.alessiodam.kith.settings
 
+import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,8 +12,11 @@ import dev.alessiodam.kith.core.AdminEvent
 import dev.alessiodam.kith.core.AdminUser
 import dev.alessiodam.kith.core.ClientInterface
 import dev.alessiodam.kith.core.Device
+import dev.alessiodam.kith.core.EmailAddress
+import dev.alessiodam.kith.core.EmailEvent
 import dev.alessiodam.kith.core.IdentityEvent
 import dev.alessiodam.kith.core.IdentityServer
+import dev.alessiodam.kith.core.LoginCode
 import dev.alessiodam.kith.core.Policies
 import dev.alessiodam.kith.core.Problem
 import dev.alessiodam.kith.core.QrLoginEvent
@@ -53,6 +57,8 @@ class SettingsModel(
     var protection by mutableStateOf<StorageProtection?>(null)
     var identity by mutableStateOf<IdentityServer?>(null)
         private set
+    var isAdmin by mutableStateOf(false)
+        private set
     var admin by mutableStateOf<AdminUser?>(null)
         private set
     var policies by mutableStateOf<Policies?>(null)
@@ -60,6 +66,11 @@ class SettingsModel(
     var qrOffered by mutableStateOf(false)
         private set
     var qr by mutableStateOf<QrLoginEvent?>(null)
+    var loginCode by mutableStateOf<ShownCode?>(null)
+        private set
+    private var wantsLoginCode = false
+    var emails by mutableStateOf<List<EmailAddress>?>(null)
+        private set
     var onKeysExported: (() -> Unit)? = null
 
     fun account(event: AccountEvent) {
@@ -74,6 +85,7 @@ class SettingsModel(
         when (event) {
             is AdminEvent.User -> admin = event.value
             is AdminEvent.Failed -> failed(event.value)
+            is AdminEvent.Status -> isAdmin = event.value
         }
     }
 
@@ -85,6 +97,7 @@ class SettingsModel(
             is IdentityEvent.Unpublished ->
                 toasts.info("${contactText(event.value)} is no longer on the identity server.")
             is IdentityEvent.EmailInvited -> toasts.info("Invited ${event.email}.")
+            is IdentityEvent.PhoneInvited -> toasts.info("Invited ${event.phone}.")
             is IdentityEvent.Failed -> failed(event.value)
         }
     }
@@ -119,6 +132,7 @@ class SettingsModel(
     fun security(event: SecurityEvent) {
         when (event) {
             is SecurityEvent.Devices -> devices = event.value
+            is SecurityEvent.LoginCode -> loginCodeArrived(event.value)
             is SecurityEvent.Keys -> {
                 keySaved = event.saved
                 keyBackup = event.backup
@@ -147,6 +161,33 @@ class SettingsModel(
             is SecurityEvent.ScanFrame -> Unit
             is SecurityEvent.Failed -> failed(event.value)
         }
+    }
+
+    fun emails(event: EmailEvent) = when (event) {
+        is EmailEvent.Addresses -> emails = event.value
+        is EmailEvent.Failed -> failed(event.value)
+    }
+
+    fun makeLoginCode() {
+        wantsLoginCode = true
+        client.security(SecurityCommand.MakeLoginCode)
+    }
+
+    fun hideLoginCode() {
+        loginCode = null
+    }
+
+    fun forgetLoginCode() {
+        wantsLoginCode = false
+        hideLoginCode()
+    }
+
+    private fun loginCodeArrived(made: LoginCode) {
+        if (wantsLoginCode) {
+            val lasts = made.expiresInMs.coerceAtMost(Int.MAX_VALUE.toULong()).toLong()
+            loginCode = ShownCode(made.code, SystemClock.elapsedRealtime() + lasts)
+        }
+        wantsLoginCode = false
     }
 
     private fun verificationChanged(next: Verification) {

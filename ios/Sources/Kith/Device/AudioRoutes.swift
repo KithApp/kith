@@ -22,8 +22,7 @@ final class AudioRoutes {
 
     func start(loud: Bool) {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .allowBluetoothA2DP])
-        try? session.setActive(true)
+        try? SoundSession.begin(.call)
         if loud { try? session.overrideOutputAudioPort(.speaker) }
         let center = NotificationCenter.default
         watching = [
@@ -43,7 +42,7 @@ final class AudioRoutes {
         watching.forEach(NotificationCenter.default.removeObserver)
         watching = []
         try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        SoundSession.end(.call)
         routes = []
         chosen = nil
     }

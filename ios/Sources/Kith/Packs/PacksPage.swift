@@ -44,10 +44,16 @@ private struct PackList: View {
     let onOpen: (PackRef) -> Void
     @State private var creating = false
 
+    private var hint: String {
+        guard let roomId else { return "Your emoji and stickers, and the packs of your rooms and spaces." }
+        let space = state.rooms.room(roomId)?.isSpace == true
+        return "Emoji packs of this \(space ? "space" : "room"). Everyone here can use them."
+    }
+
     var body: some View {
         SettingsPage(
             "Emoji",
-            hint: roomId == nil ? "Your emoji and stickers, and the packs of your rooms and spaces." : nil,
+            hint: hint,
             onBack: back
         ) {
             if let library = state.packs.library {
@@ -118,6 +124,6 @@ struct PackPicture: View {
     var size = Sizes.avatarTimeline
 
     var body: some View {
-        Avatar(packName(pack), pack.avatar ?? pack.entries.first?.emoji.media, size: size)
+        Avatar(packName(pack), pack.avatar ?? pack.entries.first?.emoji.media, size: size, shape: .small)
     }
 }

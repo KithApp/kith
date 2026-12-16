@@ -44,7 +44,7 @@ private func words(_ step: QrLoginEvent, _ joins: Bool) -> Words {
             )
             : Words(
                 title: "Log in on another device",
-                hint: "Open Kith or Element X on the new device, choose to sign in with a QR code and scan this code."
+                hint: "Open Kith or Element X on the new device, choose to log in with a QR code and scan this code."
             )
     case .enterCheckCode:
         Words(

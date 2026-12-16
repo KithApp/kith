@@ -1,3 +1,5 @@
+mod direct;
+
 use std::{
     pin::pin,
     sync::Arc,
@@ -6,14 +8,12 @@ use std::{
 
 use futures_util::{Stream, StreamExt};
 use matrix_sdk::{
-    Room, RoomDisplayName, RoomState,
-    deserialized_responses::{MemberEvent, SyncOrStrippedState},
+    RoomDisplayName, RoomState,
+    deserialized_responses::SyncOrStrippedState,
     ruma::{
         OwnedRoomId,
-        events::{
-            SyncStateEvent, room::member::MembershipState, space::parent::SpaceParentEventContent,
-            tag::TagName,
-        },
+        events::room::history_visibility::HistoryVisibility,
+        events::{SyncStateEvent, space::parent::SpaceParentEventContent, tag::TagName},
     },
 };
 use matrix_sdk_ui::{
@@ -23,20 +23,35 @@ use matrix_sdk_ui::{
     },
 };
 use rustc_hash::{FxHashMap, FxHashSet};
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::{
+    Notify,
+    broadcast::{self, error::RecvError},
+    mpsc::UnboundedSender,
+};
 
 use crate::{
-    CallMember, Error, Event, ListChange, MediaRef, ParentSpace, RoomPlace, RoomSummary, avatar,
-    calls, inbox,
+    CallMember, Error, Event, ListChange, MediaRef, ParentSpace, RoomPlace, RoomRights,
+    RoomSummary, avatar, calls, inbox,
+    media_previews::{self, Change},
     one_line::{UNNAMED_ROOM, one_line},
+    rights,
+    sync::Reachable,
     unread::{self, Missed, Unread},
 };
+
+pub(crate) use direct::mark as mark_direct;
+use direct::{Others, Settler};
 
 const ROOM_LIMIT: usize = 10_000;
 const REMEMBER_INTERVAL: Duration = Duration::from_secs(60);
 const EMPTY_ROOM: &str = "Empty room";
 
-pub(crate) async fn forward(service: Arc<RoomListService>, events: UnboundedSender<Event>) {
+pub(crate) async fn forward(
+    service: Arc<RoomListService>,
+    reachable: Reachable,
+    again: Arc<Notify>,
+    events: UnboundedSender<Event>,
+) {
     let list = match service.all_rooms().await {
         Ok(list) => list,
         Err(error) => {
@@ -48,14 +63,36 @@ pub(crate) async fn forward(service: Arc<RoomListService>, events: UnboundedSend
     let (stream, controller) = list.entries_with_dynamic_adapters(ROOM_LIMIT);
     controller.set_filter(Box::new(new_filter_non_left()));
     let mut stream = pin!(stream);
-    let mut checked = FxHashSet::default();
+    let mut settler = Settler::start(reachable);
     let mut elsewhere = None;
+    let mut expiries = calls::Expiries::new();
     let mut missed = None;
     let mut remembered = Instant::now();
-    while let Some(diffs) = stream.next().await {
+    let mut previews = media_previews::current().map(|previews| previews.changes());
+    loop {
+        let diffs = tokio::select! {
+            diffs = stream.next() => match diffs {
+                Some(diffs) => diffs,
+                None => return,
+            },
+            () = invite_pictures_changed(&mut previews) => {
+                controller.set_filter(Box::new(new_filter_non_left()));
+                continue;
+            }
+            () = expiries.next() => {
+                controller.set_filter(Box::new(new_filter_non_left()));
+                continue;
+            }
+            () = again.notified() => {
+                controller.set_filter(Box::new(new_filter_non_left()));
+                continue;
+            }
+        };
         let changed = changed_rooms(&diffs);
-        repair_direct(&changed, &mut checked).await;
+        let others = unnamed_rooms(&changed, &mut settler).await;
+        let rights = own_rights(&changed).await;
         let calls = calls::members_by_room(&changed).await;
+        expiries.follow(&changed).await;
         let moved = calls::find_elsewhere(&changed, &mut elsewhere).await;
         let invites = pending_invites(&changed).await;
         let parents = parent_spaces(&changed).await;
@@ -70,7 +107,16 @@ pub(crate) async fn forward(service: Arc<RoomListService>, events: UnboundedSend
             .into_iter()
             .map(|diff| {
                 ListChange::from_diff(diff, |item| {
-                    summary(item, &calls, &invites, &parents, &notices, missed.as_ref())
+                    let details = Details {
+                        calls: &calls,
+                        invites: &invites,
+                        parents: &parents,
+                        notices: &notices,
+                        others: &others,
+                        rights: &rights,
+                        missed: missed.as_ref(),
+                    };
+                    summary(item, &details)
                 })
             })
             .collect();
@@ -87,6 +133,17 @@ pub(crate) async fn forward(service: Arc<RoomListService>, events: UnboundedSend
             let _ = events.send(moved);
         }
     }
+}
+
+async fn invite_pictures_changed(changes: &mut Option<broadcast::Receiver<Change>>) {
+    while let Some(receiver) = changes {
+        match receiver.recv().await {
+            Ok(Change::Invites) | Err(RecvError::Lagged(_)) => return,
+            Ok(_) => {}
+            Err(RecvError::Closed) => *changes = None,
+        }
+    }
+    std::future::pending().await
 }
 
 async fn send_loaded(
@@ -117,36 +174,37 @@ fn changed_rooms(diffs: &[VectorDiff<RoomListItem>]) -> Vec<&RoomListItem> {
     rooms
 }
 
-async fn repair_direct(rooms: &[&RoomListItem], checked: &mut FxHashSet<OwnedRoomId>) {
+async fn unnamed_rooms(
+    rooms: &[&RoomListItem],
+    settler: &mut Settler,
+) -> FxHashMap<OwnedRoomId, Others> {
+    let mut unnamed = FxHashMap::default();
     for room in rooms {
-        if room.state() != RoomState::Joined
-            || room.direct_targets_length() > 0
-            || !checked.insert(room.room_id().to_owned())
-        {
-            continue;
+        let mut strangers = false;
+        if direct::lacks_names(room) {
+            let others = direct::others(room).await;
+            strangers = others.as_ref().is_none_or(|others| others.only_ids);
+            if let Some(others) = others {
+                unnamed.insert(room.room_id().to_owned(), others);
+            }
         }
-        if joined_from_direct_invite(room).await {
-            let room = Room::clone(room);
-            tokio::spawn(async move {
-                let _ = room.set_is_direct(true).await;
-            });
-        }
+        settler.check(room, strangers).await;
     }
+    unnamed
 }
 
-async fn joined_from_direct_invite(room: &Room) -> bool {
-    let Ok(Some(member)) = room.get_member_no_sync(room.own_user_id()).await else {
-        return false;
+async fn own_rights(rooms: &[&RoomListItem]) -> FxHashMap<OwnedRoomId, RoomRights> {
+    let mut known = FxHashMap::default();
+    let Some(first) = rooms.first() else {
+        return known;
     };
-    let MemberEvent::Sync(event) = member.event().as_ref() else {
-        return false;
-    };
-    event
-        .as_original()
-        .and_then(|event| event.prev_content())
-        .is_some_and(|previous| {
-            previous.membership == MembershipState::Invite && previous.is_direct == Some(true)
-        })
+    let sticky_calls = calls::may_be_sticky(&first.client()).await;
+    for room in rooms {
+        if let Some(rights) = rights::of(room, sticky_calls).await {
+            known.insert(room.room_id().to_owned(), rights);
+        }
+    }
+    known
 }
 
 struct Invite {
@@ -223,25 +281,30 @@ async fn parent_spaces(rooms: &[&RoomListItem]) -> FxHashMap<OwnedRoomId, Parent
     parents
 }
 
-fn summary(
-    item: RoomListItem,
-    calls: &FxHashMap<OwnedRoomId, Vec<CallMember>>,
-    invites: &FxHashMap<OwnedRoomId, Invite>,
-    parents: &FxHashMap<OwnedRoomId, ParentSpace>,
-    notices: &FxHashSet<OwnedRoomId>,
-    missed: Option<&Missed>,
-) -> RoomSummary {
-    let invite = invites.get(item.room_id());
+struct Details<'a> {
+    calls: &'a FxHashMap<OwnedRoomId, Vec<CallMember>>,
+    invites: &'a FxHashMap<OwnedRoomId, Invite>,
+    parents: &'a FxHashMap<OwnedRoomId, ParentSpace>,
+    notices: &'a FxHashSet<OwnedRoomId>,
+    others: &'a FxHashMap<OwnedRoomId, Others>,
+    rights: &'a FxHashMap<OwnedRoomId, RoomRights>,
+    missed: Option<&'a Missed>,
+}
+
+fn summary(item: RoomListItem, details: &Details) -> RoomSummary {
+    let invite = details.invites.get(item.room_id());
     let inviter = invite
         .filter(|invite| invite.direct)
         .map(|invite| invite.from.clone());
     let id: Arc<str> = item.room_id().as_str().into();
-    let name = item
-        .cached_display_name()
+    let others = details.others.get(item.room_id());
+    let name = others
+        .map(|others| others.name.clone())
+        .or_else(|| item.cached_display_name())
         .map(display_name)
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| UNNAMED_ROOM.into());
-    let unread = Unread::of(&item, missed);
+    let unread = Unread::of(&item, details.missed);
     RoomSummary {
         id,
         name,
@@ -249,6 +312,10 @@ fn summary(
         is_space: item.is_space(),
         is_voice: calls::is_voice(item.room_type().as_ref()),
         encrypted: item.encryption_state().is_encrypted(),
+        newcomers_read_history: matches!(
+            item.history_visibility_or_default(),
+            HistoryVisibility::Shared | HistoryVisibility::WorldReadable
+        ),
         unread_messages: unread.messages,
         unread_mentions: unread.mentions,
         unread_is_estimate: unread.estimate,
@@ -269,14 +336,19 @@ fn summary(
         replaces: item
             .predecessor_room()
             .map(|predecessor| predecessor.room_id.as_str().into()),
-        server_notices: notices.contains(item.room_id()),
-        avatar: room_avatar(&item),
-        call_members: calls.get(item.room_id()).cloned().unwrap_or_default(),
+        server_notices: details.notices.contains(item.room_id()),
+        avatar: room_avatar(&item, others),
+        call_members: details
+            .calls
+            .get(item.room_id())
+            .cloned()
+            .unwrap_or_default(),
         direct_user: direct_user(&item).or(inviter),
         topic: one_line(&item.topic().unwrap_or_default()).into(),
         address: item.canonical_alias().map(|alias| alias.as_str().into()),
         joined_members: item.joined_members_count(),
-        parent_space: parents.get(item.room_id()).cloned(),
+        parent_space: details.parents.get(item.room_id()).cloned(),
+        rights: details.rights.get(item.room_id()).copied(),
     }
 }
 
@@ -297,11 +369,17 @@ fn direct_user(item: &RoomListItem) -> Option<Arc<str>> {
     }
 }
 
-fn room_avatar(item: &RoomListItem) -> Option<MediaRef> {
+fn room_avatar(item: &RoomListItem, others: Option<&Others>) -> Option<MediaRef> {
+    if item.state() == RoomState::Invited && !media_previews::shows_invite_pictures() {
+        return None;
+    }
     let uri = item.avatar_url().or_else(|| {
-        (item.direct_targets_length() > 0)
-            .then(|| item.clone_info().heroes().first()?.avatar_url.clone())
-            .flatten()
+        if item.direct_targets_length() == 0 {
+            return None;
+        }
+        let hero = item.clone_info().heroes().first().cloned();
+        hero.and_then(|hero| hero.avatar_url)
+            .or_else(|| others?.avatar.clone())
     });
     avatar::media_ref(uri.as_deref())
 }

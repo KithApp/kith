@@ -23,7 +23,7 @@ fun SoundSheet(state: AppState, userId: String, name: String, onClosed: () -> Un
                 volumes.change(userId, volumes.of(userId).copy(stream = it.toUInt()))
             }
         }
-        Volume("Soundboard", person.soundboard.toInt(), save) {
+        Volume("Soundboard volume", person.soundboard.toInt(), save) {
             volumes.change(userId, volumes.of(userId).copy(soundboard = it.toUInt()))
         }
         SwitchRow(

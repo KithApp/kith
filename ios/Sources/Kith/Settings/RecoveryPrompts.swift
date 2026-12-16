@@ -19,7 +19,7 @@ struct UnlockPrompt: View {
         ) {
             SecretField(text: $key, "Recovery key", onDone: unlock)
             KithText(
-                "Lost your key? You can also confirm this device from another device where you are signed in.",
+                "Lost your key? You can also confirm this device from another device where you are logged in.",
                 style: .label
             )
             KithButton("Verify with another device") {

@@ -53,14 +53,15 @@ struct AboutPage: View {
     var body: some View {
         let found = facts(state)
         SettingsPage("About", hint: "What a bug report needs to know about your Kith.", onBack: back) {
+            KithButton("Copy all") {
+                state.copy(report(found))
+                state.toasts.info("Copied. Paste it into your bug report.")
+            }
+            KithButton("Report a bug", kind: .quiet) { state.openLink(newBug) }
+            KithButton("Source code", kind: .quiet) { state.openLink(source) }
+            KithButton("Privacy policy", kind: .quiet) { state.openLink(privacy) }
             SettingsGroup("This Kith") {
                 ForEach(found, id: \.self) { ListRow($0.label, detail: $0.value) }
-            }
-            SettingsGroup("Found a bug?") {
-                KithButton("Copy all") { state.copy(report(found)) }
-                KithButton("Report a bug", kind: .quiet) { state.openLink(newBug) }
-                KithButton("Source code", kind: .quiet) { state.openLink(source) }
-                KithButton("Privacy policy", kind: .quiet) { state.openLink(privacy) }
             }
         }
     }

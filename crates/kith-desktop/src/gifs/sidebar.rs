@@ -111,7 +111,7 @@ impl GifBrowser {
                 row("gif-untagged", self.untagged)
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.untagged = !this.untagged;
-                        this.active_tags.clear();
+                        this.active_tag = None;
                         this.filter_favorites(window, cx);
                     }))
                     .child(div().flex_1().italic().child("Untagged"))
@@ -162,7 +162,7 @@ impl GifBrowser {
     }
 
     fn tag_row(&self, index: usize, tag: Arc<str>, cx: &mut Context<Self>) -> AnyElement {
-        let active = self.active_tags.contains(&tag);
+        let active = self.active_tag.as_ref() == Some(&tag);
         let armed = self.armed_delete.as_ref() == Some(&tag);
         let total = self.tag_counts.0.get(index).copied().unwrap_or(0);
         let hidden = u16::try_from(index).is_ok_and(|tag| self.library.is_hidden(tag));
@@ -170,11 +170,7 @@ impl GifBrowser {
         row(("gif-tag", index), active)
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.untagged = false;
-                if let Some(position) = this.active_tags.iter().position(|tag| *tag == filter) {
-                    this.active_tags.remove(position);
-                } else {
-                    this.active_tags.push(filter.clone());
-                }
+                this.active_tag = (!active).then(|| filter.clone());
                 this.filter_favorites(window, cx);
             }))
             .child(

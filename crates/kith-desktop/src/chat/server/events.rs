@@ -22,12 +22,6 @@ impl ChatView {
                         panel.settings_loaded(settings, window, cx)
                     }
                     Some(ServerDialog::Create(dialog)) => dialog.space_loaded(&room_id, &settings),
-                    Some(ServerDialog::Invite(dialog)) => {
-                        dialog.settings_loaded(&room_id, &settings)
-                    }
-                    Some(ServerDialog::Confirm(dialog)) => {
-                        dialog.settings_loaded(&room_id, &settings)
-                    }
                     _ => {}
                 }
                 None
@@ -167,6 +161,12 @@ impl ChatView {
                     panel.server_access = Some(access);
                 }
             }
+            RoomEvent::PolicyServer { room_id, server } => {
+                if let Some(panel) = panel::panel(self).filter(|panel| panel.room_id == room_id) {
+                    panel.policy_server = Some(server);
+                }
+            }
+            RoomEvent::DateFound { room_id, found } => self.date_found(room_id, found, window, cx),
             RoomEvent::Peeked { room_id, page } => self.peeked(&room_id, page, cx),
             RoomEvent::Versions { default, available } => {
                 if let Some(ServerDialog::Create(dialog)) = &mut self.server.dialog {
@@ -186,8 +186,13 @@ impl ChatView {
         if let Some(space) = self.place.space().cloned() {
             self.client.load_channels(space);
         }
+        let rights = self
+            .server
+            .panel_room()
+            .map(|room_id| self.rights_in(room_id))
+            .unwrap_or_default();
         if let Some(ServerDialog::Panel(panel)) = &mut self.server.dialog {
-            panel.applied(cx);
+            panel.applied(rights, cx);
             return;
         }
         let creating = match &self.server.dialog {

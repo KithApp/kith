@@ -17,9 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.core.MembershipChange
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.RoomSummary
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Page
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.state.shownName
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
@@ -36,6 +38,7 @@ private val TextWidth = 420.dp
 fun RoomStart(state: AppState, room: RoomSummary, modifier: Modifier = Modifier) {
     val name = room.directUser?.let { shownName(it, room.name) } ?: room.name
     val alone = room.joinedMembers <= 1uL
+    val canInvite = !room.isDirect && room.rights.allows(RoomRights::invite)
     Box(
         modifier
             .fillMaxSize()
@@ -63,13 +66,17 @@ fun RoomStart(state: AppState, room: RoomSummary, modifier: Modifier = Modifier)
                 when {
                     room.replacedBy != null ->
                         "Nothing was written here before the room was replaced."
+                    alone && !canInvite ->
+                        "You are the only one here."
                     alone ->
                         "You are the only one here, so nobody else sees new messages. Invite someone or leave the room."
+                    !room.rights.allows(RoomRights::sendMessages) ->
+                        "This is the beginning of the room. Nothing was written here yet."
                     else -> "This is the beginning of the room. Send the first message below."
                 },
                 color = Palette.Muted,
             )
-            if (alone && !room.isDirect) {
+            if (alone && canInvite) {
                 Button(
                     "Invite people",
                     { state.page = Page.Invite(room.id) },
@@ -81,7 +88,17 @@ fun RoomStart(state: AppState, room: RoomSummary, modifier: Modifier = Modifier)
 }
 
 @Composable
-fun ReplacedBanner(state: AppState, room: RoomSummary) {
+fun ReplacedBanner(state: AppState, room: RoomSummary) =
+    Banner("This room has been replaced. The conversation goes on in the new one.") {
+        Button(
+            "Go to the new room",
+            { state.client.changeMembership(MembershipChange.FollowUpgrade(room.id)) },
+            kind = ButtonKind.Primary,
+        )
+    }
+
+@Composable
+fun Banner(text: String, trailing: @Composable () -> Unit = {}) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -92,14 +109,10 @@ fun ReplacedBanner(state: AppState, room: RoomSummary) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "This room has been replaced. The conversation goes on in the new one.",
+            text,
             Modifier.weight(1f),
             style = LocalType.current.label,
         )
-        Button(
-            "Go there",
-            { state.client.changeMembership(MembershipChange.FollowUpgrade(room.id)) },
-            kind = ButtonKind.Primary,
-        )
+        trailing()
     }
 }

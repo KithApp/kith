@@ -23,10 +23,15 @@ const TOOLBAR_OFFSET: f32 = 14.0;
 const TOOLBAR_PADDING: f32 = 2.0;
 
 pub fn render_reactions(
+    view: &ChatView,
     reactions: &[ReactionChip],
     index: usize,
     cx: &mut Context<ChatView>,
 ) -> impl IntoElement {
+    let (may_add, may_remove) = (
+        view.may_here(|rights| rights.react),
+        view.may_here(|rights| rights.redact_own),
+    );
     div()
         .flex()
         .flex_wrap()
@@ -55,8 +60,13 @@ pub fn render_reactions(
                 } else {
                     theme::TEXT_SECONDARY
                 }))
-                .cursor_pointer()
-                .hover(|style| style.text_color(rgb(theme::TEXT_BRIGHT)))
+                .when(if reaction.mine { may_remove } else { may_add }, |this| {
+                    this.cursor_pointer()
+                        .hover(|style| style.text_color(rgb(theme::TEXT_BRIGHT)))
+                        .on_click(
+                            cx.listener(move |this, _, _, _| this.react(index, emoji.clone())),
+                        )
+                })
                 .tooltip(move |window, cx| {
                     let text = view
                         .upgrade()
@@ -64,15 +74,22 @@ pub fn render_reactions(
                         .unwrap_or_default();
                     tooltip(text)(window, cx)
                 })
-                .when(reaction.emoji.media.is_some(), |this| {
-                    let pointed = CopySource::emoji(reaction.emoji.clone());
-                    this.on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, _, _, _| this.pointed = Some(pointed.clone())),
-                    )
-                })
-                .on_click(cx.listener(move |this, _, _, _| this.react(index, emoji.clone())))
+                .when(
+                    reaction
+                        .emoji
+                        .media
+                        .as_ref()
+                        .is_some_and(|media| !media.hidden),
+                    |this| {
+                        let pointed = CopySource::emoji(reaction.emoji.clone());
+                        this.on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |this, _, _, _| this.pointed = Some(pointed.clone())),
+                        )
+                    },
+                )
                 .child(match &reaction.emoji.media {
+                    Some(media) if media.hidden => div().child(icons::IMAGE).into_any_element(),
                     Some(media) => render_image(media, CHIP_EMOJI_SIZE, cx),
                     None => div()
                         .max_w(px(CHIP_LABEL_WIDTH))
@@ -95,7 +112,7 @@ pub fn render_toolbar(
     cx: &mut Context<ChatView>,
 ) -> impl IntoElement {
     let mut buttons: Vec<AnyElement> = Vec::new();
-    if !row.deleted {
+    if !row.deleted && view.may_here(|rights| rights.react) {
         buttons.push(
             icon_button("react", icons::EMOJI, "Add reaction")
                 .on_mouse_down(
@@ -108,7 +125,7 @@ pub fn render_toolbar(
                 .into_any_element(),
         );
     }
-    if !row.deleted {
+    if !row.deleted && view.may_write() {
         buttons.push(
             icon_button("reply", icons::REPLY, "Reply")
                 .on_click(
@@ -117,8 +134,7 @@ pub fn render_toolbar(
                 .into_any_element(),
         );
     }
-    if index < THREAD_ROWS && row.id.event_id().is_some() && (!row.deleted || row.thread.is_some())
-    {
+    if index < THREAD_ROWS && row.id.event_id().is_some() && view.may_open_thread(row) {
         let label = if row.thread.is_some() {
             "Open thread"
         } else {
@@ -132,7 +148,7 @@ pub fn render_toolbar(
                 .into_any_element(),
         );
     }
-    if row.can_edit() {
+    if view.may_edit(row) {
         buttons.push(
             icon_button("edit", icons::EDIT, "Edit")
                 .on_click(
@@ -141,7 +157,7 @@ pub fn render_toolbar(
                 .into_any_element(),
         );
     }
-    if !row.deleted && (row.own || view.can_redact) {
+    if !row.deleted && view.may_delete(row) {
         buttons.push(
             icon_button("delete", icons::DELETE, "Delete")
                 .text_color(rgb(theme::ERROR))

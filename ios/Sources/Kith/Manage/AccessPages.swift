@@ -23,7 +23,7 @@ struct AddressesPage: View {
 
     @ViewBuilder private func list(_ addresses: Addresses) -> some View {
         let client = state.client
-        let editable = addresses.canEdit
+        let editable = state.may(\.setAddresses, in: model.id)
         let others = addresses.other.filter { $0 != addresses.main }
         if addresses.main == nil && others.isEmpty {
             Note("No address yet. Without one, people join by invite or link.")
@@ -51,7 +51,10 @@ struct AddressesPage: View {
             }
         }
         SettingsGroup("Directory") {
-            SwitchRow("Show in the room directory of your homeserver", on: addresses.listed, enabled: editable) {
+            SwitchRow(
+                editable ? "Show in the room directory of your homeserver" : "Room directory of your homeserver",
+                on: addresses.listed, allowed: editable, states: ("Listed", "Not listed")
+            ) {
                 client.room(command: .setListed(roomId: model.id, listed: $0))
             }
         }
@@ -96,7 +99,7 @@ struct HomeserversPage: View {
     }
 
     @ViewBuilder private func list(_ access: ServerAccess) -> some View {
-        let editable = model.settings?.canEdit == true
+        let editable = state.may(\.setServerAccess, in: model.id)
         Servers(title: "Blocked homeservers", servers: access.denied, empty: "No homeserver is blocked.", removable: { _ in editable }) {
             save(access.without($0, allow: false))
         }
@@ -109,16 +112,19 @@ struct HomeserversPage: View {
         if editable {
             SettingsGroup("Add a homeserver") {
                 Field(text: $input, "example.org or *.example.org", keyboard: .url)
-                ActionRow("Block it", detail: "It can't take part here.", action: "Block") { add(access, allow: false) }
+                ActionRow("Block", detail: "It can't take part here.", action: "Block") { add(access, allow: false) }
                 ActionRow(
-                    "Allow only listed homeservers",
+                    "Allow only",
                     detail: "Everyone else is shut out. Your own homeserver stays on the list.",
                     action: "Allow only"
                 ) { add(access, allow: true) }
             }
         }
         SettingsGroup("More") {
-            SwitchRow("Allow homeservers that only have an IP address", on: access.allowIpAddresses, enabled: editable) {
+            SwitchRow(
+                editable ? "Allow homeservers that only have an IP address" : "Homeservers that only have an IP address",
+                on: access.allowIpAddresses, allowed: editable, states: ("Allowed", "Not allowed")
+            ) {
                 var next = access
                 next.allowIpAddresses = $0
                 save(next)
@@ -156,5 +162,47 @@ private struct Servers: View {
                 })
             }
         }
+    }
+}
+
+struct PolicyServerPage: View {
+    let state: AppState
+    let model: ManageModel
+    let back: () -> Void
+    @State private var input = ""
+
+    var body: some View {
+        let editable = state.may(\.setPolicyServer, in: model.id)
+        SettingsPage(
+            "Policy server",
+            hint: "It checks each new message for spam and abuse, so it sees every message of this room.",
+            onBack: back
+        ) {
+            switch model.policyServer {
+            case nil: Note("Loading the policy server.")
+            case .some(let server?):
+                ListRow(server, trailing: {
+                    if editable { IconButton(Icons.close, "Remove \(server)") { set(nil) } }
+                })
+            case .some(nil):
+                Note("This room has no policy server.")
+                if editable, state.features.policyServers {
+                    Field(text: $input, "example.org", keyboard: .url, onDone: use, trailing: {
+                        KithButton("Use", onClick: use)
+                    })
+                    Note("An account of that server has to be in this room first.")
+                }
+            }
+        }
+    }
+
+    private func use() {
+        guard !input.trimmed.isEmpty else { return }
+        set(input.trimmed)
+        input = ""
+    }
+
+    private func set(_ server: String?) {
+        state.client.room(command: .setPolicyServer(roomId: model.id, server: server))
     }
 }

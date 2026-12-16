@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -96,20 +97,25 @@ fun TransferRow(state: AppState, spot: Spot, after: ULong?) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = groupGap(look))
+            .padding(top = if (spot.joined) LineGap else groupGap(look))
             .then(menu)
             .padding(horizontal = Sizes.FieldPadding),
         horizontalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
     ) {
-        if (look?.showAvatars != false) {
+        val avatars = look?.showAvatars != false
+        if (avatars && spot.joined) {
+            Spacer(Modifier.width(Sizes.AvatarTimeline))
+        } else if (avatars) {
             Avatar(sender, avatar, Sizes.AvatarTimeline, Modifier.padding(top = LineGap * 2))
         }
         Column(Modifier.weight(1f)) {
-            SenderLine(
-                name,
-                if (sameDay) clock.time(spot.atMs) else clock.moment(spot.atMs),
-                Palette.sender(sender),
-            )
+            if (!spot.joined) {
+                SenderLine(
+                    name,
+                    if (sameDay) clock.time(spot.atMs) else clock.moment(spot.atMs),
+                    Palette.sender(sender),
+                )
+            }
             FileBlock(transfer, statusOf(entry, toSelf, person), entry.reading) { model.act(entry, it) }
         }
     }

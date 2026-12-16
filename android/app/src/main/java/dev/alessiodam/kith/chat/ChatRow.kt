@@ -20,12 +20,21 @@ sealed interface ChatRow {
         override val key: String,
         val time: String,
         val text: PreparedText?,
-        val link: String?,
         val start: Start = Start.Group,
         val unreadStart: Boolean = false,
         val readByOthers: Boolean = false,
         val lastOwn: Boolean = false,
+        val album: Album? = null,
     ) : ChatRow {
+        val opensUnread get() = when (album) {
+            null -> unreadStart
+            is Album.Head -> album.members.any { it.unreadStart }
+            Album.Part -> false
+        }
+
+        fun holds(key: String?) =
+            if (album is Album.Head) album.members.any { it.key == key } else this.key == key
+
         val sending get() = message.own && message.state == SendState.SENDING
     }
 

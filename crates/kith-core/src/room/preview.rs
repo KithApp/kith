@@ -6,7 +6,7 @@ use matrix_sdk::{
 };
 
 use crate::one_line::line;
-use crate::{Error, MediaRef, avatar, calls, links::parse_address};
+use crate::{Error, MediaRef, avatar, calls, links::parse_address, media_previews};
 
 const PREVIEW_ACTION: &str = "load the room";
 const KNOCK_ACTION: &str = "ask to join";
@@ -70,7 +70,14 @@ pub(super) async fn load(client: &Client, address: &str) -> Result<RoomPreview, 
         id: preview.room_id.as_str().into(),
         address: alias,
         topic: preview.topic.unwrap_or_default().into(),
-        avatar: avatar::media_ref(preview.avatar_url.as_deref()),
+        avatar: avatar::media_ref(preview.avatar_url.as_deref()).filter(|_| match preview.state {
+            Some(RoomState::Joined) => true,
+            Some(RoomState::Invited) => media_previews::shows_invite_pictures(),
+            _ => {
+                let rule = preview.join_rule.as_ref().map(|rule| rule.as_str());
+                media_previews::shows_picture_of(rule)
+            }
+        }),
         members: preview.num_joined_members,
         is_space: preview.room_type == Some(RoomType::Space),
         is_voice: calls::is_voice(preview.room_type.as_ref()),

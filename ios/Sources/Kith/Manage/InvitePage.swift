@@ -16,6 +16,41 @@ func emailIn(_ query: String) -> String? {
     return valid ? query : nil
 }
 
+enum InviteContact: Equatable {
+    case email(String)
+    case phone(String)
+
+    init?(_ typed: String) {
+        if let email = emailIn(typed) {
+            self = .email(email)
+        } else if let digits = phoneNumber(text: typed) {
+            self = .phone("+" + digits)
+        } else {
+            return nil
+        }
+    }
+
+    var address: String {
+        switch self {
+        case .email(let address), .phone(let address): address
+        }
+    }
+
+    var action: String {
+        switch self {
+        case .email: "Invite by email"
+        case .phone: "Invite by phone"
+        }
+    }
+
+    func invite(to roomId: String) -> IdentityCommand {
+        switch self {
+        case .email(let email): .inviteEmail(roomId: roomId, email: email)
+        case .phone(let phone): .invitePhone(roomId: roomId, phone: phone)
+        }
+    }
+}
+
 private func wholeId(_ query: String) -> Bool {
     guard query.hasPrefix("@"), !query.contains(" "), let colon = query.firstIndex(of: ":") else { return false }
     return query.index(after: colon) < query.endIndex
@@ -33,31 +68,37 @@ struct InvitePage: View {
         let typed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let people = candidates(typed, state.directory.found(request))
         let outcomes = Dictionary(model.outcomes.map { ($0.roomId, $0.problem) }) { _, last in last }
-        let allowed = model.settings?.canInvite != false
+        let allowed = state.may(\.invite, in: model.id)
         ListPane(
             "Invite people to \(state.placeName(model.id))",
             onBack: onBack,
             actions: {
-                KithButton(
-                    picked.isEmpty ? "Invite" : "Invite \(picked.count)",
-                    kind: .primary,
-                    enabled: allowed && !picked.isEmpty
-                ) { state.client.server(command: .invite(roomId: model.id, userIds: picked)) }
+                if allowed {
+                    KithButton(
+                        picked.isEmpty ? "Invite" : "Invite \(picked.count)",
+                        kind: .primary,
+                        enabled: !picked.isEmpty
+                    ) { state.client.server(command: .invite(roomId: model.id, userIds: picked)) }
+                }
             },
             top: {
-                Field(text: $input, "Search by name or user ID", keyboard: .search, icon: Icons.search)
-                    .padding(Sizes.fieldPadding)
+                if allowed { SearchField(input: $input) }
             }
         ) {
+            if allowed, let room = state.rooms.room(model.id), room.encrypted, room.newcomersReadHistory {
+                HistoryNote(canChange: state.may(\.setHistory, in: room.id)) {
+                    state.page = .roomSettings(id: room.id, back: .invite(id: room.id))
+                }
+            }
             InviteNote(state: state, model: model, typed: typed, allowed: allowed)
-            ForEach(people, id: \.userId) { person in
+            ForEach(allowed ? people : [], id: \.userId) { person in
                 let blocked = blockedLabel(model.known[person.userId])
                 let checked = picked.contains(person.userId)
                 let problem = outcomes[person.userId] ?? nil
                 ListRow(
                     state.people.name(person.userId, person.name),
                     detail: problem?.message ?? person.userId,
-                    enabled: blocked == nil && allowed,
+                    enabled: blocked == nil,
                     onClick: {
                         guard blocked == nil else { return }
                         if checked {
@@ -78,8 +119,12 @@ struct InvitePage: View {
                 )
                 .accessibilityAddTraits(checked ? .isSelected : [])
             }
-            if people.isEmpty && emailIn(typed) == nil {
-                Note("No one matches. Type a full user ID like @name:example.org to invite someone new.")
+            if allowed, people.isEmpty, InviteContact(typed) == nil {
+                Note(
+                    typed.isEmpty
+                        ? "No suggestions yet. Type a full user ID like @name:example.org."
+                        : "No one matches \"\(typed)\". Type a full user ID like @name:example.org to invite someone new."
+                )
             }
         }
         .task {
@@ -90,7 +135,7 @@ struct InvitePage: View {
         .task(id: typed) {
             try? await Task.sleep(for: searchDelay)
             guard !Task.isCancelled else { return }
-            if typed.count >= shortestSearch && emailIn(typed) == nil {
+            if typed.count >= shortestSearch && InviteContact(typed) == nil {
                 request = nextRequestId()
                 state.client.explore(command: .people(id: request, term: String(typed.drop { $0 == "@" })))
             }
@@ -126,6 +171,19 @@ struct InvitePage: View {
     }
 }
 
+private struct HistoryNote: View {
+    let canChange: Bool
+    let onChange: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Note("People you invite can also read older messages of this room.")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if canChange { KithButton("Change", onClick: onChange).padding(.trailing, Sizes.fieldPadding) }
+        }
+    }
+}
+
 private struct InviteNote: View {
     let state: AppState
     let model: ManageModel
@@ -136,15 +194,15 @@ private struct InviteNote: View {
         let what = model.space ? "space" : "room"
         if !allowed {
             Note("You need a higher role to invite people to this \(what). Ask an admin or moderator.")
-        } else if let email = emailIn(typed) {
+        } else if let contact = InviteContact(typed) {
             if state.settings.identity?.accepted == true {
                 ActionRow(
-                    email,
-                    detail: "Your identity server gets \(email) and sends the invite.",
-                    action: "Invite by email"
-                ) { state.client.identity(command: .inviteEmail(roomId: model.id, email: email)) }
+                    contact.address,
+                    detail: "Your identity server gets \(contact.address) and sends the invite.",
+                    action: contact.action
+                ) { state.client.identity(command: contact.invite(to: model.id)) }
             } else {
-                Note("To invite someone by email address, set up an identity server first, under Being found in Settings.")
+                Note("To invite someone by email address or phone number, set up an identity server first, under Being found in Settings.")
             }
         } else if model.space && typed.isEmpty {
             Note("Invites to a space also cover its invite-only rooms.")

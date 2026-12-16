@@ -19,7 +19,7 @@ import dev.alessiodam.kith.ui.RadioRow
 import dev.alessiodam.kith.ui.SwitchRow
 
 @Composable
-fun NotificationsPage(state: AppState, back: () -> Unit) {
+fun NotificationsPage(state: AppState, onAddEmail: () -> Unit, back: () -> Unit) {
     val rules = state.rules
     val client = state.client
     val context = LocalContext.current
@@ -33,7 +33,7 @@ fun NotificationsPage(state: AppState, back: () -> Unit) {
     }
     SettingsPage(
         "Notifications",
-        "What Kith tells you about, and when.",
+        "What notifies you, synced with your other apps through your homeserver. Rooms and spaces can change this from their menu.",
         back,
     ) {
         Group("This phone") {
@@ -80,11 +80,12 @@ fun NotificationsPage(state: AppState, back: () -> Unit) {
                 Note("This build has no push service. Messages and calls only arrive while Kith is open.")
             }
         }
-        Note("Everything below syncs with your other apps through your homeserver. Rooms and spaces can change it from their menu.")
         Group("Direct messages") {
+            Note("Every new message, or only mentions and keywords.")
             ModeRows(rules?.directDefault) { set(true, it) }
         }
         Group("Rooms") {
+            Note("Rooms with more than two people.")
             ModeRows(rules?.groupDefault) { set(false, it) }
             SwitchRow(
                 "@room",
@@ -95,7 +96,9 @@ fun NotificationsPage(state: AppState, back: () -> Unit) {
         }
         Group("Keywords") {
             val words = rules?.keywords.orEmpty()
-            Note("Messages that contain a keyword notify you like a mention.")
+            if (words.isEmpty()) {
+                Note("No keywords yet.")
+            }
             words.forEach { word ->
                 ActionRow(
                     word,
@@ -104,10 +107,12 @@ fun NotificationsPage(state: AppState, back: () -> Unit) {
                     { client.notifications(NotificationCommand.RemoveKeyword(word)) },
                 )
             }
-            SaveField("Keyword", {
+            Note("Messages that contain it notify you like a mention.")
+            SaveField("Add a keyword", {
                 client.notifications(NotificationCommand.AddKeyword(it))
             }, accept = "Add")
         }
+        Group("Emails") { EmailRows(state, onAddEmail) }
     }
 }
 

@@ -1,9 +1,8 @@
-use gpui::{AnyElement, Context, Div, div, img, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, Div, SharedString, div, img, prelude::*, px, rgb};
 use kith_core::{Access, AvatarChange, History, RoomSettings};
 
 use crate::{
-    avatar::Avatar,
-    theme,
+    avatar, theme,
     ui::{self, ButtonKind, radio, section_label},
 };
 
@@ -13,6 +12,7 @@ use super::{
         menu::{Confirm, ConfirmAction},
     },
     form,
+    overview::tile,
     panel::{ServerPanel, panel},
     shell::CONTENT_WIDTH,
 };
@@ -30,6 +30,9 @@ const RADIO_TOP: f32 = 2.0;
 const BAR_HEIGHT: f32 = 48.0;
 const BAR_BOTTOM: f32 = 28.0;
 const BAR_PADDING: f32 = 16.0;
+const ACCESS_LABEL: &str = "Who can join";
+const HISTORY_LABEL: &str = "Who can read old messages";
+const ENCRYPTION_LABEL: &str = "End-to-end encryption";
 const ACCESS: [(Access, &str, &str); 4] = [
     (
         Access::InviteOnly,
@@ -65,22 +68,85 @@ impl ServerPanel {
         let Some(settings) = &overview.settings else {
             return form::help("Loading the settings.");
         };
-        let editable = settings.can_edit && !self.status.busy;
-        let mut access = div()
-            .flex()
-            .flex_col()
-            .gap(px(OPTION_GAP))
-            .child(form::label("Who can join"));
-        for (index, (option, title, help)) in ACCESS.into_iter().enumerate() {
-            let selected =
-                overview.access == option || option == Access::ServerMembers && overview.by_space();
-            access = access.child(option_row(
-                index, title, help, selected, editable, option, cx,
-            ));
-        }
-        if overview.by_space() {
-            access = access.child(self.render_allowed(view, editable, cx));
-        }
+        let rights = self.rights(view);
+        let ready = !self.status.busy;
+        let is_space = settings.is_space;
+        let name = if is_space { "Space name" } else { "Room name" };
+        let name = if rights.allow(|rights| rights.set_name) {
+            form::field(name, &overview.name)
+        } else {
+            form::fixed(name, text_or(&settings.name, "No name"))
+        };
+        let topic = if rights.allow(|rights| rights.set_topic) {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(OPTION_GAP))
+                .child(form::label("Topic"))
+                .child(
+                    div()
+                        .min_h(px(TOPIC_HEIGHT))
+                        .rounded(px(theme::RADIUS))
+                        .bg(rgb(theme::FIELD))
+                        .child(overview.topic.clone()),
+                )
+                .into_any_element()
+        } else {
+            form::fixed("Topic", text_or(&settings.topic, "No topic"))
+        };
+        let access = if rights.allow(|rights| rights.set_access) {
+            self.render_access(view, ready, cx)
+        } else {
+            fixed_access(view, settings)
+        };
+        let history = if rights.allow(|rights| rights.set_history) {
+            form::choices(
+                "settings-history",
+                HISTORY_LABEL,
+                &HISTORY,
+                overview.history,
+                ready,
+                |this, history| {
+                    if let Some(panel) = panel(this) {
+                        panel.overview.history = history;
+                    }
+                },
+                cx,
+            )
+        } else {
+            let chosen = HISTORY
+                .iter()
+                .find(|(history, _)| *history == settings.history);
+            form::fixed(HISTORY_LABEL, chosen.map_or("", |(_, label)| label))
+        };
+        let guests = if rights.allow(|rights| rights.set_guests) {
+            form::toggle(
+                "settings-guests",
+                "Guests can join without an account",
+                overview.guests,
+                ready,
+                |this| {
+                    if let Some(panel) = panel(this) {
+                        panel.overview.guests = !panel.overview.guests;
+                    }
+                },
+                cx,
+            )
+        } else {
+            form::fixed(
+                "Guests without an account",
+                if settings.guests {
+                    "Can join"
+                } else {
+                    "Can't join"
+                },
+            )
+        };
+        let encryption = (!is_space).then(|| {
+            self.render_encryption(settings, rights.allow(|rights| rights.set_encryption), cx)
+        });
+        let may_upgrade = rights.allow(|rights| rights.upgrade);
+        let may_change_picture = rights.allow(|rights| rights.set_avatar);
         let content = div()
             .id("overview-content")
             .flex_1()
@@ -94,77 +160,14 @@ impl ServerPanel {
                     .w(px(CONTENT_WIDTH))
                     .max_w_full()
                     .pb(px(FIELD_GAP))
-                    .child(self.render_image(view, settings, editable, cx))
-                    .child(form::field(
-                        if settings.is_space {
-                            "Space name"
-                        } else {
-                            "Room name"
-                        },
-                        &overview.name,
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(OPTION_GAP))
-                            .child(form::label("Topic"))
-                            .child(
-                                div()
-                                    .min_h(px(TOPIC_HEIGHT))
-                                    .rounded(px(theme::RADIUS))
-                                    .bg(rgb(theme::FIELD))
-                                    .child(overview.topic.clone()),
-                            ),
-                    )
+                    .child(self.render_image(view, settings, may_change_picture, cx))
+                    .child(name)
+                    .child(topic)
                     .child(access)
-                    .child(form::choices(
-                        "settings-history",
-                        "Who can read old messages",
-                        &HISTORY,
-                        overview.history,
-                        editable,
-                        |this, history| {
-                            if let Some(panel) = panel(this) {
-                                panel.overview.history = history;
-                            }
-                        },
-                        cx,
-                    ))
-                    .child(form::toggle(
-                        "settings-guests",
-                        "Guests can join without an account",
-                        overview.guests,
-                        editable,
-                        |this| {
-                            if let Some(panel) = panel(this) {
-                                panel.overview.guests = !panel.overview.guests;
-                            }
-                        },
-                        cx,
-                    ))
-                    .when(!settings.is_space, |this| {
-                        this.child(
-                            div()
-                                .child(form::toggle(
-                                    "settings-encrypted",
-                                    "End-to-end encryption",
-                                    overview.encrypted,
-                                    editable && !settings.encrypted,
-                                    |this| {
-                                        if let Some(panel) = panel(this) {
-                                            panel.overview.encrypted = !panel.overview.encrypted;
-                                        }
-                                    },
-                                    cx,
-                                ))
-                                .child(form::help("It can't be turned off once it is on.")),
-                        )
-                    })
-                    .child(self.render_version(settings, cx))
-                    .when(!settings.can_edit, |this| {
-                        this.child(form::help("You need a higher role to change this."))
-                    }),
+                    .child(history)
+                    .child(guests)
+                    .children(encryption)
+                    .child(self.render_version(settings, may_upgrade, cx)),
             );
         div()
             .flex()
@@ -172,9 +175,61 @@ impl ServerPanel {
             .flex_1()
             .min_h_0()
             .child(content)
-            .when(settings.can_edit && overview.changed(cx), |this| {
+            .when(overview.changed(rights, cx), |this| {
                 this.child(render_save_bar(self.status.busy, cx))
             })
+            .into_any_element()
+    }
+
+    fn render_access(
+        &self,
+        view: &ChatView,
+        ready: bool,
+        cx: &mut Context<ChatView>,
+    ) -> AnyElement {
+        let overview = &self.overview;
+        let mut access = div()
+            .flex()
+            .flex_col()
+            .gap(px(OPTION_GAP))
+            .child(form::label(ACCESS_LABEL));
+        for (index, (option, title, help)) in ACCESS.into_iter().enumerate() {
+            let selected =
+                overview.access == option || option == Access::ServerMembers && overview.by_space();
+            access = access.child(option_row(index, title, help, selected, ready, option, cx));
+        }
+        if overview.by_space() {
+            access = access.child(self.render_allowed(view, ready, cx));
+        }
+        access.into_any_element()
+    }
+
+    fn render_encryption(
+        &self,
+        settings: &RoomSettings,
+        may_edit: bool,
+        cx: &mut Context<ChatView>,
+    ) -> AnyElement {
+        if settings.encrypted || !may_edit {
+            return form::fixed(
+                ENCRYPTION_LABEL,
+                if settings.encrypted { "On" } else { "Off" },
+            );
+        }
+        div()
+            .child(form::toggle(
+                "settings-encrypted",
+                ENCRYPTION_LABEL,
+                self.overview.encrypted,
+                !self.status.busy,
+                |this| {
+                    if let Some(panel) = panel(this) {
+                        panel.overview.encrypted = !panel.overview.encrypted;
+                    }
+                },
+                cx,
+            ))
+            .child(form::help("It can't be turned off once it is on."))
             .into_any_element()
     }
 
@@ -182,13 +237,17 @@ impl ServerPanel {
         &self,
         view: &ChatView,
         settings: &RoomSettings,
-        editable: bool,
+        may_edit: bool,
         cx: &mut Context<ChatView>,
     ) -> Div {
+        let editable = !self.status.busy;
         let avatar = |media| {
-            view.avatars
-                .render(&Avatar::new(&self.room_id, media), IMAGE_SIZE)
+            let tile = tile(&self.room_id, &settings.name, settings.is_space, media);
+            view.avatars.render(&tile, IMAGE_SIZE)
         };
+        if !may_edit {
+            return div().child(avatar(settings.avatar.clone()));
+        }
         let chosen = match (&self.overview.avatar, &self.overview.uploaded) {
             (AvatarChange::Keep, Some(path)) => AvatarChange::Set(path.clone()),
             (change, _) => change.clone(),
@@ -200,7 +259,11 @@ impl ServerPanel {
                 img(path)
                     .size(px(IMAGE_SIZE))
                     .flex_none()
-                    .rounded(px(theme::PANEL_RADIUS))
+                    .rounded(px(if settings.is_space {
+                        theme::PANEL_RADIUS
+                    } else {
+                        avatar::radius(IMAGE_SIZE)
+                    }))
                     .object_fit(gpui::ObjectFit::Cover)
                     .into_any_element(),
                 true,
@@ -242,11 +305,13 @@ impl ServerPanel {
             )
     }
 
-    fn render_version(&self, settings: &RoomSettings, cx: &mut Context<ChatView>) -> Div {
-        let newer = settings
-            .newest_version
-            .clone()
-            .filter(|_| settings.can_upgrade);
+    fn render_version(
+        &self,
+        settings: &RoomSettings,
+        may_upgrade: bool,
+        cx: &mut Context<ChatView>,
+    ) -> Div {
+        let newer = settings.newest_version.clone().filter(|_| may_upgrade);
         let room_id = self.room_id.clone();
         let title = self.title.clone();
         div()
@@ -358,6 +423,40 @@ impl ServerPanel {
             ))
             .into_any_element()
     }
+}
+
+fn text_or(text: &str, empty: &'static str) -> SharedString {
+    match text.trim() {
+        "" => empty.into(),
+        text => text.to_owned().into(),
+    }
+}
+
+fn fixed_access(view: &ChatView, settings: &RoomSettings) -> AnyElement {
+    let by_space = matches!(
+        settings.access,
+        Access::ServerMembers | Access::KnockOrServerMembers
+    );
+    let option = if by_space {
+        Access::ServerMembers
+    } else {
+        settings.access
+    };
+    let chosen = ACCESS.iter().find(|(access, ..)| *access == option);
+    let spaces: Vec<String> = settings
+        .allowed_spaces
+        .iter()
+        .filter(|_| by_space)
+        .map(|id| view.room_title(id).to_string())
+        .collect();
+    let mut text = chosen.map_or("", |(_, title, _)| title).to_owned();
+    if !spaces.is_empty() {
+        text = format!("{text}: {}", spaces.join(", "));
+    }
+    if settings.access == Access::KnockOrServerMembers {
+        text.push_str(". Other people can ask to join.");
+    }
+    form::fixed(ACCESS_LABEL, text)
 }
 
 pub(super) fn option_row(

@@ -68,7 +68,7 @@ pub(crate) async fn sign_out(
             return Ok(Some(url));
         }
     }
-    auth.run(client, "sign out the session", password, |data| {
+    auth.run(client, "log out the session", password, |data| {
         client.delete_devices(&devices, data)
     })
     .await

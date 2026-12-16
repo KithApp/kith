@@ -6,10 +6,14 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.alessiodam.kith.compose.PersonalFiles
 import dev.alessiodam.kith.compose.copyForUpload
+import dev.alessiodam.kith.compose.examine
 import dev.alessiodam.kith.compose.nameOf
+import dev.alessiodam.kith.compose.personalFiles
 import dev.alessiodam.kith.compose.uploadFolder
 import dev.alessiodam.kith.core.ClientInterface
+import dev.alessiodam.kith.core.PersonalDataChoice
 import dev.alessiodam.kith.core.Transfer
 import dev.alessiodam.kith.core.TransferCommand
 import dev.alessiodam.kith.core.TransferStage
@@ -38,6 +42,7 @@ class TransfersModel(
     private val scope: CoroutineScope,
     private val toasts: Toasts,
     private val userId: String,
+    private val decide: suspend (PersonalFiles?, (PersonalDataChoice?) -> Unit) -> Boolean,
     private val isShown: (userId: String) -> Boolean,
     private val onOffers: (List<Transfer>) -> Unit,
 ) {
@@ -60,6 +65,7 @@ class TransfersModel(
             entries = entries + Entry(read, reading = true)
             keepAlive()
             val file = copyForUpload(context, address)?.let(::File)
+            val found = file?.let { examine(it) }
             when {
                 file == null -> {
                     val failed = TransferStage.Failed("Couldn't read that file.")
@@ -67,8 +73,16 @@ class TransfersModel(
                 }
                 closed -> delete(file)
                 else -> {
-                    sending += Sending(id, to, file)
-                    client.transfer(TransferCommand.Send(to, file.path))
+                    val sent = decide(personalFiles(listOf(found))) {
+                        if (!closed) {
+                            sending += Sending(id, to, file)
+                            client.transfer(TransferCommand.Send(to, file.path, it))
+                        }
+                    }
+                    if (!sent || closed) {
+                        entries = entries.filter { it.id != id }
+                        delete(file)
+                    }
                 }
             }
             keepAlive()

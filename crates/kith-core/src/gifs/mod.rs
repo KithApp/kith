@@ -66,7 +66,7 @@ pub enum GifCommand {
     },
     SetTileSize(u16),
     SetKlipyKey(Option<String>),
-    LoadEmbed(Arc<str>),
+    LoadEmbed(crate::PreviewLink),
     ClearRecent,
     DeleteAll,
     Send {
@@ -107,7 +107,7 @@ pub enum GifEvent {
         bytes: Option<Arc<[u8]>>,
     },
     Embed {
-        url: Arc<str>,
+        link: crate::PreviewLink,
         embed: Option<Embed>,
     },
     ImportProgress {

@@ -256,7 +256,13 @@ impl EmojiManager {
                     .flex_1()
                     .min_w_0()
                     .whitespace_normal()
-                    .child("Delete this pack and all its emoji for everyone?"),
+                    .child("Delete this pack and all its emoji for everyone?")
+                    .child(
+                        div()
+                            .text_size(px(theme::SMALL_TEXT_SIZE))
+                            .text_color(rgb(theme::MUTED))
+                            .child("This can't be undone."),
+                    ),
             )
             .child(button(
                 "emoji-pack-delete-no",

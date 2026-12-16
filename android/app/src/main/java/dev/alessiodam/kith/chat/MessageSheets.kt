@@ -20,10 +20,12 @@ import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.chat.text.Emoticon
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.Revision
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.RoomSummary
 import dev.alessiodam.kith.members.MembersModel
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.PeopleModel
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
@@ -60,6 +62,8 @@ fun ReactionsSheet(
                 val media = reaction.media
                 if (media == null) {
                     Text(reaction.key, style = LocalType.current.title)
+                } else if (media.hidden) {
+                    Glyph(Icons.Image, size = ReactionSize, label = "Hidden picture")
                 } else {
                     Box(Modifier.size(ReactionSize)) { Emoticon(media, "emoji") }
                 }
@@ -134,9 +138,12 @@ fun RoomPickerSheet(
             Modifier.fillMaxHeight(TALL),
             verticalArrangement = Arrangement.spacedBy(Sizes.Gap),
         ) {
-            Field(input, "Find a room or person", keyboard = Keyboards.Search, icon = Icons.Search)
+            Field(input, "Forward to which room?", keyboard = Keyboards.Search, icon = Icons.Search)
             LazyColumn {
-                val found = state.rooms.all.filter { !it.isSpace && !it.invited && !it.knocked }
+                val found = state.rooms.all.filter {
+                    !it.isSpace && !it.invited && !it.knocked && it.replacedBy == null &&
+                        it.rights.allows(RoomRights::sendMessages)
+                }
                     .map { it to (it.directUser?.let { user -> people.name(user, it.name) } ?: it.name) }
                     .filter { it.second.contains(wanted, ignoreCase = true) }
                 items(found, { it.first.id }) { (room, name) ->

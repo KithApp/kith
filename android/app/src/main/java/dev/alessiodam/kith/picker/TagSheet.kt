@@ -31,7 +31,7 @@ fun TagGif(model: GifModel, gif: Gif, back: () -> Unit) {
     val names = library?.tags().orEmpty()
     val chosen = library?.favorite(gif.url)?.tags.orEmpty().mapNotNull { names.getOrNull(it.toInt()) }
     val typed = input.trimmed()
-    SheetTitle("Tag GIF", back)
+    SheetTitle("Tags", back)
     val create = {
         if (typed.isNotEmpty()) {
             if (names.any { it.equals(typed, ignoreCase = true) }) {

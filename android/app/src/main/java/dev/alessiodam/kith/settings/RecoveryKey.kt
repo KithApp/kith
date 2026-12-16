@@ -1,5 +1,9 @@
 package dev.alessiodam.kith.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.PersistableBundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import dev.alessiodam.kith.R
 import dev.alessiodam.kith.chat.trimmed
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.theme.Icons
@@ -33,7 +39,40 @@ private const val KEEP =
     "You need this key to read encrypted messages on a new device. Keep it somewhere safe."
 const val WORKING = "Working"
 
+// ClipDescription.EXTRA_IS_SENSITIVE, which Android 10 to 12 don't have yet.
+private const val SENSITIVE = "android.content.extra.IS_SENSITIVE"
+
 enum class KeyPlace { SetUp, Show, Backup, Change, Reset }
+
+@Composable
+fun SecretBox(secret: String, onHide: () -> Unit) {
+    val context = LocalContext.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(Shapes.Small)
+            .background(Palette.Field),
+    ) {
+        SelectionContainer {
+            Text(
+                secret,
+                Modifier.padding(Sizes.FieldPadding),
+                style = LocalType.current.code,
+                color = Palette.TextBright,
+            )
+        }
+        Row {
+            Button("Copy", { copySecret(context, secret) }, kind = ButtonKind.Quiet, icon = Icons.Copy)
+            Button("Hide", onHide, kind = ButtonKind.Quiet, icon = Icons.EyeOff)
+        }
+    }
+}
+
+fun copySecret(context: Context, secret: String) {
+    val clip = ClipData.newPlainText(context.getString(R.string.app_name), secret)
+    clip.description.extras = PersistableBundle().apply { putBoolean(SENSITIVE, true) }
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+}
 
 @Composable
 fun KeyBlock(state: AppState, place: KeyPlace) {
@@ -45,25 +84,7 @@ fun KeyBlock(state: AppState, place: KeyPlace) {
             .padding(bottom = Sizes.Gap),
         verticalArrangement = Arrangement.spacedBy(Sizes.Gap),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(Shapes.Small)
-                .background(Palette.Field),
-        ) {
-            SelectionContainer {
-                Text(
-                    key,
-                    Modifier.padding(Sizes.FieldPadding),
-                    style = LocalType.current.code,
-                    color = Palette.TextBright,
-                )
-            }
-            Row {
-                Button("Copy", { state.copy(key) }, kind = ButtonKind.Quiet, icon = Icons.Copy)
-                Button("Hide", model::hideKey, kind = ButtonKind.Quiet, icon = Icons.EyeOff)
-            }
-        }
+        SecretBox(key, model::hideKey)
         Text(KEEP, style = LocalType.current.label, color = Palette.Muted)
     }
 }
@@ -136,6 +157,6 @@ fun RecoveryKeyPrompt(state: AppState, key: String) {
         SelectionContainer {
             Text(key, style = LocalType.current.code, color = Palette.TextBright)
         }
-        Button("Copy", { state.copy(key) }, icon = Icons.Copy)
+        Button("Copy", { copySecret(state.context, key) }, icon = Icons.Copy)
     }
 }

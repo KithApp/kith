@@ -1,5 +1,5 @@
 use gpui::{Context, px};
-use kith_core::{ListChange, TimelineItem};
+use kith_core::{Applied, ListChange, ListKind, TimelineItem};
 
 use crate::settings::Settings;
 
@@ -39,9 +39,15 @@ impl ChatView {
         let mut dirty = None;
         let mut tail = None;
         for change in changes {
-            let (range, count) = change
-                .map(|item| Row::new(item, &self.zone, clock_24h, &nicknames))
-                .apply(&mut self.rows);
+            let change = change.map(|item| Row::new(item, &self.zone, clock_24h, &nicknames));
+            let (range, count) = match self.rows_follow.apply(change, &mut self.rows) {
+                Applied::Changed(range, count) => (range, count),
+                Applied::Ignored => continue,
+                Applied::Broken => {
+                    self.client.list_broken(ListKind::Messages);
+                    continue;
+                }
+            };
             let start = range.start;
             dirty = Some(timeline::extend_dirty(dirty, range.clone(), count));
             self.growing.splice(&range, count);
@@ -60,6 +66,18 @@ impl ChatView {
                 .any(|row| matches!(row, Row::DayDivider { .. }))
             {
                 timeline::refresh_days(&mut self.rows, &self.zone);
+            }
+            if self.cards(cx).is_some() {
+                self.cards_end_albums(cx);
+            }
+            let next = self.rows[dirty.end..]
+                .iter()
+                .position(|row| !matches!(row, Row::Hidden));
+            if let Some(next) = next.map(|next| dirty.end + next) {
+                self.list_state.remeasure_items(next..next + 1);
+            }
+            for head in timeline::album_heads(&self.rows, dirty.clone()) {
+                self.list_state.remeasure_items(head..head + 1);
             }
             self.timeline_changed(dirty.clone(), cx);
             self.refresh_role_names(dirty.clone(), cx);

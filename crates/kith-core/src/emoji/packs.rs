@@ -20,7 +20,8 @@ use crate::{Error, MediaRef, account_data, avatar, room_state};
 
 use super::{Emoji, ExistingImage, PackRef, PackUsage, Sticker, StickerPack};
 
-pub(super) const ROOM_TYPES: [&str; 2] = ["m.room.image_pack", "im.ponies.room_emotes"];
+pub(crate) const WRITTEN_EVENT: &str = "m.room.image_pack";
+pub(super) const ROOM_TYPES: [&str; 2] = [WRITTEN_EVENT, "im.ponies.room_emotes"];
 pub(super) const USER_TYPES: [&str; 2] = ["im.ponies.user_emotes", "m.image_pack"];
 pub(super) const ENABLED_TYPES: [&str; 2] = ["m.image_pack.rooms", "im.ponies.emote_rooms"];
 const PERSONAL_ID: &str = "personal";
@@ -252,7 +253,7 @@ pub(super) async fn can_edit(room: &Room) -> bool {
     };
     room.power_levels_or_default()
         .await
-        .user_can_send_state(&own, StateEventType::from(ROOM_TYPES[0]))
+        .user_can_send_state(&own, StateEventType::from(WRITTEN_EVENT))
 }
 
 type Packs = (EmojiPack, StickerPack);

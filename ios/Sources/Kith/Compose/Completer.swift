@@ -44,7 +44,7 @@ final class Completer {
 
     func complete(_ before: String, roomId: String) async -> Completion? {
         if let query = commandQuery(before: before) {
-            return completion(query.units, matchingCommands(query: query.text).map { .command($0) })
+            return completion(query.units, allowedCommands(query.text, rooms.room(roomId)?.rights).map { .command($0) })
         }
         if let query = mentionQuery(before: before) {
             let found: [Suggestion]
@@ -52,7 +52,7 @@ final class Completer {
                 found = await findRooms(query.text, roomId)
             } else {
                 members()?.suggest(query.text, people.nicknames)
-                found = await findPeople(query.text)
+                found = await findPeople(query.text, rooms.room(roomId)?.rights)
             }
             return completion(query.units, found.map { .person($0) })
         }
@@ -73,11 +73,11 @@ final class Completer {
         return completion(query.units, found.map { .symbol($0) })
     }
 
-    private func findPeople(_ text: String) async -> [Suggestion] {
+    private func findPeople(_ text: String, _ rights: RoomRights?) async -> [Suggestion] {
         let model = members()
         let listed = model?.suggestable() ?? []
         let names = people.nicknames
-        let everyone = model?.listing?.canMentionRoom == true
+        let everyone = rights?.mentionRoom ?? (model?.listing?.canMentionRoom == true)
         let key = listed.map(\.userId) + names.map { "\($0.key)=\($0.value)" }.sorted() + ["\(everyone)"]
         let index: PeopleIndex
         if let kept = peopleIndex, kept.key == key {
@@ -106,6 +106,10 @@ final class Completer {
     private func completion(_ units: UInt32, _ items: [CompletionItem]) -> Completion? {
         items.isEmpty ? nil : Completion(units: Int(units), items: items)
     }
+}
+
+func allowedCommands(_ query: String, _ rights: RoomRights?) -> [SlashCommand] {
+    matchingCommands(query: query).filter { $0.allowed(rights) }
 }
 
 struct CompletionList: View {

@@ -47,11 +47,18 @@ pub enum Event {
         id: u64,
         page: Result<crate::InboxPage, Error>,
     },
+    InboxChanged {
+        id: u64,
+        changes: Vec<crate::InboxChange>,
+    },
+    ServerFeatures(crate::ServerFeatures),
+    Emails(crate::EmailEvent),
+    MediaPreviews(Arc<crate::MediaPreviewSettings>),
     Policies(Arc<crate::Policies>),
     ThreadMentions(Arc<rustc_hash::FxHashMap<Arc<str>, u32>>),
     Missed(Vec<(Arc<str>, u32)>),
     LinkPreview {
-        url: Arc<str>,
+        link: PreviewLink,
         preview: Option<Arc<crate::LinkPreview>>,
     },
     LoginMethods(LoginMethods),
@@ -211,6 +218,7 @@ pub struct RoomSummary {
     pub is_space: bool,
     pub is_voice: bool,
     pub encrypted: bool,
+    pub newcomers_read_history: bool,
     pub unread_messages: u32,
     pub unread_mentions: u32,
     pub unread_is_estimate: bool,
@@ -229,6 +237,7 @@ pub struct RoomSummary {
     pub address: Option<Arc<str>>,
     pub joined_members: u64,
     pub parent_space: Option<ParentSpace>,
+    pub rights: Option<crate::RoomRights>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -291,6 +300,34 @@ pub struct Message {
     pub reactions: Vec<Reaction>,
     pub thread: Option<crate::ThreadSummary>,
     pub read_by: Vec<Arc<str>>,
+    pub link: Option<PreviewLink>,
+    pub media: crate::MediaVisibility,
+    pub album: Option<crate::AlbumPart>,
+    pub(crate) album_mark: Option<crate::albums::AlbumMark>,
+}
+
+impl Message {
+    pub(crate) fn has_emoticons(&self) -> bool {
+        let text = match &self.body {
+            MessageBody::Text { rich, .. } => Some(rich),
+            MessageBody::Image(image) => image.caption.as_ref(),
+            MessageBody::Video(video) => video.caption.as_ref(),
+            MessageBody::Audio(audio) => audio.caption.as_ref(),
+            MessageBody::File(file) => file.caption.as_ref(),
+            MessageBody::Gallery(gallery) => gallery.caption.as_ref(),
+            _ => None,
+        };
+        text.is_some_and(|rich| {
+            let mut spans = rich.blocks.iter().flat_map(|block| &block.spans);
+            spans.any(|span| span.emoticon.is_some())
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct PreviewLink {
+    pub url: Arc<str>,
+    pub pictures: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -331,6 +368,7 @@ pub enum MessageBody {
     Video(Video),
     Audio(Audio),
     File(File),
+    Gallery(crate::Gallery),
     Poll(crate::Poll),
     Location {
         place: Option<crate::MapPlace>,
@@ -347,6 +385,7 @@ pub struct Image {
     pub name: Arc<str>,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    pub size: Option<u64>,
     pub animated: bool,
     pub blurhash: Option<Arc<str>>,
     pub caption: Option<Arc<RichText>>,
@@ -504,4 +543,6 @@ pub struct AccountInfo {
     pub id: Arc<str>,
     pub user_id: Arc<str>,
     pub homeserver: Arc<str>,
+    pub name: Option<Arc<str>>,
+    pub avatar: Option<MediaRef>,
 }

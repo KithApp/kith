@@ -1,3 +1,5 @@
+use super::PersonalDataChoice;
+
 choice! {
     out TransferStage {
         Offered,
@@ -25,7 +27,7 @@ record! {
 
 choice! {
     in TransferCommand {
-        Send { user_id: String, path: String },
+        Send { user_id: String, path: String, personal_data: Option<PersonalDataChoice> },
         Accept { id: String, path: String },
         End(value: String),
         Forget(value: String),

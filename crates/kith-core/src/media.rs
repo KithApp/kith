@@ -11,7 +11,7 @@ use matrix_sdk::{
     },
     media::{MediaFormat, MediaRequestParameters, MediaThumbnailSettings},
     ruma::{
-        UInt,
+        OwnedMxcUri, TransactionId, UInt,
         events::{
             Mentions,
             room::{MediaSource, message::TextMessageEventContent},
@@ -20,13 +20,16 @@ use matrix_sdk::{
 };
 use matrix_sdk_ui::timeline::{AttachmentConfig, AttachmentSource, Timeline};
 
-use crate::{Error, svg};
+use crate::{
+    Error, PersonalDataChoice, albums::AlbumMark, personal_data, svg, timeline::UPLOAD_ACTION,
+};
 
 const THUMBNAIL_WIDTH: u32 = 800;
 const THUMBNAIL_HEIGHT: u32 = 600;
 const FULL_SIDE: u32 = 2048;
+const LIMIT_PATIENCE: Duration = Duration::from_secs(5);
 const OCTET_STREAM: &str = "application/octet-stream";
-const EXTENSION_TYPES: [(&str, &str); 19] = [
+const EXTENSION_TYPES: [(&str, &str); 25] = [
     ("svg", "image/svg+xml"),
     ("png", "image/png"),
     ("jpg", "image/jpeg"),
@@ -41,6 +44,12 @@ const EXTENSION_TYPES: [(&str, &str); 19] = [
     ("mkv", "video/x-matroska"),
     ("mov", "video/quicktime"),
     ("mp3", "audio/mpeg"),
+    ("m4a", "audio/mp4"),
+    ("aac", "audio/aac"),
+    ("flac", "audio/flac"),
+    ("aif", "audio/aiff"),
+    ("aiff", "audio/aiff"),
+    ("oga", "audio/ogg"),
     ("ogg", "audio/ogg"),
     ("opus", "audio/ogg"),
     ("wav", "audio/wav"),
@@ -51,6 +60,7 @@ const EXTENSION_TYPES: [(&str, &str); 19] = [
 #[derive(Clone, Debug)]
 pub struct MediaRef {
     pub key: Arc<str>,
+    pub hidden: bool,
     pub(crate) source: MediaSource,
 }
 
@@ -76,11 +86,24 @@ impl MediaRef {
     }
 
     #[cfg(feature = "mobile")]
-    pub fn from_parts(key: &str, encryption: Option<&str>) -> Self {
+    pub fn from_parts(key: &str, encryption: Option<&str>, hidden: bool) -> Self {
         let source = encryption
             .and_then(|encryption| serde_json::from_str(encryption).ok())
             .map_or_else(|| MediaSource::Plain(key.into()), MediaSource::Encrypted);
-        Self::new(&source)
+        Self {
+            hidden,
+            ..Self::new(&source)
+        }
+    }
+
+    pub(crate) fn check_shown(&self) -> Result<(), Error> {
+        if self.hidden {
+            return Err(Error::Refused {
+                action: "show the picture",
+                reason: "You chose not to show pictures in this room.",
+            });
+        }
+        Ok(())
     }
 
     pub(crate) fn new(source: &MediaSource) -> Self {
@@ -90,6 +113,7 @@ impl MediaRef {
         };
         Self {
             key: key.into(),
+            hidden: false,
             source: source.clone(),
         }
     }
@@ -100,6 +124,7 @@ pub(crate) async fn load(
     media: &MediaRef,
     thumbnail: bool,
 ) -> Result<Vec<u8>, Error> {
+    media.check_shown()?;
     if thumbnail {
         let format = MediaFormat::Thumbnail(MediaThumbnailSettings::new(
             UInt::from(THUMBNAIL_WIDTH),
@@ -147,10 +172,16 @@ pub(crate) async fn fetch(
         .map_err(|error| Error::matrix("download the file")(&error))
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum UploadSource {
     Path(PathBuf),
     Data { bytes: Vec<u8>, name: String },
+}
+
+#[derive(Debug)]
+pub struct PickedFile {
+    pub source: UploadSource,
+    pub details: Option<MediaDetails>,
 }
 
 #[derive(Debug)]
@@ -174,56 +205,80 @@ pub struct VideoThumbnail {
     pub height: u32,
 }
 
+pub(crate) struct Stored {
+    pub url: OwnedMxcUri,
+    pub size: usize,
+}
+
+pub(crate) async fn store(
+    client: &Client,
+    mime_type: &mime::Mime,
+    bytes: Vec<u8>,
+    action: &'static str,
+) -> Result<Stored, Error> {
+    let bytes = personal_data::cleaned(bytes, action).await?;
+    let size = bytes.len();
+    let response = client
+        .media()
+        .upload(mime_type, bytes, None)
+        .await
+        .map_err(|error| Error::matrix(action)(&error))?;
+    Ok(Stored {
+        url: response.content_uri,
+        size,
+    })
+}
+
+pub(crate) async fn store_picture(client: &Client, path: &Path) -> Result<OwnedMxcUri, Error> {
+    let bytes = tokio::fs::read(path).await.map_err(Error::Storage)?;
+    let stored = store(client, &mime_type(path), bytes, "upload the picture").await?;
+    Ok(stored.url)
+}
+
 pub(crate) async fn upload(
     timeline: &Timeline,
-    source: UploadSource,
+    PickedFile { source, details }: PickedFile,
+    choice: Option<PersonalDataChoice>,
     caption: Option<(TextMessageEventContent, Mentions)>,
-    details: Option<MediaDetails>,
+    mark: Option<AlbumMark>,
 ) -> Result<(), Error> {
-    let (mime_type, attachment) = match source {
-        UploadSource::Path(path) => (mime_type(&path), AttachmentSource::from(path)),
-        UploadSource::Data { bytes, name } => (
-            mime_type(Path::new(&name)),
-            AttachmentSource::Data {
-                bytes,
-                filename: name,
-            },
-        ),
-    };
+    let (mut bytes, filename) = personal_data::checked(source, UPLOAD_ACTION, choice).await?;
+    let mime_type = mime_type(Path::new(&filename));
     let (caption, mentions) = caption.unzip();
     let mut config = AttachmentConfig {
         mentions,
         caption,
         ..AttachmentConfig::default()
     };
+    if let Some(mark) = mark {
+        let transaction_id = TransactionId::new();
+        config.extra_content = mark.attach(transaction_id.clone());
+        config.txn_id = Some(transaction_id);
+    }
     if mime_type.type_() == mime::IMAGE {
-        let bytes = match &attachment {
-            AttachmentSource::Data { bytes, .. } => Some(bytes.clone()),
-            AttachmentSource::File(path) => tokio::fs::read(path).await.ok(),
-        };
-        if let Some(bytes) = bytes {
-            let image_type = mime_type.clone();
-            let details = tokio::task::spawn_blocking(move || {
-                crate::attachment::image_details(&bytes, &image_type)
-            })
-            .await
-            .unwrap_or_default();
-            config.info = details.info;
-            config.thumbnail = details.thumbnail;
-        }
+        let image_type = mime_type.clone();
+        let (same, details) = tokio::task::spawn_blocking(move || {
+            let details = crate::attachment::image_details(&bytes, &image_type);
+            (bytes, details)
+        })
+        .await
+        .map_err(|error| Error::text(UPLOAD_ACTION, error))?;
+        bytes = same;
+        config.info = details.info;
+        config.thumbnail = details.thumbnail;
     }
-    let size = match &attachment {
-        AttachmentSource::Data { bytes, .. } => Some(bytes.len() as u64),
-        AttachmentSource::File(path) => tokio::fs::metadata(path).await.ok().map(|meta| meta.len()),
-    }
-    .and_then(UInt::new);
+    let size = UInt::new(bytes.len() as u64);
     match details {
         Some(MediaDetails::Video {
             width,
             height,
             duration_ms,
-            thumbnail,
+            mut thumbnail,
         }) => {
+            if let Some(thumbnail) = &mut thumbnail {
+                let jpeg = std::mem::take(&mut thumbnail.jpeg);
+                thumbnail.jpeg = personal_data::cleaned(jpeg, UPLOAD_ACTION).await?;
+            }
             let blurhash = thumbnail
                 .as_ref()
                 .and_then(|thumbnail| image::load_from_memory(&thumbnail.jpeg).ok())
@@ -259,11 +314,24 @@ pub(crate) async fn upload(
         None if config.info.is_none() => config.info = Some(plain_info(&mime_type, size)),
         None => {}
     }
+    if is_too_large(&timeline.room().client(), bytes.len()).await {
+        config.thumbnail = None;
+    }
     timeline
-        .send_attachment(attachment, mime_type, config)
+        .send_attachment(
+            AttachmentSource::Data { bytes, filename },
+            mime_type,
+            config,
+        )
         .use_send_queue()
         .await
-        .map_err(|error| Error::matrix("upload the file")(&error))
+        .map_err(|error| Error::matrix(UPLOAD_ACTION)(&error))
+}
+
+// The SDK uploads the thumbnail before it compares the file with the limit.
+async fn is_too_large(client: &Client, size: usize) -> bool {
+    let limit = tokio::time::timeout(LIMIT_PATIENCE, client.load_or_fetch_max_upload_size()).await;
+    matches!(limit, Ok(Ok(limit)) if size as u64 > u64::from(limit))
 }
 
 fn plain_info(mime_type: &mime::Mime, size: Option<UInt>) -> AttachmentInfo {
@@ -317,6 +385,10 @@ mod tests {
         assert_eq!(
             mime_type(Path::new("IMG_1.HEIC")).essence_str(),
             "image/heic"
+        );
+        assert_eq!(
+            mime_type(Path::new("voice-message.m4a")).essence_str(),
+            "audio/mp4"
         );
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,7 @@ import dev.alessiodam.kith.ui.Avatar
 import dev.alessiodam.kith.ui.Glyph
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.Text
+import dev.alessiodam.kith.ui.avatarShape
 
 private val GroupGap = 14.dp
 private val CompactGap = 6.dp
@@ -47,7 +49,7 @@ fun groupGap(look: Choices?) = if (look?.compact == true) CompactGap else GroupG
 @Composable
 fun MessageItem(
     row: ChatRow.Text,
-    revealed: Set<Int>,
+    revealed: Map<String, Set<Int>>,
     mark: Mark?,
     clock: Clock,
     showThread: Boolean,
@@ -55,6 +57,8 @@ fun MessageItem(
 ) {
     val actions = LocalChatActions.current
     val message = row.message
+    val members = (row.album as? Album.Head)?.members ?: listOf(row)
+    val finder = remember { TileFinder() }
     val first = row.start != Start.Same
     val look = LocalPreferences.current?.now
     val gap = if (first) groupGap(look) else LineGap
@@ -63,11 +67,16 @@ fun MessageItem(
         Modifier
             .fillMaxWidth()
             .then(
-                swipe?.let { Modifier.swipeToReply(it, gap) { actions.reply(message.id) } } ?: Modifier,
+                swipe?.let { area ->
+                    Modifier.swipeToReply(area, gap) { from ->
+                        actions.reply(from?.let(finder::at) ?: message.id)
+                    }
+                } ?: Modifier,
             )
+            .onPlaced { finder.row = it }
             .padding(top = gap)
-            .background(if (message.mentionsMe) Palette.Field else Color.Transparent)
-            .drawBehind { mark?.let { drawRect(Palette.Selected, alpha = it.strength) } }
+            .background(if (members.any { it.message.mentionsMe }) Palette.Field else Color.Transparent)
+            .drawBehind { mark?.takeIf { row.album == null }?.let { drawRect(Palette.Selected, alpha = it.strength) } }
             .combinedClickable(
                 onLongClickLabel = MENU_LABEL,
                 onLongClick = openMenu,
@@ -78,9 +87,8 @@ fun MessageItem(
             .padding(horizontal = Sizes.FieldPadding),
         horizontalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
     ) {
-        if (look?.showAvatars == false) {
-            Unit
-        } else if (first) {
+        val avatars = look?.showAvatars != false
+        if (avatars && first) {
             val label = "Profile of ${shownName(message.senderId, message.senderName)}"
             Avatar(
                 message.senderId,
@@ -88,11 +96,11 @@ fun MessageItem(
                 Sizes.AvatarTimeline,
                 Modifier
                     .padding(top = LineGap * 2)
-                    .clip(Shapes.Small)
+                    .clip(avatarShape())
                     .clickable { actions.openProfile(message) }
                     .semantics { contentDescription = label },
             )
-        } else {
+        } else if (avatars) {
             Box(Modifier.width(Sizes.AvatarTimeline))
         }
         CompositionLocalProvider(LocalMessageMenu provides openMenu) {
@@ -109,15 +117,23 @@ fun MessageItem(
                     val given = it.senderName ?: localPart(it.senderId)
                     Remark("Forwarded from ${shownName(it.senderId, given)}")
                 }
-                MessageContent(row, revealed)
-                Footer(message)
-                if (message.reactions.isNotEmpty()) {
+                if (row.album == null) {
+                    MessageContent(row, revealed[row.key].orEmpty())
+                } else {
+                    AlbumContent(members, revealed, mark, finder)
+                }
+                members.forEach { WithMenu(it) { Footer(it.message) } }
+                if (row.album == null && message.reactions.isNotEmpty()) {
                     Reactions(message)
                 }
-                message.thread?.takeIf { showThread }?.let { ThreadLine(it, message, clock) }
+                members.filter { showThread }.forEach { member ->
+                    member.message.thread?.let { thread ->
+                        WithMenu(member) { ThreadLine(thread, member.message, clock) }
+                    }
+                }
             }
         }
-        Status(row)
+        Status(members.firstOrNull { it.message.warning != null } ?: members.last())
     }
 }
 

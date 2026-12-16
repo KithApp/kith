@@ -2,6 +2,7 @@ import KithCore
 import UserNotifications
 
 private let messages = "messages"
+private let readOnlyMessages = "read-only-messages"
 let invitesPlace = "invites"
 private let answerAction = "answer"
 private let readAction = "read"
@@ -9,7 +10,6 @@ private let incomingCall = "incoming-call"
 private let offerPrefix = "offer "
 private let roomKey = "room"
 private let threadKey = "thread"
-private let avatarSide = 128
 
 struct NotificationPlace: Equatable {
     let roomId: String
@@ -26,12 +26,13 @@ enum MessageNotifications {
         )
         let read = UNNotificationAction(identifier: readAction, title: "Mark as read", options: [])
         let category = UNNotificationCategory(identifier: messages, actions: [reply, read], intentIdentifiers: [])
-        UNUserNotificationCenter.current().setNotificationCategories([category])
+        let readOnly = UNNotificationCategory(identifier: readOnlyMessages, actions: [read], intentIdentifiers: [])
+        UNUserNotificationCenter.current().setNotificationCategories([category, readOnly])
     }
 
     static func post(
         direct: Bool, roomId: String, threadId: String?, senderName: String, roomName: String, body: String,
-        quiet: Bool, invite: Bool
+        quiet: Bool, invite: Bool, writable: Bool
     ) {
         let content = UNMutableNotificationContent()
         content.title = direct ? senderName : roomName
@@ -41,7 +42,7 @@ enum MessageNotifications {
         content.sound = quiet ? nil : UNNotificationSound(named: sound)
         content.interruptionLevel = quiet ? .passive : .active
         content.threadIdentifier = NotificationPlace(roomId: roomId, threadId: threadId).tag
-        if !invite { content.categoryIdentifier = messages }
+        if !invite { content.categoryIdentifier = writable ? messages : readOnlyMessages }
         content.userInfo = [roomKey: invite ? invitesPlace : roomId, threadKey: threadId ?? ""]
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)

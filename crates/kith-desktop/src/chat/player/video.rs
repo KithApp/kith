@@ -31,7 +31,7 @@ pub struct VideoInfo {
 }
 
 impl VideoInfo {
-    fn clip(&self, spot: Spot) -> Clip {
+    pub(super) fn clip(&self, spot: Spot) -> Clip {
         Clip {
             spot,
             media: self.media.clone(),
@@ -65,8 +65,12 @@ pub fn render_video(
         None => Some(play_icon()),
         Some(player) if player.failed => Some(
             div()
+                .w_full()
+                .px(px(BAR_PADDING))
+                .text_center()
+                .whitespace_normal()
                 .text_color(rgb(theme::ERROR))
-                .child("Couldn't play this video.")
+                .child("Couldn't play this video. Save it and try another app.")
                 .into_any_element(),
         ),
         Some(player) if player.path.is_none() => Some(

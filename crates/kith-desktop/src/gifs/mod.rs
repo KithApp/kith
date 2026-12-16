@@ -81,7 +81,7 @@ pub struct GifBrowser {
     open: bool,
     view: View,
     query: SharedString,
-    active_tags: Vec<Arc<str>>,
+    active_tag: Option<Arc<str>>,
     untagged: bool,
     items: Vec<Gif>,
     layout: Masonry,
@@ -162,7 +162,7 @@ impl GifBrowser {
             open: false,
             view: View::Favorites,
             query: SharedString::default(),
-            active_tags: Vec::new(),
+            active_tag: None,
             untagged: false,
             items: Vec::new(),
             layout: Masonry::default(),
@@ -228,12 +228,13 @@ impl GifBrowser {
     }
 
     pub fn send_random_favorite(&mut self, tag: &str, cx: &mut Context<Self>) -> bool {
-        let tags = match (tag.is_empty(), self.library.find_tag(tag)) {
-            (true, _) => Vec::new(),
-            (false, Some(tag)) => vec![tag],
-            (false, None) => return false,
-        };
-        let gifs = self.library.filter(Collection::Favorites, "", &tags, false);
+        let wanted = self.library.find_tag(tag);
+        if wanted.is_none() && !tag.is_empty() {
+            return false;
+        }
+        let gifs = self
+            .library
+            .filter(Collection::Favorites, "", wanted, false);
         let Some(gif) = random_index(gifs.len()).map(|index| gifs[index].clone()) else {
             return false;
         };
@@ -250,8 +251,8 @@ impl GifBrowser {
                 self.tag_counts = library.tag_counts();
                 self.layout_dirty |= self.tile_size != library.tile_size;
                 self.tile_size = library.tile_size;
-                self.active_tags
-                    .retain(|tag| library.find_tag(tag).is_some());
+                self.active_tag
+                    .take_if(|tag| library.find_tag(tag).is_none());
                 self.library = library;
                 cx.emit(LibraryChanged);
                 if self.open && self.view != View::Klipy {
@@ -311,13 +312,12 @@ impl GifBrowser {
         self.items = match self.view.collection() {
             None => self.klipy.gifs.clone(),
             Some(collection) => {
-                let tags: Vec<u16> = self
-                    .active_tags
-                    .iter()
-                    .filter_map(|tag| self.library.find_tag(tag))
-                    .collect();
+                let tag = self
+                    .active_tag
+                    .as_ref()
+                    .and_then(|tag| self.library.find_tag(tag));
                 self.library
-                    .filter(collection, &self.query, &tags, self.untagged)
+                    .filter(collection, &self.query, tag, self.untagged)
             }
         };
         self.layout_dirty = true;

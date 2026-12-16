@@ -54,7 +54,7 @@ private struct LogInForm: View {
             KithButton("Show a QR code", enabled: state.busy == .no, wide: true, onClick: state.submitQrCode)
         }
         if methods.password && state.withPassword {
-            if !state.again { UserField(user: $state.user, type: .username) }
+            if !state.again { UserField(title: "Username or email address", user: $state.user, keyboard: .email) }
             PasswordField(title: "Password", password: $state.password, type: .password, onDone: state.submit)
             Submit(state: state, label: "Log in")
         }
@@ -75,7 +75,7 @@ private struct RegisterForm: View {
             ForEach(methods.providers, id: \.id) { provider in
                 BrowserButton(state: state, label: "Sign up with \(provider.name)", provider: provider)
             }
-            UserField(user: $state.user, type: .username)
+            UserField(title: "Username", user: $state.user, keyboard: .name)
             PasswordField(title: "Password", password: $state.password, type: .newPassword)
             PasswordField(title: "Password again", password: $state.repeated, type: .newPassword, onDone: state.submit)
             Submit(state: state, label: "Create account")
@@ -99,12 +99,13 @@ private struct ResetForm: View {
 }
 
 private struct UserField: View {
+    let title: String
     @Binding var user: String
-    let type: UITextContentType
+    let keyboard: Keyboards
 
     var body: some View {
-        Labeled("Username") {
-            Field(text: $user, "Your username, like alice", keyboard: .name).textContentType(type)
+        Labeled(title) {
+            Field(text: $user, "Like alice", keyboard: keyboard).textContentType(.username)
         }
     }
 }

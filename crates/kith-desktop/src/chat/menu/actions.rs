@@ -4,9 +4,9 @@ use gpui::{
     AnyElement, ClipboardItem, Context, Pixels, Point, SharedString, Window, div, prelude::*, px,
 };
 use kith_core::{
-    Emoji, Gif, GifCommand, MembershipChange, MessageId, Moderation, NotificationCommand,
-    NotificationMode, PollCommand, ReportTarget, RoomCommand, RoomPlace, RoomSummary,
-    SecurityCommand,
+    Emoji, Gif, GifCommand, MediaPreviewCommand, MembershipChange, MessageId, Moderation,
+    NotificationCommand, NotificationMode, PollCommand, ReportTarget, RoomCommand,
+    RoomMediaPreviews, RoomPlace, RoomSummary, SecurityCommand,
 };
 
 use crate::{
@@ -21,6 +21,7 @@ use super::super::{ChatView, dialog, reason::Ask, server::ServerAction, timeline
 const GAP: f32 = 8.0;
 
 pub enum MenuAction {
+    JumpToDate(Arc<str>),
     MuteForMe(Arc<str>),
     WatchStream {
         device: Arc<str>,
@@ -100,6 +101,15 @@ pub enum MenuAction {
         room_ids: Vec<Arc<str>>,
         mode: Option<NotificationMode>,
     },
+    PreviewsMenu {
+        room_id: Arc<str>,
+        position: Point<Pixels>,
+    },
+    SetPreviews {
+        room_id: Arc<str>,
+        previews: RoomMediaPreviews,
+    },
+    ShowMedia(MessageId, bool),
     MoveMenu {
         space_id: Arc<str>,
         room_id: Arc<str>,
@@ -261,6 +271,14 @@ impl ChatView {
             MenuAction::SetNotifications { room_ids, mode } => self
                 .client
                 .notifications(NotificationCommand::SetRooms { room_ids, mode }),
+            MenuAction::PreviewsMenu { room_id, position } => {
+                self.open_previews_menu(&room_id, position, window, cx)
+            }
+            MenuAction::JumpToDate(room_id) => self.ask_date(room_id, window, cx),
+            MenuAction::SetPreviews { room_id, previews } => self
+                .client
+                .media_previews(MediaPreviewCommand::SetRoom { room_id, previews }),
+            MenuAction::ShowMedia(id, show) => self.show_media(id, show),
             MenuAction::MoveMenu {
                 space_id,
                 room_id,

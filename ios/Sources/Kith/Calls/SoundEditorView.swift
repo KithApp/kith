@@ -11,7 +11,7 @@ struct SoundSymbol: View {
     var body: some View {
         Group {
             if let emoji, emoji.hasPrefix("mxc://") {
-                Emoticon(media: MediaRef(key: emoji, encryption: nil), alt: "Emoji", size: size)
+                Emoticon(media: MediaRef(key: emoji, encryption: nil, hidden: false), alt: "Emoji", size: size)
             } else if let emoji {
                 Text(verbatim: emoji.withColorCross).font(.system(size: size)).lineLimit(1).fixedSize()
             } else {

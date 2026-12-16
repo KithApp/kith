@@ -4,10 +4,13 @@ use imagesize::ImageType;
 use matrix_sdk::Client;
 use serde_json::{Value, json};
 
-use crate::emoji::{
-    PackUsage,
-    packs::{EMOTICON_USAGE, STICKER_USAGE},
-    shortcode::MAX_IMAGE_BYTES,
+use crate::{
+    emoji::{
+        PackUsage,
+        packs::{EMOTICON_USAGE, STICKER_USAGE},
+        shortcode::MAX_IMAGE_BYTES,
+    },
+    media,
 };
 
 const KILOBYTE: u64 = 1024;
@@ -73,17 +76,15 @@ pub(super) async fn upload(client: &Client, path: &Path) -> Result<Value, String
     };
     let size = imagesize::blob_size(&bytes).ok();
     let parsed: mime::Mime = mime_type.parse().expect("image types are valid");
-    let uploaded = client
-        .media()
-        .upload(&parsed, bytes, None)
+    let stored = media::store(client, &parsed, bytes, "upload the picture")
         .await
-        .map_err(|error| format!("upload failed: {error}"))?;
-    let mut info = json!({ "mimetype": mime_type, "size": length });
+        .map_err(|error| error.to_string())?;
+    let mut info = json!({ "mimetype": mime_type, "size": stored.size });
     if let Some(size) = size {
         info["w"] = json!(size.width);
         info["h"] = json!(size.height);
     }
-    Ok(json!({ "url": uploaded.content_uri.to_string(), "info": info }))
+    Ok(json!({ "url": stored.url.to_string(), "info": info }))
 }
 
 fn size_label(bytes: u64) -> String {

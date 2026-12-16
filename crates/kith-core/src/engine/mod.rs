@@ -11,7 +11,9 @@ use crate::{
     auth::Authorizer,
     calls::{CallCommand, Departure},
     client::Command,
-    downloads, login, login_methods, privacy,
+    downloads, login, login_methods,
+    own_account::OwnPicture,
+    privacy,
     qr_login::QrLogin,
     session::Session,
     storage::{AccountList, AccountStorage, Storage},
@@ -30,6 +32,11 @@ pub(crate) enum Signal {
         client: Client,
     },
     LoginFailed(Error),
+    OwnProfile {
+        account_id: String,
+        name: Option<Arc<str>>,
+        picture: Option<OwnPicture>,
+    },
     SessionEnded {
         account_id: String,
         soft: bool,
@@ -139,6 +146,11 @@ impl Engine {
                 }
                 self.send(Event::LoginFailed(error));
             }
+            Signal::OwnProfile {
+                account_id,
+                name,
+                picture,
+            } => self.own_profile(&account_id, name, picture),
             Signal::SessionEnded { account_id, soft } => {
                 if self.accounts.active.as_deref() != Some(&*account_id) {
                     return;
@@ -349,15 +361,38 @@ impl Engine {
                 self.close_session().await;
                 let _ = done.send(());
             }
-            (Command::LoadMedia { media, thumbnail }, Some(open)) => {
-                open.load_media(media, thumbnail, &events)
-            }
-            (Command::LoadAvatar { media, size }, Some(open)) => {
-                open.load_avatar(media, size, &events)
+            (Command::LoadMedia { media, thumbnail }, open) => match open {
+                Some(open) => open.load_media(media, thumbnail, &events),
+                None => self.send(Event::MediaLoaded {
+                    key: media.key,
+                    thumbnail,
+                    bytes: None,
+                }),
+            },
+            (Command::LoadAvatar { media, size }, open) => {
+                let bytes = self
+                    .accounts
+                    .with_avatar(&media.key)
+                    .and_then(|account| self.storage.account(&account.id).picture());
+                match open {
+                    Some(open) if bytes.is_none() => open.load_avatar(media, size, &events),
+                    _ => self.send(Event::AvatarLoaded {
+                        key: media.key,
+                        size,
+                        bytes: bytes.map(Arc::from),
+                    }),
+                }
             }
             (Command::Inbox(request), Some(open)) => open.load_inbox(request, &events),
+            (Command::CloseInbox, Some(open)) => open.close_inbox(),
+            (Command::ListBroken(list), Some(open)) => {
+                list.report();
+                open.send_again(list, &events);
+            }
+            (Command::Emails(command), Some(open)) => open.emails(command, &events),
+            (Command::MediaPreviews(command), Some(open)) => open.media_previews(command, &events),
             (Command::Policy(command), Some(open)) => open.policy(command),
-            (Command::PreviewLink(url), Some(open)) => open.preview_link(url, &events),
+            (Command::PreviewLink(link), Some(open)) => open.preview_link(link, &events),
             (Command::Media(command), Some(open)) => open.media(command, &events),
             (command, Some(open)) => {
                 if let Some(room) = open.current_room() {
@@ -381,10 +416,18 @@ impl Engine {
                         Command::React { id, emoji } => room.react(id, emoji, &events),
                         Command::Upload {
                             source,
+                            personal_data,
                             caption,
                             mentions,
                             details,
-                        } => room.upload(source, caption, mentions, details, &events),
+                        } => {
+                            let file = crate::PickedFile { source, details };
+                            room.upload(file, personal_data, caption, mentions, &events)
+                        }
+                        Command::UploadFiles {
+                            files,
+                            personal_data,
+                        } => room.upload_files(files, personal_data, &events),
                         Command::LoadNewer => room.load_newer(&events),
                         Command::Read(reading) => room.set_reading(reading),
                         Command::Typing(typing) => room.typing(typing),

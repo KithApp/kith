@@ -7,13 +7,14 @@ use matrix_sdk::{
         receipt::{ReceiptThread, ReceiptType},
     },
 };
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::{mpsc::UnboundedSender, oneshot};
 
 use crate::Event;
 
 pub(crate) async fn send_unread_start(
     room: &Room,
     room_id: Arc<str>,
+    known: oneshot::Sender<u64>,
     events: &UnboundedSender<Event>,
 ) {
     if room.num_unread_messages() == 0 {
@@ -48,9 +49,11 @@ pub(crate) async fn send_unread_start(
                 read_until_ms = read_until_ms.max(Some(u64::from(timestamp.get())));
             }
         }
+        let read_until_ms = read_until_ms.unwrap_or_default();
+        let _ = known.send(read_until_ms);
         let _ = events.send(Event::UnreadStart {
             room_id,
-            read_until_ms: read_until_ms.unwrap_or_default(),
+            read_until_ms,
             event_id: marker,
         });
     });

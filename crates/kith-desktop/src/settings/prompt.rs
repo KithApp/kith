@@ -4,7 +4,9 @@ use gpui::{
     AnyElement, Context, Div, Entity, Focusable, KeyDownEvent, SharedString, Stateful,
     Subscription, Window, div, prelude::*, px, rgb,
 };
-use kith_core::{AccountCommand, Contact, GifCommand, IdentityCommand, SecurityCommand};
+use kith_core::{
+    AccountCommand, Contact, EmailCommand, GifCommand, IdentityCommand, SecurityCommand,
+};
 
 use crate::{
     files,
@@ -40,6 +42,8 @@ pub enum Ask {
     ResetEncryption,
     AppPassword,
     RemoveAppPassword,
+    LoginCode,
+    Emails(Arc<str>),
 }
 
 pub struct Prompt {
@@ -52,7 +56,7 @@ pub struct Prompt {
 
 struct Text {
     title: SharedString,
-    hint: &'static str,
+    hint: SharedString,
     accept: &'static str,
     danger: bool,
     option: Option<&'static str>,
@@ -94,26 +98,40 @@ impl Ask {
             | Self::BackupOff
             | Self::DeleteGifs
             | Self::ResetEncryption
-            | Self::RemoveAppPassword => &[],
+            | Self::RemoveAppPassword
+            | Self::LoginCode
+            | Self::Emails(_) => &[],
         }
     }
 
     fn text(&self) -> Text {
         let plain = |title: &'static str, hint, accept| Text {
             title: title.into(),
-            hint,
+            hint: SharedString::new_static(hint),
             accept,
             danger: false,
             option: None,
         };
         let danger = |title: SharedString, hint, accept| Text {
             title,
-            hint,
+            hint: SharedString::new_static(hint),
             accept,
             danger: true,
             option: None,
         };
         match self {
+            Self::LoginCode => danger(
+                "Show a login code?".into(),
+                "Whoever has this code gets into your account. Only enter it in an app you trust, and never send it to anyone.",
+                "Show the code",
+            ),
+            Self::Emails(address) => Text {
+                title: "Get emails about missed messages?".into(),
+                hint: format!("Your homeserver sends them to {address}. They contain names, room names and the text of messages, so your email provider can read them. Messages from encrypted rooms only show up as \"Encrypted message\".").into(),
+                accept: "Turn on emails",
+                danger: false,
+                option: None,
+            },
             Self::ChangePassword => Text {
                 option: Some("Log out all other devices"),
                 ..plain(
@@ -156,9 +174,9 @@ impl Ask {
                 "Rename",
             ),
             Self::SignOutSession { name, .. } => danger(
-                format!("Sign out {name}?").into(),
+                format!("Log out {name}?").into(),
                 "That device needs to log in again to see your messages.",
-                "Sign out",
+                "Log out",
             ),
             Self::ExportKeys => plain(
                 "Export your keys",
@@ -316,6 +334,8 @@ impl SettingsView {
                 new: value,
                 log_out_devices: option,
             }),
+            Ask::LoginCode => self.client.security(SecurityCommand::MakeLoginCode),
+            Ask::Emails(address) => self.client.emails(EmailCommand::Set { address, on: true }),
             Ask::AddEmail => self.client.account(AccountCommand::AddEmail(value)),
             Ask::AddPhone => self.client.account(AccountCommand::AddPhone {
                 country: value,
@@ -381,7 +401,7 @@ impl SettingsView {
         let text = prompt.ask.text();
         let (note, color) = match &prompt.error {
             Some(error) => (error.clone(), theme::ERROR),
-            None => (text.hint.into(), theme::MUTED),
+            None => (text.hint.clone(), theme::MUTED),
         };
         Some(
             div()

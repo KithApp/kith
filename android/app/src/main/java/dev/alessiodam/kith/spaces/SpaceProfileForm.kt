@@ -28,7 +28,7 @@ fun SpaceProfileForm(state: AppState, space: Overlay.SpaceProfile, onClosed: () 
     var picture by remember { mutableStateOf<AvatarChange>(AvatarChange.Keep) }
     val pick = rememberPicturePicker(state) { picture = AvatarChange.Set(it) }
     SheetForm(
-        "Space profile for ${space.name}",
+        "Your profile in ${space.name}",
         "Save",
         { sheet ->
             val nickname = name.trimmed().ifEmpty { null }
@@ -36,7 +36,7 @@ fun SpaceProfileForm(state: AppState, space: Overlay.SpaceProfile, onClosed: () 
             sheet.close { state.client.profile(command) }
         },
         onClosed,
-        hint = "Only for this space and its rooms. Changing your global name later replaces the nickname.",
+        hint = "Used in this space and its rooms. Leave the nickname empty to use your global name. Changing your global name later replaces it.",
     ) {
         val chosen = (picture as? AvatarChange.Set)?.value
         Row(
@@ -44,14 +44,14 @@ fun SpaceProfileForm(state: AppState, space: Overlay.SpaceProfile, onClosed: () 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PictureTile(chosen, "Choose a picture", pick)
-            Field(name, "Nickname, or empty for your global name", Modifier.weight(1f))
+            Field(name, "Nickname", Modifier.weight(1f))
         }
         val global = picture == AvatarChange.Remove
         SwitchRow(
             "Use global picture",
             global,
             { picture = if (it) AvatarChange.Remove else AvatarChange.Keep },
-            detail = "Your picture here stays as it is.".takeIf { chosen == null && !global },
+            detail = "Keeps your current picture in this space.".takeIf { chosen == null && !global },
         )
     }
 }

@@ -98,7 +98,7 @@ struct PinsPane: View {
                     onClick: { state.jumpTo(chat.room.id, message.id.value) },
                     below: { EmptyView() },
                     trailing: {
-                        if chat.canPin {
+                        if chat.mayPin {
                             IconButton(Icons.pinOff, "Unpin") { state.client.pin(id: message.id, pinned: false) }
                         }
                     }

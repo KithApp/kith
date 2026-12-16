@@ -1,4 +1,6 @@
 mod actions;
+mod album;
+mod cards;
 mod content;
 mod focus;
 mod folds;
@@ -25,13 +27,15 @@ use kith_core::{NicknameMap, TimelineItem};
 use crate::theme;
 
 use super::{ChatView, thread::THREAD_ROWS};
-use message::Start;
 use notice::NoticeRow;
 
+pub use album::{head as album_head, heads as album_heads};
+pub use cards::{Above, Cards, above};
 pub use focus::Focus;
 pub use growing::{Growing, extend_tail, render as render_grown, sent_now};
 pub use history::History;
 pub use marks::{Marks, extend_dirty, overlay};
+pub use message::{Start, side_time};
 pub use pinned::{Pins, preview};
 pub use receipts::Receipts;
 pub use row::{Content, MessageRow};
@@ -86,21 +90,17 @@ pub fn render_row(view: &ChatView, index: usize, cx: &mut Context<ChatView>) -> 
     let row = match &view.rows[index] {
         Row::DayDivider { label, .. } => render_divider(label.clone()),
         Row::Message(row) => {
-            let previous = previous_message(&view.rows, index)
-                .map(|previous| (&*previous.sender_id, previous.timestamp_ms));
-            let first = unread
-                || starts_group(
-                    previous,
-                    &row.sender_id,
-                    row.timestamp_ms,
-                    row.reply.is_some(),
-                );
-            message::render(view, row, index, start(&view.rows, index, first), cx)
+            let start = above(&view.rows, index, view.cards(cx).as_ref()).start(
+                &row.sender_id,
+                row.timestamp_ms,
+                unread || row.reply.is_some(),
+            );
+            message::render(view, row, index, start, cx)
         }
         Row::Notice(row) => notice::render(row, index, cx),
         Row::Hidden => div().into_any_element(),
     };
-    let transfers = view.transfers_after(&view.rows, index, cx);
+    let transfers = view.transfers_after(index, cx);
     if !unread && transfers.is_empty() {
         return row;
     }
@@ -123,23 +123,14 @@ pub fn render_thread_row(
     match &rows[index] {
         Row::DayDivider { label, .. } => render_divider(label.clone()),
         Row::Message(row) => {
-            let previous = previous_message(rows, index);
-            let after_root = previous.is_some_and(|previous| previous.thread.is_some());
-            let previous = previous.map(|previous| (&*previous.sender_id, previous.timestamp_ms));
-            let first = after_root
-                || starts_group(
-                    previous,
-                    &row.sender_id,
-                    row.timestamp_ms,
-                    row.reply.is_some(),
-                );
-            message::render(
-                view,
-                row,
-                THREAD_ROWS + index,
-                start(rows, index, first),
-                cx,
-            )
+            let after_root =
+                previous_message(rows, index).is_some_and(|previous| previous.thread.is_some());
+            let start = above(rows, index, None).start(
+                &row.sender_id,
+                row.timestamp_ms,
+                after_root || row.reply.is_some(),
+            );
+            message::render(view, row, THREAD_ROWS + index, start, cx)
         }
         Row::Notice(_) | Row::Hidden => div().into_any_element(),
     }
@@ -157,7 +148,7 @@ fn render_divider(date: SharedString) -> AnyElement {
         .into_any_element()
 }
 
-fn day_label(timestamp_ms: u64, now: &ZonedDateTime) -> SharedString {
+pub fn day_label(timestamp_ms: u64, now: &ZonedDateTime) -> SharedString {
     let Some(day) = i64::try_from(timestamp_ms)
         .ok()
         .and_then(|millisecond| Timestamp::from_millisecond(millisecond).ok())
@@ -210,19 +201,6 @@ pub fn last_own_message(rows: &[Row]) -> Option<&MessageRow> {
         Row::Message(message) if message.editable && !message.plain.is_empty() => Some(&**message),
         _ => None,
     })
-}
-
-fn start(rows: &[Row], index: usize, first: bool) -> Start {
-    let after_divider = rows[..index]
-        .iter()
-        .rev()
-        .find(|row| !matches!(row, Row::Hidden))
-        .is_some_and(|row| matches!(row, Row::DayDivider { .. }));
-    match (first, after_divider) {
-        (false, _) => Start::Same,
-        (true, true) => Start::Day,
-        (true, false) => Start::Group,
-    }
 }
 
 fn previous_message(rows: &[Row], index: usize) -> Option<&MessageRow> {

@@ -66,15 +66,12 @@ fun Modifier.flying(flight: Flight, zoom: () -> Float, shift: () -> Offset): Mod
             val frame = if (start == null) end else lerp(start, end, flight.share)
             val (scale, part) = cropped(size, frame.size)
             val screen = Rect(Offset.Zero, own.findRootCoordinates().size.toSize())
-            val window = flight.from?.visible?.let { lerp(it, screen, flight.share) } ?: screen
+            val visible = flight.from?.visible?.takeIf { flight.share < 1f }
+            val window = visible?.let { lerp(it, screen, flight.share) }
             val moved = frame.center - here.center
             withTransform({
-                clipRect(
-                    window.left - here.left,
-                    window.top - here.top,
-                    window.right - here.left,
-                    window.bottom - here.top,
-                )
+                window?.translate(-here.topLeft)
+                    ?.let { clipRect(it.left, it.top, it.right, it.bottom) }
                 translate(moved.x, moved.y)
                 scale(scale, scale, size.half)
                 clipRect(part.left, part.top, part.right, part.bottom)

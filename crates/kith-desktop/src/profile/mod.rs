@@ -4,6 +4,7 @@ mod nickname;
 mod overlay;
 mod presence;
 mod server;
+mod shared_rooms;
 mod time;
 
 use std::{rc::Rc, sync::Arc};

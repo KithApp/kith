@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.alessiodam.kith.chat.DrawnPicture
+import dev.alessiodam.kith.chat.Filling
 import dev.alessiodam.kith.core.BlockKind
 import dev.alessiodam.kith.core.MediaRef
 import dev.alessiodam.kith.state.LocalEmojiImages
@@ -222,7 +223,7 @@ fun Emoticon(
             modifier
                 .fillMaxSize()
                 .semantics { contentDescription = alt },
-            fits = true,
+            filling = Filling.Whole,
         )
         return
     }

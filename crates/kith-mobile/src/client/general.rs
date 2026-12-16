@@ -49,12 +49,28 @@ impl Client {
         self.0.load_inbox(request.into_core());
     }
 
+    pub fn emails(&self, command: EmailCommand) {
+        self.0.emails(command.into_core());
+    }
+
+    pub fn list_broken(&self, list: ListKind) {
+        self.0.list_broken(list.into_core());
+    }
+
+    pub fn media_previews(&self, command: MediaPreviewCommand) {
+        self.0.media_previews(command.into_core());
+    }
+
+    pub fn close_inbox(&self) {
+        self.0.close_inbox();
+    }
+
     pub fn policy(&self, command: PolicyCommand) {
         self.0.policy(command.into_core());
     }
 
-    pub fn preview_link(&self, url: String) {
-        self.0.preview_link(url.into_core());
+    pub fn preview_link(&self, link: PreviewLink) {
+        self.0.preview_link(link.into_core());
     }
 
     pub fn emoji(&self, command: EmojiCommand) {

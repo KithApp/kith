@@ -6,6 +6,7 @@ private let minuteMs: UInt64 = 60_000
 private let hourMs = 60 * minuteMs
 private let dayMs = 24 * hourMs
 private let labelWidth: CGFloat = 116
+private let mutualHeight: CGFloat = 220
 
 struct ProfileRow {
     let icon: Icon
@@ -63,8 +64,13 @@ struct ProfileSheet: View {
                 if let card { Details(state: state, card: card) }
             }
             .padding(.horizontal, Sizes.gap)
+            if let rooms = card?.mutualRooms, !rooms.isEmpty {
+                MutualRooms(rooms: rooms) { id in sheet.close { state.openWhenJoined(id) } }
+            }
             Separator().padding(.vertical, Sizes.gap)
-            ForEach(Array(profileRows().enumerated()), id: \.offset) { _, row in
+            let rows = profileRows()
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index == rows.firstIndex(where: \.danger) { MenuDivider() }
                 MenuRow(row.icon, row.label, danger: row.danger, opens: row.stays) {
                     if row.stays { row.onClick() } else { sheet.close(then: row.onClick) }
                 }
@@ -77,16 +83,16 @@ struct ProfileSheet: View {
         let own = userId == state.people.userId
         let chat = state.chat
         var rows: [ProfileRow] = []
-        if !own {
-            rows.append(ProfileRow(icon: Icons.message, label: "Message") {
-                state.client.changeMembership(change: .startDirect(value: userId))
-            })
-        }
-        if let open = chat {
+        if let open = chat, open.room.may(\.sendMessages), open.side?.conversation != nil || open.room.writable {
             rows.append(ProfileRow(icon: Icons.mention, label: "Mention") {
                 let thread = open.side?.conversation
                 if thread == nil { open.show(nil) }
                 (thread ?? open.main).composer.mention(.user(userId: userId, name: name))
+            })
+        }
+        if !own {
+            rows.append(ProfileRow(icon: Icons.message, label: "Message") {
+                state.client.changeMembership(change: .startDirect(value: userId))
             })
         }
         rows.append(ProfileRow(icon: Icons.copy, label: "Copy user ID") { state.copy(userId) })
@@ -113,12 +119,12 @@ struct ProfileSheet: View {
                 .reason(.moderate(roomId: chat.room.id, userId: userId, name: shownName, moderation: moderation))
             )
         }
-        if member?.canKick == true {
+        if member?.canKick == true, chat?.room.may(\.kick) != false {
             rows.append(ProfileRow(icon: Icons.accountRemove, label: "Remove from the room", danger: true) {
                 moderate(.kick)
             })
         }
-        if member?.canBan == true {
+        if member?.canBan == true, chat?.room.may(\.ban) != false {
             rows.append(ProfileRow(icon: Icons.ban, label: "Ban", danger: true) { moderate(.ban) })
         }
         rows.append(ProfileRow(icon: Icons.flag, label: "Report", danger: true) {
@@ -168,6 +174,30 @@ private struct Details: View {
         }
         if let mutual = listed(card.mutualServers) { Detail(label: "Mutual spaces", value: mutual) }
         if let mutual = listed(card.mutualDirect) { Detail(label: "Mutual DMs", value: mutual) }
+    }
+}
+
+private struct MutualRooms: View {
+    let rooms: [MutualRoom]
+    let onOpen: (String) -> Void
+
+    var body: some View {
+        SectionLabel("Mutual rooms (\(rooms.count))")
+        if rooms.count > maxListed {
+            ScrollView { list }.frame(height: mutualHeight)
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(rooms, id: \.id) { room in
+                ListRow(room.name, onClick: { onOpen(room.id) }, leading: {
+                    Avatar(room.id, room.avatar, size: Sizes.avatarList)
+                })
+            }
+        }
     }
 }
 
@@ -234,12 +264,12 @@ private struct NicknameForm: View {
     var body: some View {
         SheetForm(
             "Save",
-            hint: "Only you see this nickname. It shows instead of their name everywhere and syncs to your other devices.",
+            hint: "Only you see it, on all your devices.",
             onAccept: save
         ) {
             Field(text: $input, "Nickname", focused: true, onDone: save)
             if state.people.nicknames[userId] != nil {
-                MenuRow(Icons.delete, "Remove nickname", danger: true) {
+                MenuRow(Icons.close, "Remove nickname") {
                     state.client.setNickname(userId: userId, nickname: nil)
                     onDone()
                 }

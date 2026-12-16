@@ -1,6 +1,6 @@
 mod negotiation;
 
-use std::time::Instant;
+use std::{net::Ipv4Addr, time::Instant};
 
 use livekit::webrtc::{media_stream_track::MediaStreamTrack, peer_connection::PeerConnectionState};
 use matrix_sdk::Room;
@@ -26,7 +26,10 @@ use crate::{
 };
 
 use super::{
+    address::behind_router,
+    notify::decline,
     peer::{Peer, PeerEvent},
+    relay::Relays,
     signal::{Candidate, INVITE_LIFETIME_MS, Party, Signal, Streams},
     video::{RemoteVideo, SentSound, SentVideo},
 };
@@ -34,6 +37,10 @@ use super::{
 pub(super) use negotiation::Start;
 
 const ACTION: &str = "join the call";
+const NO_RELAY: &str = "Your homeserver has no relay, so Kith can't hide your IP address in this call. Turn off \"Hide my IP address\" for calls in Settings, Privacy to call anyway.";
+const NO_WAY: &str = "The two devices couldn't connect. Try another network, or ask the admin of your homeserver to set up a relay (TURN).";
+const NO_CONNECTION: &str = "The two devices couldn't connect. Try again, or use another network.";
+pub(super) const ICE_FAILED: &str = "ice_failed";
 const CANDIDATE_DELAY: Duration = Duration::from_millis(300);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -52,6 +59,9 @@ pub(super) struct LegacyCall {
     remote_ended: bool,
     offering: bool,
     offer_again: bool,
+    restarts: bool,
+    relays: Relays,
+    public_address: Option<Ipv4Addr>,
     pub audio: CallAudio,
     pub peer: Peer,
     pub state: CallState,
@@ -72,10 +82,19 @@ pub(super) struct LegacyCall {
     pub events: UnboundedSender<Event>,
 }
 
+pub(super) struct Opening {
+    pub party: Party,
+    pub start: Start,
+    pub sound: (bool, bool),
+}
+
 pub(super) async fn run(
     room: Room,
-    party: Party,
-    start: Start,
+    Opening {
+        party,
+        start,
+        sound,
+    }: Opening,
     mut signals: UnboundedReceiver<Signal>,
     commands: &mut UnboundedReceiver<CallCommand>,
     leave: &mut oneshot::Receiver<()>,
@@ -88,8 +107,9 @@ pub(super) async fn run(
         room.room_id().as_str().into(),
     ))));
     let opened = LegacyCall::open(
-        room,
-        party,
+        room.clone(),
+        party.clone(),
+        sound,
         CallAudio::new(lost),
         flush,
         captures_ended,
@@ -101,6 +121,7 @@ pub(super) async fn run(
         Err(error) => {
             let _ = events.send(Event::Failed(error));
             let _ = events.send(Event::Call(None));
+            give_up(&room, &party, &start).await;
             return;
         }
     };
@@ -149,12 +170,36 @@ pub(super) async fn run(
     call.finish().await;
 }
 
+// The other side learns that the call is over, but not why.
+async fn give_up(room: &Room, party: &Party, start: &Start) {
+    match start {
+        Start::Answer(_) => {
+            let (event_type, content) = party.hangup(ICE_FAILED);
+            let _ = room.send_raw(event_type, content).await;
+        }
+        Start::Invite {
+            instead_of: Some(event_id),
+        } => {
+            let _ = decline(room, event_id).await;
+        }
+        Start::Invite { instead_of: None } => {}
+    }
+}
+
 impl LegacyCall {
     fn peer_event(&mut self, event: PeerEvent) {
         match event {
             PeerEvent::Candidate(candidate) => {
+                let first = self.batch.is_empty();
+                let public = self.public_address.and_then(|public| {
+                    Some(Candidate {
+                        candidate: behind_router(&candidate.candidate, public)?,
+                        ..candidate.clone()
+                    })
+                });
                 self.batch.push(candidate);
-                if self.batch.len() == 1 {
+                self.batch.extend(public);
+                if first {
                     let flush = self.flush.clone();
                     tokio::spawn(async move {
                         sleep(CANDIDATE_DELAY).await;
@@ -188,12 +233,16 @@ impl LegacyCall {
         }
     }
 
-    fn connection_failed(&mut self) {
+    pub(super) fn connection_failed(&mut self) {
         self.ended = true;
-        let _ = self.events.send(Event::Failed(Error::text(
-            ACTION,
-            "there is no connection to the other person",
-        )));
+        let _ = self.events.send(Event::Failed(Error::Refused {
+            action: ACTION,
+            reason: if self.relays.any() {
+                NO_CONNECTION
+            } else {
+                NO_WAY
+            },
+        }));
     }
 
     async fn apply(&mut self, command: CallCommand) {
@@ -269,10 +318,12 @@ impl LegacyCall {
         let muted = self.state.muted || self.state.deafened;
         self.state.participants = [
             CallParticipant {
+                camera: self.camera.is_some(),
                 screen_share: self.screen.is_some(),
                 ..participant(&self.own, (muted, self.state.deafened), true)
             },
             CallParticipant {
+                camera: self.other_films(),
                 screen_share: self.other_shares(),
                 ..participant(&self.other, (self.other_muted, false), false)
             },
@@ -292,7 +343,7 @@ impl LegacyCall {
         self.peer.close();
         if !self.remote_ended {
             let reason = if self.ended {
-                "ice_failed"
+                ICE_FAILED
             } else if self.calling && self.remote_party.is_none() {
                 "invite_timeout"
             } else {

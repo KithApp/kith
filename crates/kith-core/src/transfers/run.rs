@@ -17,38 +17,41 @@ use super::{
     signal::{EVENT_TYPE, Signal, Step},
 };
 use crate::{
+    calls::{Note, Relays, ice_servers},
     device_messages::{self, Sender},
+    personal_data::Outgoing,
     reports::report,
 };
 
 const DESCRIBING: Duration = Duration::from_secs(30);
+pub(super) const NO_RELAY: &str = "Your homeserver has no relay, so Kith can't hide your IP address for this file. Turn off \"Hide my IP address\" for direct files in Settings, Privacy, or send the file in the chat.";
 const PART_SUFFIX: &str = ".part";
 
-pub(super) enum Role {
-    Send,
-    Receive,
+#[derive(Clone)]
+pub(super) enum Place {
+    From(Outgoing),
+    To(PathBuf),
 }
 
 pub(super) struct Run {
     pub client: Client,
     pub id: String,
     pub peer: Sender,
-    pub path: PathBuf,
+    pub place: Place,
     pub size: u64,
+    pub relay: Note,
     pub steps: UnboundedReceiver<Step>,
     pub inbox: UnboundedSender<Message>,
 }
 
 impl Run {
-    pub async fn start(mut self, role: Role) {
-        let result = match role {
-            Role::Send => self.send().await,
-            Role::Receive => self.receive().await,
+    pub async fn start(mut self) {
+        let result = match self.place.clone() {
+            Place::From(file) => self.send(&file).await.map(|()| file.path().to_owned()),
+            Place::To(path) => self.receive(&path).await.map(|()| path),
         };
         let stage = match result {
-            Ok(()) => TransferStage::Finished {
-                path: self.path.clone(),
-            },
+            Ok(path) => TransferStage::Finished { path },
             Err(problem) => {
                 self.signal(Step::End).await;
                 report(
@@ -63,29 +66,42 @@ impl Run {
         let _ = self.inbox.send(Message::Stage(self.id, stage));
     }
 
-    async fn send(&mut self) -> Result<(), Problem> {
-        let mut link = Link::new(&self.client, hides_address()).await?;
-        let offer = link.call().await?;
+    async fn send(&mut self, file: &Outgoing) -> Result<(), Problem> {
+        let mut relays = self.relays().await;
+        relays.borrow(self.relay.clone());
+        let mut link = Link::new(&relays)?;
+        let mut offer = link.call().await?;
+        offer.relay = relays.note(&self.relay);
         self.signal(Step::Call(offer)).await;
         let Step::Answer(answer) = self.step().await? else {
             return Err(Problem::NoConnection);
         };
         link.accept(&answer, SdpType::Answer).await?;
         let pipe = link.open().await?;
-        flow::send(pipe, &self.path, self.size, self.progress()).await
+        flow::send(pipe, file, self.progress()).await
     }
 
-    async fn receive(&mut self) -> Result<(), Problem> {
-        self.signal(Step::Accept).await;
+    async fn receive(&mut self, path: &Path) -> Result<(), Problem> {
+        let mut relays = self.relays().await;
+        if !relays.can_hide() {
+            return Err(Problem::NoRelay);
+        }
+        let relay = relays.note(&self.relay);
+        self.signal(Step::Accept { relay }).await;
         let Step::Call(offer) = self.step().await? else {
             return Err(Problem::NoConnection);
         };
-        let mut link = Link::new(&self.client, hides_address()).await?;
+        relays.borrow(offer.relay.clone());
+        let mut link = Link::new(&relays)?;
         let answer = link.answer(&offer).await?;
         self.signal(Step::Answer(answer)).await;
         let pipe = link.open().await?;
-        let part = part_path(&self.path);
-        flow::receive(pipe, &part, &self.path, self.size, self.progress()).await
+        let part = part_path(path);
+        flow::receive(pipe, &part, path, self.size, self.progress()).await
+    }
+
+    async fn relays(&self) -> Relays {
+        Relays::new(ice_servers(&self.client).await, true, hides_address())
     }
 
     async fn step(&mut self) -> Result<Step, Problem> {
@@ -132,9 +148,7 @@ fn sentence(problem: Problem) -> &'static str {
         Problem::NoConnection => {
             "Couldn't connect the two devices. Send the file in the chat instead."
         }
-        Problem::NoRelay => {
-            "Your homeserver has no relay, so your IP address can't be hidden. Change this in the privacy settings or send the file in the chat."
-        }
+        Problem::NoRelay => NO_RELAY,
         Problem::Lost => "The connection was lost. Send the file again.",
         Problem::Damaged => "The file arrived damaged and was deleted. Send it again.",
         Problem::CantRead => "Couldn't read the file.",

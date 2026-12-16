@@ -23,6 +23,7 @@ nav = [
   ] },
   { "Troubleshooting" = "troubleshooting.md" },
   { "Build it yourself" = "build.md" },
+  { "Matrix support" = "matrix.md" },
   { "Privacy" = "privacy.md" },
 ]
 

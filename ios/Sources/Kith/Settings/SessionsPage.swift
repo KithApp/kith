@@ -16,20 +16,27 @@ struct SessionsPage: View {
         let model = state.settings
         SettingsPage(
             "Sessions",
-            hint: "The devices and apps where you are signed in. Sign out the ones you don't know.",
+            hint: "The devices and apps where you are logged in. Log out the ones you don't know.",
             onBack: back
         ) {
-            if model.qrOffered {
+            let codes = state.features.loginCodes || model.loginCode != nil
+            if model.qrOffered || codes {
                 SettingsGroup("Another device") {
-                    Note("Log in a new device with Kith or Element X. It is logged in and verified in one go.")
-                    HStack(spacing: Sizes.gap) {
-                        KithButton("Show a code") { state.client.qrLogin(command: .showCode) }
-                        KithButton("Scan its code") { state.show(.scanToLink) }
+                    if model.qrOffered {
+                        ListRow(
+                            "Log in with a QR code",
+                            detail: "Scan it with Kith or Element X on a new device. It is logged in and verified in one go."
+                        )
+                        HStack(spacing: Sizes.gap) {
+                            KithButton("Show the code") { state.client.qrLogin(command: .showCode) }
+                            KithButton("Scan their code") { state.show(.scanToLink) }
+                        }
+                        .padding(Sizes.fieldPadding)
                     }
-                    .padding(Sizes.fieldPadding)
+                    if codes { LoginCodeRows(state: state) }
                 }
             }
-            SettingsGroup("Signed in") {
+            SettingsGroup("Logged in") {
                 if let devices = model.devices {
                     if devices.isEmpty {
                         Note("No sessions found.")
@@ -42,6 +49,7 @@ struct SessionsPage: View {
                 }
             }
         }
+        .onDisappear { model.forgetLoginCode() }
     }
 }
 
@@ -76,7 +84,7 @@ private struct Session: View {
             Field(text: Binding(get: { name ?? "" }, set: { name = $0 }), "Session name", focused: true, onDone: save)
             KithText("People you talk to can see session names, so leave private details out.", style: .label)
             HStack(spacing: Sizes.gap) {
-                KithButton("Save", kind: .primary, enabled: name?.trimmed.isEmpty == false, onClick: save)
+                KithButton("Rename", kind: .primary, enabled: name?.trimmed.isEmpty == false, onClick: save)
                 KithButton("Cancel", kind: .quiet) { name = nil }
             }
         }
@@ -100,11 +108,11 @@ private struct Session: View {
                         state.client.security(command: .verifyOwnDevice(value: device.id))
                     }
                 }
-                KithButton("Sign out", kind: .danger) {
+                KithButton("Log out", kind: .danger) {
                     state.show(
                         .confirm(
-                            title: "Sign out \(device.name)?",
-                            accept: "Sign out",
+                            title: "Log out \(device.name)?",
+                            accept: "Log out",
                             hint: "That device needs to log in again to see your messages.",
                             danger: true,
                             onAccept: {

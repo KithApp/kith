@@ -1,6 +1,6 @@
 # Guidelines for AI agents
 
-Kith is a Matrix client in Rust with a GPUI desktop app and an Android app. [CONTRIBUTING.md](CONTRIBUTING.md) explains the setup, the local homeserver and releases.
+Kith is a Matrix client in Rust with a GPUI desktop app, a Jetpack Compose app for Android and a SwiftUI app for iOS. [CONTRIBUTING.md](CONTRIBUTING.md) explains the setup, the local homeserver and releases.
 
 ## Priorities
 
@@ -23,7 +23,7 @@ When two goals conflict, the one higher in this list wins.
 
 - `kith-core` holds all Matrix logic and knows nothing about any UI. Its public API has no types from the Matrix SDK.
 - The apps render state and send commands. They hold no Matrix logic.
-- `kith-mobile` only translates between the core and the phone. A change to a public core type belongs there too.
+- `kith-mobile` only translates between the core and the Android and iOS apps through UniFFI. When a public core type changes, update the bridge and check both apps.
 - One responsibility per module. Split a file along real seams when it grows past a few hundred lines. No collections of unrelated helpers.
 
 ## Code
@@ -74,6 +74,8 @@ cd android
 adb -s <device> install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+For iOS 18 or newer, follow the [xtool setup for macOS or Linux](docs/build.md#ios). `ios/prepare.sh release` builds the Rust library for an iPhone and generates the Swift bindings.
+
 - Never build `kith-mobile` and `kith-desktop` in one cargo command. The desktop app would lose the system keyring.
 - Run one build at a time, they need a lot of memory.
 
@@ -92,6 +94,15 @@ After a change to `kith-core`, `kith-mobile` or `android`, also run:
 ```sh
 cargo ndk -t x86_64 -P 29 clippy -p kith-mobile -- -D warnings
 cd android && ./gradlew testDebugUnitTest lintDebug
+```
+
+After a change to `kith-core`, `kith-mobile`, `kith-bindgen`, `ios`, shared assets, `Cargo.toml`, `Cargo.lock` or `.github/workflows/ci.yml`, also run the [iOS checks from CI](.github/workflows/ci.yml#L102-L113) locally on Apple silicon with Xcode and an iPhone simulator. Start from the repository root and set `device` to the simulator UDID from `xcrun simctl list devices available`.
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+cargo clippy --locked --target aarch64-apple-ios -p kith-mobile -- -D warnings
+ios/prepare.sh debug aarch64-apple-ios-sim
+cd ios && xcodebuild build test -scheme Kith-Package -destination "id=$device"
 ```
 
 - New logic with a branch, a loop or a parser gets one focused test that fails when the logic breaks. Name it after the behavior.

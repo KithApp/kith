@@ -5,7 +5,7 @@ use kith_core::{AdminCommand, AdminConnection, AdminEvent, AdminUser};
 use crate::{chat::format_time, errors};
 
 use super::{
-    controls::{button, group, note, row, switch},
+    controls::{Page, button, group, note, page, row, switch},
     pages::FIELD_WIDTH,
     view::SettingsView,
 };
@@ -17,6 +17,7 @@ const SEEN_FORMAT: &str = "%-d %b %Y, %H:%M";
 impl SettingsView {
     pub fn admin_event(&mut self, event: AdminEvent, cx: &mut Context<Self>) {
         match event {
+            AdminEvent::Status(_) => {}
             AdminEvent::User(user) => {
                 self.status = None;
                 self.admin = Some(user);
@@ -33,10 +34,10 @@ impl SettingsView {
         }
     }
 
-    pub(super) fn render_admin(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_homeserver(&self, cx: &mut Context<Self>) -> Page {
         let mut rows = vec![row(
             "Look up an account",
-            "Only works when you are an admin of your homeserver.",
+            "See where it was used last, and lock or suspend it.",
             div()
                 .flex()
                 .items_center()
@@ -54,7 +55,11 @@ impl SettingsView {
         if let Some(user) = &self.admin {
             rows.extend(user_rows(user, cx));
         }
-        group("Homeserver admin", rows)
+        page(
+            "Homeserver",
+            "Only admins of your homeserver see this page.",
+            vec![group("Accounts", rows)],
+        )
     }
 }
 

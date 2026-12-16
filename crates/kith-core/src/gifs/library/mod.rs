@@ -184,7 +184,7 @@ mod tests {
 
     fn urls(library: &GifLibrary) -> Vec<Arc<str>> {
         library
-            .filter(Collection::Favorites, "", &[], false)
+            .filter(Collection::Favorites, "", None, false)
             .into_iter()
             .map(|gif| gif.url)
             .collect()

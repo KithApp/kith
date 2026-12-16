@@ -40,7 +40,7 @@ fun ShareButton(sharing: Boolean, device: CallDevice, stop: () -> Unit) {
     }
     IconButton(
         Icons.ScreenShare,
-        if (sharing) "Stop sharing your screen" else "Share your screen",
+        if (sharing) "Stop sharing" else "Share your screen",
         {
             when {
                 sharing -> stop()

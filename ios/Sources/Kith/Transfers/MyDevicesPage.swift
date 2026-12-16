@@ -23,7 +23,7 @@ struct MyDevicesPage: View {
             .defaultScrollAnchor(.bottom)
             .frame(maxHeight: .infinity)
             KithButton("Send a file", icon: Icons.file, wide: true) { picking = true }
-                .sendsDirectly($picking, state.transfers, to: own)
+                .sendsDirectly($picking, state, to: own)
                 .padding(.horizontal, Sizes.gap)
                 .padding(.bottom, Sizes.gap)
         }

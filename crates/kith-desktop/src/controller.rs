@@ -5,13 +5,13 @@ use gpui::{
     WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle, WindowOptions,
     prelude::*, px, size,
 };
-use kith_core::{Chime, Client, Event, Handled, ProfileCommand};
+use kith_core::{Chime, Client, Event, Handled, ListKind, ProfileCommand};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::{
     APP_ID, TITLE, block_lists,
     call::incoming,
-    emoji,
+    emoji, media_previews,
     notifications::{self, Notifier, Post},
     people, placement, profile, reports,
     root::{Root, title_bar::CloseWindow},
@@ -239,7 +239,9 @@ impl Controller {
     }
 
     fn handle(&mut self, event: Event, cx: &mut Context<Self>) {
-        self.snapshot.apply(&event);
+        if self.snapshot.apply(&event) {
+            self.client.list_broken(ListKind::Rooms);
+        }
         updates::set_in_call(self.snapshot.in_call(), cx);
         match event {
             Event::BrowserLogin(url) | Event::OpenLink(url) => cx.open_url(&url),
@@ -307,6 +309,8 @@ impl Controller {
                     self.notifier.post(notifications::missed(&rooms), cx);
                 }
             }
+            Event::ServerFeatures(features) => crate::server_features::set(features, cx),
+            Event::MediaPreviews(settings) => media_previews::set(settings, cx),
             Event::NotificationRules(rules) => {
                 notifications::set(rules, cx);
                 self.update_attention(cx);

@@ -203,12 +203,16 @@ impl ChatView {
     }
 
     pub fn moderation_of(&self, user_id: &str) -> (bool, bool) {
-        match self.find_member(user_id) {
+        let (kick, ban) = match self.find_member(user_id) {
             Some(person) => (person.member.can_kick, person.member.can_ban),
             None if self.crowd.is_large() && *user_id != *self.user_id => {
                 (self.crowd.can_kick, self.crowd.can_ban)
             }
             None => (false, false),
-        }
+        };
+        (
+            kick && self.may_here(|rights| rights.kick),
+            ban && self.may_here(|rights| rights.ban),
+        )
     }
 }

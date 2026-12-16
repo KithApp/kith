@@ -108,7 +108,7 @@ extension AppState {
     func closeRoom() {
         player.stop()
         chat?.storeDrafts()
-        chat?.main.composer.discardVoice()
+        chat?.discardVoice()
         files.close()
         chat = nil
         rooms.update { $0.openRoom = nil }
@@ -135,10 +135,12 @@ extension AppState {
                 rooms: rooms,
                 emoji: emoji,
                 members: { [weak self] in self?.chat?.members }
-            )
-        ) { [weak self] action, composer in
-            guard let self, let chat else { return nil }
-            return runCommand(action, room: chat.room, rootId: rootId, composer: composer)
-        }
+            ),
+            run: { [weak self] action, composer in
+                guard let self, let chat else { return nil }
+                return runCommand(action, room: chat.room, rootId: rootId, composer: composer)
+            },
+            decide: { [weak self] files, composer, send in self?.decide(files, in: composer, send: send) }
+        )
     }
 }

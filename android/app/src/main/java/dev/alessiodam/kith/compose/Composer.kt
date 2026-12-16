@@ -18,6 +18,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +55,7 @@ fun Composer(
     task: ComposerTask?,
     files: PendingFiles,
     actions: ComposerActions,
+    focus: FocusRequester,
     modifier: Modifier = Modifier,
     room: Modifier = Modifier,
 ) {
@@ -69,11 +72,12 @@ fun Composer(
             PendingStrip(files)
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            IconButton(Icons.Add, "Add something", actions.add)
+            IconButton(Icons.Add, "Add", actions.add)
             BasicTextField(
                 draft,
                 Modifier
                     .weight(1f)
+                    .focusRequester(focus)
                     .contentReceiver { content ->
                         content.consume { item ->
                             item.uri?.also { files.add(listOf(it)) } != null
@@ -101,7 +105,7 @@ fun Composer(
             )
             IconButton(Icons.Emoji, "Emoji, GIFs and stickers", actions.emoji)
             if (draft.text.isBlank() && files.files.isEmpty()) {
-                IconButton(Icons.Microphone, "Record a voice message", actions.record)
+                IconButton(Icons.Microphone, "Voice message", actions.record)
             } else {
                 IconButton(
                     Icons.Send,

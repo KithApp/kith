@@ -5,7 +5,7 @@ private let quickSize: CGFloat = 48
 private let quickGlyph: CGFloat = 24
 
 enum MessageAction: CaseIterable {
-    case reply, openThread, createThread, edit, copyText, selectText, favorite, unfavorite
+    case reply, openThread, createThread, edit, showMedia, hideMedia, copyText, selectText, favorite, unfavorite
     case copyEmoji, forward, quote, readers, copyLink, pin, unpin, source, report, delete
 
     var icon: Icon {
@@ -13,13 +13,15 @@ enum MessageAction: CaseIterable {
         case .reply: Icons.reply
         case .openThread, .createThread: Icons.thread
         case .edit: Icons.edit
+        case .showMedia: Icons.eye
+        case .hideMedia: Icons.eyeOff
         case .copyText: Icons.copy
-        case .selectText: Icons.quote
+        case .selectText: Icons.copy
         case .favorite: Icons.starOutline
         case .unfavorite: Icons.star
         case .copyEmoji: Icons.imagePlus
         case .forward: Icons.forward
-        case .quote: Icons.image
+        case .quote: Icons.quote
         case .readers: Icons.checkAll
         case .copyLink: Icons.link
         case .pin: Icons.pin
@@ -30,17 +32,19 @@ enum MessageAction: CaseIterable {
         }
     }
 
-    var label: String {
+    func label(for message: Message) -> String {
         switch self {
+        case .showMedia: MediaWords(message.body).show
+        case .hideMedia: MediaWords(message.body).hide
         case .reply: "Reply"
         case .openThread: "Open thread"
         case .createThread: "Create thread"
         case .edit: "Edit message"
         case .copyText: "Copy text"
         case .selectText: "Select text"
-        case .favorite: "Add to favorites"
-        case .unfavorite: "Remove from favorites"
-        case .copyEmoji: "Save emoji or sticker"
+        case .favorite: "Add to favorite GIFs"
+        case .unfavorite: "Remove from favorite GIFs"
+        case .copyEmoji: "Copy to pack"
         case .forward: "Forward"
         case .quote: "Quote as image"
         case .readers: "Read by"
@@ -57,6 +61,10 @@ enum MessageAction: CaseIterable {
 }
 
 struct MenuRights {
+    var canWrite = true
+    var canReact = true
+    var canPoll = true
+    var canRedactOwn = true
     var canRedact = false
     var canPin = false
     var pinned = false
@@ -76,18 +84,20 @@ func messageActions(_ row: TextRow, _ rights: MenuRights) -> [MessageAction] {
     if case .poll(let value) = message.body { poll = value }
     let hasText = row.text != nil
     var actions: [MessageAction] = []
-    if !deleted { actions.append(.reply) }
+    if !deleted, rights.canWrite { actions.append(.reply) }
     if sent, !rights.inThread, message.thread != nil {
         actions.append(.openThread)
-    } else if sent, !rights.inThread, !deleted {
+    } else if sent, !rights.inThread, !deleted, rights.canWrite {
         actions.append(.createThread)
     }
-    if message.editable, hasText || poll?.ended == false { actions.append(.edit) }
+    let mayEdit = poll == nil ? rights.canWrite && hasText : rights.canPoll && poll?.ended == false
+    if message.editable, mayEdit { actions.append(.edit) }
+    if sent, message.media != .none { actions.append(message.media == .hidden ? .showMedia : .hideMedia) }
+    if hasCustomEmoji(row) { actions.append(.copyEmoji) }
     if hasText { actions += [.copyText, .selectText] }
     if let favorite = rights.favorite { actions.append(favorite ? .unfavorite : .favorite) }
-    if hasCustomEmoji(row) { actions.append(.copyEmoji) }
     if !deleted, sent { actions.append(.forward) }
-    if hasText { actions.append(.quote) }
+    if hasText, rights.canWrite { actions.append(.quote) }
     if sent, row.readByOthers { actions.append(.readers) }
     if sent { actions.append(.copyLink) }
     if sent, rights.canPin, rights.pinned {
@@ -98,15 +108,15 @@ func messageActions(_ row: TextRow, _ rights: MenuRights) -> [MessageAction] {
     if sent { actions.append(.source) }
     if !deleted {
         if sent, !message.own { actions.append(.report) }
-        if message.own || rights.canRedact { actions.append(.delete) }
+        if message.own ? !sent || rights.canRedactOwn : rights.canRedact { actions.append(.delete) }
     }
     return actions
 }
 
 private func hasCustomEmoji(_ row: TextRow) -> Bool {
     let message = row.message
-    if case .image(let image) = message.body, image.sticker { return true }
-    if message.reactions.contains(where: { $0.media != nil }) { return true }
+    if case .image(let image) = message.body, image.sticker { return !image.media.hidden }
+    if message.reactions.contains(where: { $0.media?.hidden == false }) { return true }
     if case .text(_, let rich) = message.body {
         return rich.blocks.contains { $0.spans.contains { $0.emoticon != nil } }
     }
@@ -124,14 +134,18 @@ struct MessageMenu: View {
         let id = row.message.id
         let gif = gifIn(row.message, row.link.flatMap { state.previews.get($0)?.gif })
         let rights = MenuRights(
-            canRedact: chat.members.listing?.canRedact == true,
-            canPin: chat.canPin,
+            canWrite: conversation.rootId == nil ? chat.room.writable : chat.room.may(\.sendMessages),
+            canReact: chat.room.may(\.react),
+            canPoll: chat.room.may(\.sendPolls),
+            canRedactOwn: chat.room.may(\.redactOwn),
+            canRedact: chat.mayRedactOthers,
+            canPin: chat.mayPin,
             pinned: chat.pins.contains(id.value),
             inThread: conversation.rootId != nil,
             favorite: gif.map { state.gifs.isFavorite($0.url) }
         )
         Sheet(onClosed: onClosed) { sheet in
-            if case .redacted = row.message.body {} else {
+            if rights.canReact, replyable(row) {
                 HStack {
                     ForEach(state.emoji.settings.quickReactions, id: \.key) { emoji in
                         QuickTile(label: emoji.shortcode ?? emoji.key) {
@@ -145,7 +159,7 @@ struct MessageMenu: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    QuickTile(label: "Another reaction") {
+                    QuickTile(label: "More reactions") {
                         sheet.close {
                             state.show(.picker(PickerTarget(emoji: { state.react(id, with: $0) })))
                         }
@@ -157,8 +171,10 @@ struct MessageMenu: View {
                 .padding(.bottom, Sizes.gap)
                 Separator().padding(.bottom, Sizes.gap / 2)
             }
-            ForEach(messageActions(row, rights), id: \.self) { action in
-                MenuRow(action.icon, action.label, danger: action.danger) {
+            let actions = messageActions(row, rights)
+            ForEach(actions, id: \.self) { action in
+                if action.danger, action == actions.first(where: \.danger) { MenuDivider() }
+                MenuRow(action.icon, action.label(for: row.message), danger: action.danger) {
                     sheet.close { act(action, gif) }
                 }
             }
@@ -176,6 +192,8 @@ struct MessageMenu: View {
             } else {
                 conversation.composer.edit(id, plainOf(message))
             }
+        case .showMedia, .hideMedia:
+            state.client.mediaPreviews(command: .show(id: id, show: action == .showMedia))
         case .openThread, .createThread: chat.openThread(id.value)
         case .copyText: state.copy(plainOf(message))
         case .selectText: state.show(.selectText(plainOf(message)))

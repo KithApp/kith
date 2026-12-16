@@ -9,6 +9,7 @@ func sampleRoom(_ id: String, direct: Bool = false, unread: UInt32 = 0) -> RoomS
         isSpace: false,
         isVoice: false,
         encrypted: false,
+        newcomersReadHistory: false,
         unreadMessages: unread,
         unreadMentions: 0,
         unreadIsEstimate: false,
@@ -26,7 +27,8 @@ func sampleRoom(_ id: String, direct: Bool = false, unread: UInt32 = 0) -> RoomS
         topic: "",
         address: nil,
         joinedMembers: 2,
-        parentSpace: nil
+        parentSpace: nil,
+        rights: nil
     )
 }
 

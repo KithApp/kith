@@ -25,6 +25,7 @@ import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.ListPane
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.SectionLabel
+import dev.alessiodam.kith.ui.SpaceTile
 import dev.alessiodam.kith.ui.Text
 
 @Composable
@@ -58,7 +59,11 @@ private fun Invite(state: AppState, invite: InviteRow) {
             horizontalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Avatar(room.directUser ?: room.id, room.avatar, Sizes.AvatarRail)
+            if (state.rooms.room(room.id)?.isSpace == true) {
+                SpaceTile(room.name, room.avatar, open = false)
+            } else {
+                Avatar(room.directUser ?: room.id, room.avatar, Sizes.AvatarRail)
+            }
             Column {
                 Text(room.name, style = LocalType.current.strong, lines = 2)
                 Text(

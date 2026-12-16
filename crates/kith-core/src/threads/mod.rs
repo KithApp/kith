@@ -10,7 +10,8 @@ use tokio::sync::{mpsc::UnboundedSender, watch};
 
 use crate::{
     Event, ListChange, MapPlace, MediaDetails, MediaRef, Mention, MessageCommand, MessageId,
-    PollCommand, Reading, Sticker, TimelineItem, UploadSource, drafts,
+    PersonalDataChoice, PickedFile, PollCommand, Reading, Sticker, TimelineItem, UploadSource,
+    albums, drafts,
     emoji::{PackLoader, stickers},
     message_command,
     outbox::Outbox,
@@ -35,9 +36,14 @@ pub enum ThreadCommand {
     SendSticker(Sticker),
     Upload {
         source: UploadSource,
+        personal_data: Option<PersonalDataChoice>,
         caption: Option<String>,
         mentions: Vec<Mention>,
         details: Option<MediaDetails>,
+    },
+    UploadFiles {
+        files: Vec<PickedFile>,
+        personal_data: Option<PersonalDataChoice>,
     },
     Poll(PollCommand),
     ShareLocation {
@@ -106,6 +112,12 @@ impl Threads {
         }
     }
 
+    pub fn send_again(&self) {
+        if let Some(open) = &*self.open.lock().expect("thread lock is not poisoned") {
+            open.again.notify_one();
+        }
+    }
+
     pub fn handle(
         &self,
         room: &Room,
@@ -121,6 +133,8 @@ impl Threads {
                 if open.as_ref().is_none_or(|open| open.root_id != root_id) {
                     drafts::load(room.clone(), room_id.clone(), Some(root_id.clone()), events);
                     *open = OpenThread::open(room, root_id, reading.subscribe(), events);
+                } else if let Some(open) = &*open {
+                    open.again.notify_one();
                 }
             }
             ThreadCommand::Close => {
@@ -154,14 +168,44 @@ impl Threads {
             }
             ThreadCommand::Upload {
                 source,
+                personal_data,
                 caption,
                 mentions,
                 details,
             } => {
                 let packs = packs.clone();
+                let file = PickedFile { source, details };
                 self.run(timeline::UPLOAD_ACTION, events, move |timeline| {
-                    timeline::upload(timeline, packs, source, caption, mentions, details)
+                    timeline::upload(
+                        timeline,
+                        packs,
+                        file,
+                        personal_data,
+                        caption,
+                        mentions,
+                        None,
+                    )
                 });
+            }
+            ThreadCommand::UploadFiles {
+                files,
+                personal_data,
+            } => {
+                let marks = albums::marks(&files);
+                for (file, mark) in files.into_iter().zip(marks) {
+                    let packs = packs.clone();
+                    self.run(timeline::UPLOAD_ACTION, events, move |timeline| {
+                        timeline::upload(
+                            timeline,
+                            packs,
+                            file,
+                            personal_data,
+                            None,
+                            Vec::new(),
+                            mark,
+                        )
+                    });
+                }
             }
             ThreadCommand::Poll(command) => {
                 self.run("create the poll", events, move |timeline| async move {

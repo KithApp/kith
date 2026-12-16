@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{AnyElement, Context, prelude::*};
-use kith_core::{ChannelKind, RoomSettings, ServerCommand};
+use kith_core::{ChannelKind, ServerCommand};
 
 use crate::ui::{ButtonKind, button};
 
@@ -23,7 +23,6 @@ pub enum Confirmation {
 pub struct ConfirmDialog {
     confirmation: Confirmation,
     also_leave: bool,
-    allowed: Option<bool>,
     pub status: Status,
 }
 
@@ -40,36 +39,26 @@ impl ConfirmDialog {
         ServerDialog::Confirm(Self {
             confirmation,
             also_leave: true,
-            allowed: None,
             status: Status::idle(),
         })
-    }
-
-    pub fn space_id(&self) -> &Arc<str> {
-        match &self.confirmation {
-            Confirmation::DeleteChannel { space_id, .. }
-            | Confirmation::LeaveServer { space_id } => space_id,
-        }
     }
 
     pub fn leaves(&self) -> bool {
         matches!(self.confirmation, Confirmation::LeaveServer { .. })
     }
 
-    pub fn settings_loaded(&mut self, room_id: &str, settings: &RoomSettings) {
-        if **self.space_id() == *room_id {
-            self.allowed = Some(settings.can_manage_channels);
-        }
-    }
-
     pub fn render(&self, view: &ChatView, cx: &mut Context<ChatView>) -> AnyElement {
+        let allowed = match &self.confirmation {
+            Confirmation::DeleteChannel { room_id, .. } => view.may_arrange(room_id),
+            Confirmation::LeaveServer { .. } => true,
+        };
         let (verb, target, toggle, action, hint) = match &self.confirmation {
             Confirmation::DeleteChannel { room_id, .. } if view.is_category(room_id) => (
                 "Delete",
                 room_id,
                 "Also leave the category",
                 "Delete",
-                if self.allowed == Some(false) {
+                if !allowed {
                     "You need a higher role to delete categories."
                 } else {
                     "The category and the rooms in it are gone from the space for everyone. People already in those rooms keep them."
@@ -80,7 +69,7 @@ impl ConfirmDialog {
                 room_id,
                 "Also leave the room",
                 "Delete",
-                if self.allowed == Some(false) {
+                if !allowed {
                     "You need a higher role to delete rooms."
                 } else {
                     "The room is removed from the space for everyone. Its messages stay with the people already in it."
@@ -94,8 +83,6 @@ impl ConfirmDialog {
                 "You can join again later if the space is public or someone invites you.",
             ),
         };
-        let allowed = matches!(self.confirmation, Confirmation::LeaveServer { .. })
-            || self.allowed != Some(false);
         let body = form::body(vec![
             Some(form::toggle(
                 "confirm-also",

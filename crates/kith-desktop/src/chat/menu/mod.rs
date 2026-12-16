@@ -3,6 +3,7 @@ mod category;
 mod member;
 mod message;
 mod notifications;
+mod previews;
 mod room;
 mod sound;
 mod space;
@@ -97,6 +98,23 @@ pub struct ContextMenu {
     selected: Option<usize>,
 }
 
+fn without_loose_separators(entries: Vec<Entry>) -> Vec<Entry> {
+    let mut kept: Vec<Entry> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let loose = matches!(entry, Entry::Separator)
+            && kept
+                .last()
+                .is_none_or(|last| matches!(last, Entry::Separator));
+        if !loose {
+            kept.push(entry);
+        }
+    }
+    if matches!(kept.last(), Some(Entry::Separator)) {
+        kept.pop();
+    }
+    kept
+}
+
 fn is_choosable(entry: &Entry) -> bool {
     matches!(entry, Entry::Item(item) if item.enabled)
 }
@@ -127,6 +145,7 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let entries = without_loose_separators(entries);
         if entries.is_empty() {
             return;
         }
@@ -168,7 +187,7 @@ impl ChatView {
         {
             self.run_menu_action(item.action, window, cx);
         }
-        self.refocus_composer = self.menu_focus.is_focused(window);
+        self.refocus_composer = self.menu.is_none() && self.menu_focus.is_focused(window);
     }
 
     pub fn render_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -322,6 +341,21 @@ mod tests {
 
     fn item(enabled: bool) -> Entry {
         Entry::Item(Item::new(icons::CLOSE, "", MenuAction::LeaveVoice).enabled(enabled))
+    }
+
+    #[test]
+    fn hidden_entries_leave_no_loose_separators() {
+        let entries = vec![
+            Entry::Separator,
+            item(true),
+            Entry::Separator,
+            Entry::Separator,
+            item(true),
+            Entry::Separator,
+        ];
+        let kept = without_loose_separators(entries);
+        assert_eq!(kept.len(), 3);
+        assert!(matches!(kept[1], Entry::Separator));
     }
 
     #[test]

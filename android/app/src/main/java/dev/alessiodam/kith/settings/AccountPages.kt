@@ -6,15 +6,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import dev.alessiodam.kith.chat.localPart
 import dev.alessiodam.kith.chat.trimmed
 import dev.alessiodam.kith.contactLines
 import dev.alessiodam.kith.core.AccountCommand
+import dev.alessiodam.kith.core.AccountInfo
 import dev.alessiodam.kith.core.AccountPage as BrowserPage
 import dev.alessiodam.kith.core.Contact
 import dev.alessiodam.kith.core.ContactKind
 import dev.alessiodam.kith.core.StorageProtection
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Overlay
+import dev.alessiodam.kith.state.switchAccount
+import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
@@ -24,7 +28,9 @@ import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Keyboards
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.ListRow
+import dev.alessiodam.kith.ui.MenuRow
 import dev.alessiodam.kith.ui.Note
+import dev.alessiodam.kith.ui.Sheet
 import dev.alessiodam.kith.ui.SwitchRow
 
 fun contactText(contact: Contact) = when (contact.kind) {
@@ -34,40 +40,50 @@ fun contactText(contact: Contact) = when (contact.kind) {
 
 @Composable
 fun AccountsPage(state: AppState, back: () -> Unit) {
-    val model = state.settings
     SettingsPage(
         "Accounts",
-        "The Matrix accounts signed in on this phone. Switching keeps every account signed in.",
+        "The Matrix accounts logged in on this phone. Switching keeps every account logged in.",
         back,
     ) {
-        Group("Signed in") {
-            model.accounts.forEach { account ->
-                ListRow(
-                    account.userId,
-                    detail = account.homeserver,
-                    leading = { Avatar(account.userId, null, Sizes.AvatarTimeline) },
-                ) {
-                    if (account.id == model.active) {
-                        Line("Current", style = LocalType.current.label, color = Palette.Muted)
-                    } else {
-                        Button("Switch", {
-                            state.page = null
-                            state.client.switchAccount(account.id)
-                        })
-                    }
-                }
+        Group("Logged in") {
+            state.settings.accounts.forEach { account ->
+                AccountRow(state, account) { state.switchAccount(account.id) }
             }
         }
         Group("Add another") {
             ActionRow(
                 "Add an account",
-                "Sign in to another Matrix account, on any homeserver.",
+                "Log in to another Matrix account, on any homeserver.",
                 "Add",
                 { state.addAccount() },
             )
         }
         AppPassword(state)
     }
+}
+
+@Composable
+private fun AccountRow(state: AppState, account: AccountInfo, onSwitch: () -> Unit) {
+    val own = state.rooms.view.own?.takeIf { it.userId == account.userId }
+    ListRow(
+        own?.name ?: account.name ?: localPart(account.userId),
+        detail = account.userId,
+        leading = { Avatar(account.userId, own?.avatar ?: account.avatar, Sizes.AvatarTimeline) },
+    ) {
+        if (account.id == state.settings.active) {
+            Line("Current", style = LocalType.current.label, color = Palette.Muted)
+        } else {
+            Button("Switch", onSwitch)
+        }
+    }
+}
+
+@Composable
+fun AccountsSheet(state: AppState, onClosed: () -> Unit) = Sheet(onClosed, title = "Accounts") { sheet ->
+    state.settings.accounts.forEach { account ->
+        AccountRow(state, account) { sheet.close { state.switchAccount(account.id) } }
+    }
+    MenuRow(Icons.Add, "Add an account", { sheet.close(state::addAccount) })
 }
 
 @Composable
@@ -138,7 +154,7 @@ fun AccountPage(state: AppState, back: () -> Unit) {
                 details.canChangePassword -> ActionRow(
                     "Password",
                     "Changing it can log out your other devices.",
-                    "Change",
+                    "Change password",
                     { ask(passwordForm(state)) },
                 )
                 else -> Note("Your homeserver does not let you change the password.")
@@ -163,7 +179,7 @@ fun AccountPage(state: AppState, back: () -> Unit) {
             ActionRow(
                 "Log out everywhere",
                 "Ends every session of this account, this one too.",
-                "Log out",
+                "Log out everywhere",
                 {
                     state.overlay = Overlay.Confirm(
                         "Log out everywhere?",
@@ -214,18 +230,18 @@ private fun Contacts(state: AppState, contacts: List<Contact>, editable: Boolean
             Note("Your homeserver sends a link to a new email address, and a code to a new phone number.")
             SaveField("Email address", {
                 client.account(AccountCommand.AddEmail(it))
-            }, accept = "Add", keyboard = Keyboards.Email)
+            }, accept = "Add email address", keyboard = Keyboards.Email)
             Spacer(Modifier.height(Sizes.Padding))
             Field(
                 country,
-                "Country of the number, like BE",
+                "Country, like BE",
                 Modifier.padding(horizontal = Sizes.FieldPadding),
                 keyboard = Keyboards.Url,
             )
             Spacer(Modifier.height(Sizes.Gap))
             SaveField("Phone number", {
                 client.account(AccountCommand.AddPhone(country.trimmed(), it))
-            }, accept = "Add", keyboard = Keyboards.Phone) {
+            }, accept = "Add phone number", keyboard = Keyboards.Phone) {
                 if (country.trimmed().isEmpty()) "Enter the two letter code of the country first." else null
             }
         }

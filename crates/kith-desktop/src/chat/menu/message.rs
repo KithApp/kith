@@ -4,7 +4,7 @@ use kith_core::{ReportTarget, one_line};
 use crate::{emoji::EmojiStore, icons};
 
 use super::{Entry, Item, MenuAction};
-use crate::chat::{ChatView, thread::THREAD_ROWS, timeline::Row};
+use crate::chat::{ChatView, hidden_media, thread::THREAD_ROWS, timeline::Row};
 
 const MAX_EMOJI_ITEMS: usize = 3;
 
@@ -36,20 +36,21 @@ impl ChatView {
             ]);
         }
         if !row.deleted {
-            entries.extend([
-                Entry::Reactions(row.id.clone()),
-                Entry::Separator,
-                Entry::Item(Item::new(
+            if self.may_here(|rights| rights.react) {
+                entries.extend([Entry::Reactions(row.id.clone()), Entry::Separator]);
+            }
+            if self.may_write() {
+                entries.push(Entry::Item(Item::new(
                     icons::REPLY,
                     "Reply",
                     MenuAction::Reply(row.id.clone()),
-                )),
-            ]);
+                )));
+            }
         }
         if let Some(root_id) = row
             .id
             .event_id()
-            .filter(|_| index < THREAD_ROWS && (!row.deleted || row.thread.is_some()))
+            .filter(|_| index < THREAD_ROWS && self.may_open_thread(row))
         {
             let label = if row.thread.is_some() {
                 "Open thread"
@@ -62,11 +63,20 @@ impl ChatView {
                 MenuAction::OpenThread(root_id.into()),
             )));
         }
-        if row.can_edit() {
+        if self.may_edit(row) {
             entries.push(Entry::Item(Item::new(
                 icons::EDIT,
                 "Edit message",
                 MenuAction::Edit(row.id.clone()),
+            )));
+        }
+        if let Some((show, label)) = hidden_media::menu_label(row)
+            && row.id.event_id().is_some()
+        {
+            entries.push(Entry::Item(Item::new(
+                if show { icons::EYE } else { icons::EYE_OFF },
+                label,
+                MenuAction::ShowMedia(row.id.clone(), show),
             )));
         }
         let sources = match pointed {
@@ -112,7 +122,7 @@ impl ChatView {
                 MenuAction::Forward(row.id.clone()),
             )));
         }
-        if !row.deleted && !row.plain.is_empty() {
+        if !row.deleted && !row.plain.is_empty() && self.may_write() {
             entries.push(Entry::Item(Item::new(
                 icons::QUOTE,
                 "Quote as image",
@@ -166,15 +176,16 @@ impl ChatView {
                     .danger(),
                 ));
             }
-            entries.push(Entry::Item(
-                Item::new(
-                    icons::DELETE,
-                    "Delete message",
-                    MenuAction::Delete(row.id.clone()),
-                )
-                .danger()
-                .enabled(row.own || self.can_redact),
-            ));
+            if self.may_delete(row) {
+                entries.push(Entry::Item(
+                    Item::new(
+                        icons::DELETE,
+                        "Delete message",
+                        MenuAction::Delete(row.id.clone()),
+                    )
+                    .danger(),
+                ));
+            }
         }
         self.open_menu(position, entries, window, cx);
     }

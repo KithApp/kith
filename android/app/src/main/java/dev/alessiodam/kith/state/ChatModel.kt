@@ -9,6 +9,7 @@ import dev.alessiodam.kith.chat.RowBuilder
 import dev.alessiodam.kith.compose.ComposerModel
 import dev.alessiodam.kith.core.ClientInterface
 import dev.alessiodam.kith.core.Event
+import dev.alessiodam.kith.core.ListKind
 import dev.alessiodam.kith.core.MessageId
 import dev.alessiodam.kith.core.NamePair
 import dev.alessiodam.kith.core.Reading
@@ -40,15 +41,13 @@ class ChatModel(
     val members = MembersModel(client, room.id)
     var pins by mutableStateOf(emptySet<String>())
         private set
-    var canPin by mutableStateOf(false)
-        private set
     var typing by mutableStateOf(emptyList<NamePair>())
         private set
     var side by mutableStateOf<Side?>(null)
         private set
     var pinned by mutableStateOf(emptyList<ChatRow.Text>())
         private set
-    private val pinnedItems = ArrayList<ChatRow?>()
+    private val pinnedItems = FollowedList<ChatRow?> { client.listBroken(ListKind.PINS) }
     private val pinBuilder = builder { _, _ -> }
     var threads by mutableStateOf<List<ThreadEntry>?>(null)
         private set
@@ -57,6 +56,7 @@ class ChatModel(
     private var reading: Reading = Reading.Newest
     private var active = true
     private var until: MessageId? = null
+    val conversations get() = listOfNotNull(main, thread)
     private val thread get() = (side as? Side.Thread)?.conversation
 
     fun handle(event: Event) {
@@ -70,16 +70,13 @@ class ChatModel(
             is Event.Members -> members.loaded(event.listing)
             is Event.Server -> members.handle(event.value)
             is Event.Typing -> typing = event.users
-            is Event.TimelineFocus -> main.focused(event.eventId)
             is Event.NewerLoaded -> main.newerLoaded(event.reachedEnd)
             is Event.PinnedTimeline -> {
-                event.changes.forEach { pinnedItems.apply(it, pinBuilder::build) }
-                pinned = pinnedItems.filterIsInstance<ChatRow.Text>().asReversed()
+                if (pinnedItems.apply(event.changes.map { it.step(pinBuilder::build) })) {
+                    pinned = pinnedItems.items.filterIsInstance<ChatRow.Text>().asReversed()
+                }
             }
-            is Event.Pins -> {
-                pins = event.eventIds.toSet()
-                canPin = event.canPin
-            }
+            is Event.Pins -> pins = event.eventIds.toSet()
             else -> Unit
         }
     }
@@ -147,6 +144,11 @@ class ChatModel(
         thread?.composer?.storeDraft()
     }
 
+    fun discardVoice() {
+        main.composer.discardVoice()
+        thread?.composer?.discardVoice()
+    }
+
     private fun conversation(rootId: String?) =
         Conversation(client, room.id, rootId, composer(room.id, rootId), builder)
 
@@ -154,12 +156,13 @@ class ChatModel(
         when (left) {
             is Side.Thread -> {
                 left.conversation.composer.storeDraft()
+                left.conversation.composer.discardVoice()
                 client.thread(ThreadCommand.Close)
             }
             Side.Threads -> client.thread(ThreadCommand.ShowList(false))
             Side.Pins -> {
                 client.showPins(false)
-                pinnedItems.clear()
+                pinnedItems.restart()
                 pinned = emptyList()
             }
             else -> Unit

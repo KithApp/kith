@@ -15,7 +15,7 @@ use tokio::{
     task::{AbortHandle, JoinError},
 };
 
-use crate::{Error, Event, MediaRef, folders::data_directory};
+use crate::{Error, Event, MediaRef, folders::data_directory, playable};
 
 const ACTION: &str = "download the file";
 const OPEN_DIRECTORY: &str = "open-media";
@@ -29,6 +29,7 @@ const ENDPOINTS: [&str; 2] = [
 #[derive(Debug)]
 pub enum MediaCommand {
     Open(MediaRef),
+    Play(MediaRef),
     Close(Arc<str>),
     Save { media: MediaRef, path: PathBuf },
 }
@@ -41,6 +42,10 @@ pub enum MediaEvent {
         total: Option<u64>,
     },
     Opened {
+        key: Arc<str>,
+        path: PathBuf,
+    },
+    Playable {
         key: Arc<str>,
         path: PathBuf,
     },
@@ -62,26 +67,36 @@ pub(crate) struct Downloads {
 impl Downloads {
     pub fn handle(&self, client: &Client, command: MediaCommand, events: &UnboundedSender<Event>) {
         match command {
-            MediaCommand::Open(media) => match open_path(&media.key) {
-                Ok(path) => self.start(client, media, path, events, |key, path| {
-                    MediaEvent::Opened { key, path }
-                }),
-                Err(error) => {
-                    let key = media.key;
-                    let _ = events.send(Event::Media(MediaEvent::Failed { key, error }));
-                }
-            },
+            MediaCommand::Open(media) => {
+                let work = open(client.clone(), media.clone(), events.clone());
+                self.start(media.key, events, async move {
+                    let path = work.await?;
+                    Ok(|key| MediaEvent::Opened { key, path })
+                });
+            }
+            MediaCommand::Play(media) => {
+                let work = open(client.clone(), media.clone(), events.clone());
+                self.start(media.key, events, async move {
+                    let opened = work.await?;
+                    let path = tokio::task::spawn_blocking(move || playable::prepare(&opened))
+                        .await
+                        .map_err(stopped)??;
+                    Ok(|key| MediaEvent::Playable { key, path })
+                });
+            }
             MediaCommand::Save { media, path } => {
-                self.start(client, media, path, events, |key, path| MediaEvent::Saved {
-                    key,
-                    path,
-                })
+                let (client, progress) = (client.clone(), events.clone());
+                self.start(media.key.clone(), events, async move {
+                    download(&client, &media, &path, &progress).await?;
+                    Ok(|key| MediaEvent::Saved { key, path })
+                });
             }
             MediaCommand::Close(key) => {
                 if let Some(running) = self.lock().remove(&key) {
                     running.abort();
                 }
                 if let Ok(path) = open_path(&key) {
+                    playable::forget(&path);
                     let _ = std::fs::remove_file(part_path(&path));
                     let _ = std::fs::remove_file(path);
                 }
@@ -89,23 +104,23 @@ impl Downloads {
         }
     }
 
-    fn start(
+    fn start<F: FnOnce(Arc<str>) -> MediaEvent + Send>(
         &self,
-        client: &Client,
-        media: MediaRef,
-        path: PathBuf,
+        key: Arc<str>,
         events: &UnboundedSender<Event>,
-        finished: fn(Arc<str>, PathBuf) -> MediaEvent,
+        work: impl Future<Output = Result<F, Error>> + Send + 'static,
     ) {
-        let key = media.key.clone();
-        let (client, events) = (client.clone(), events.clone());
+        let events = events.clone();
+        let finished = key.clone();
         let task = tokio::spawn(async move {
-            let key = media.key.clone();
-            let result = download(&client, &media, &path, &events).await;
-            let _ = events.send(Event::Media(match result {
-                Ok(()) => finished(key, path),
-                Err(error) => MediaEvent::Failed { key, error },
-            }));
+            let event = match work.await {
+                Ok(event) => event(finished),
+                Err(error) => MediaEvent::Failed {
+                    key: finished,
+                    error,
+                },
+            };
+            let _ = events.send(Event::Media(event));
         });
         if let Some(previous) = self.lock().insert(key, task.abort_handle()) {
             previous.abort();
@@ -123,6 +138,22 @@ impl Drop for Downloads {
             running.abort();
         }
     }
+}
+
+async fn open(
+    client: Client,
+    media: MediaRef,
+    events: UnboundedSender<Event>,
+) -> Result<PathBuf, Error> {
+    let path = open_path(&media.key)?;
+    if !tokio::fs::try_exists(&path).await.map_err(Error::Storage)? {
+        download(&client, &media, &path, &events).await?;
+    }
+    Ok(path)
+}
+
+fn stopped(error: JoinError) -> Error {
+    Error::Storage(io::Error::other(error))
 }
 
 pub(crate) fn clear_open() {
@@ -239,7 +270,7 @@ async fn fetch(
         decrypted
     })
     .await
-    .map_err(|error: JoinError| Error::Storage(io::Error::other(error)))?
+    .map_err(stopped)?
     .map(drop)
     .map_err(Error::Storage)
 }

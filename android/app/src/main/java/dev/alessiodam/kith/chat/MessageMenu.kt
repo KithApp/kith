@@ -20,8 +20,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.chat.text.Emoticon
 import dev.alessiodam.kith.core.Emoji
+import dev.alessiodam.kith.core.MediaVisibility
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.MessageBody
+import dev.alessiodam.kith.core.RoomRights
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.theme.Icon
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
@@ -43,13 +46,15 @@ enum class MessageAction(val icon: Icon, val label: String, val danger: Boolean 
     OpenThread(Icons.Thread, "Open thread"),
     CreateThread(Icons.Thread, "Create thread"),
     Edit(Icons.Edit, "Edit message"),
+    ShowMedia(Icons.Eye, "Show"),
+    HideMedia(Icons.EyeOff, "Hide"),
     CopyText(Icons.Copy, "Copy text"),
-    SelectText(Icons.Quote, "Select text"),
-    Favorite(Icons.StarOutline, "Add to favorites"),
-    Unfavorite(Icons.Star, "Remove from favorites"),
-    CopyEmoji(Icons.ImagePlus, "Save emoji or sticker"),
+    SelectText(Icons.Menu, "Select text"),
+    Favorite(Icons.StarOutline, "Add to favorite GIFs"),
+    Unfavorite(Icons.Star, "Remove from favorite GIFs"),
+    CopyEmoji(Icons.ImagePlus, "Copy to pack"),
     Forward(Icons.Forward, "Forward"),
-    Quote(Icons.Image, "Quote as image"),
+    Quote(Icons.Quote, "Quote as image"),
     Readers(Icons.CheckAll, "Read by"),
     CopyLink(Icons.Link, "Copy message link"),
     Pin(Icons.Pin, "Pin message"),
@@ -71,8 +76,8 @@ private val SheetActions = setOf(
 
 @Immutable
 data class MenuRights(
-    val canRedact: Boolean = false,
-    val canPin: Boolean = false,
+    val room: RoomRights? = null,
+    val canWrite: Boolean = true,
     val pinned: Boolean = false,
     val inThread: Boolean = false,
     val favorite: Boolean? = null,
@@ -86,16 +91,27 @@ fun messageActions(row: ChatRow.Text, rights: MenuRights): List<MessageAction> =
     val deleted = !message.replyable
     val poll = message.body as? MessageBody.Poll
     val hasText = row.text != null
-    if (!deleted) {
+    if (!deleted && rights.canWrite) {
         add(MessageAction.Reply)
     }
     if (sent && !rights.inThread && message.thread != null) {
         add(MessageAction.OpenThread)
-    } else if (sent && !rights.inThread && !deleted) {
+    } else if (sent && !rights.inThread && !deleted && rights.canWrite) {
         add(MessageAction.CreateThread)
     }
-    if (message.editable && (hasText || poll?.value?.ended == false)) {
+    val mayEdit = rights.canWrite && (poll == null || rights.room.allows(RoomRights::sendPolls))
+    if (message.editable && mayEdit && (hasText || poll?.value?.ended == false)) {
         add(MessageAction.Edit)
+    }
+    if (sent) {
+        when (message.media) {
+            MediaVisibility.HIDDEN -> add(MessageAction.ShowMedia)
+            MediaVisibility.SHOWN -> add(MessageAction.HideMedia)
+            MediaVisibility.NONE -> Unit
+        }
+    }
+    if (row.hasCustomEmoji()) {
+        add(MessageAction.CopyEmoji)
     }
     if (hasText) {
         add(MessageAction.CopyText)
@@ -106,13 +122,10 @@ fun messageActions(row: ChatRow.Text, rights: MenuRights): List<MessageAction> =
         false -> add(MessageAction.Favorite)
         null -> Unit
     }
-    if (row.hasCustomEmoji()) {
-        add(MessageAction.CopyEmoji)
-    }
     if (!deleted && sent) {
         add(MessageAction.Forward)
     }
-    if (hasText) {
+    if (hasText && rights.canWrite) {
         add(MessageAction.Quote)
     }
     if (sent && row.readByOthers) {
@@ -121,9 +134,10 @@ fun messageActions(row: ChatRow.Text, rights: MenuRights): List<MessageAction> =
     if (sent) {
         add(MessageAction.CopyLink)
     }
-    if (sent && rights.canPin && rights.pinned) {
+    val canPin = rights.room.allows(RoomRights::pin)
+    if (sent && canPin && rights.pinned) {
         add(MessageAction.Unpin)
-    } else if (sent && rights.canPin && !deleted) {
+    } else if (sent && canPin && !deleted) {
         add(MessageAction.Pin)
     }
     if (sent) {
@@ -133,17 +147,23 @@ fun messageActions(row: ChatRow.Text, rights: MenuRights): List<MessageAction> =
         if (sent && !message.own) {
             add(MessageAction.Report)
         }
-        if (message.own || rights.canRedact) {
+        val right = if (message.own) RoomRights::redactOwn else RoomRights::redactOthers
+        if (!sent || rights.room.allows(right)) {
             add(MessageAction.Delete)
         }
     }
 }
 
 private fun ChatRow.Text.hasCustomEmoji() =
-    (message.body as? MessageBody.Image)?.value?.sticker == true ||
-        message.reactions.any { it.media != null } ||
+    (message.body as? MessageBody.Image)?.value?.let { it.sticker && !it.media.hidden } == true ||
+        message.reactions.any { it.media?.hidden == false } ||
         (message.body as? MessageBody.Text)?.rich?.blocks.orEmpty()
             .any { block -> block.spans.any { it.emoticon != null } }
+
+private fun labelOf(action: MessageAction, message: Message) = when (action) {
+    MessageAction.ShowMedia, MessageAction.HideMedia -> "${action.label} ${mediaWord(message)}"
+    else -> action.label
+}
 
 @Composable
 fun MessageMenu(
@@ -156,7 +176,7 @@ fun MessageMenu(
     onClosed: () -> Unit,
 ) {
     Sheet(onClosed) { sheet ->
-        if (row.message.replyable) {
+        if (row.message.replyable && rights.room.allows(RoomRights::react)) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -169,7 +189,7 @@ fun MessageMenu(
                         QuickEmoji(emoji)
                     }
                 }
-                QuickTile("Another reaction", { sheet.step(onMoreEmoji) }) { Glyph(Icons.Add) }
+                QuickTile("More reactions", { sheet.step(onMoreEmoji) }) { Glyph(Icons.Emoji) }
             }
             Separator(Modifier.padding(bottom = Sizes.Gap / 2))
         }
@@ -177,7 +197,7 @@ fun MessageMenu(
             val leave = if (action in SheetActions) sheet.step else sheet.close
             MenuRow(
                 action.icon,
-                action.label,
+                labelOf(action, row.message),
                 { leave { onAction(action) } },
                 danger = action.danger,
             )

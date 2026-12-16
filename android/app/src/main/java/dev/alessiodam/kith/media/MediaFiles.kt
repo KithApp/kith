@@ -2,7 +2,10 @@ package dev.alessiodam.kith.media
 
 import android.content.Context
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.core.ClientInterface
 import dev.alessiodam.kith.core.MediaCommand
 import dev.alessiodam.kith.core.MediaEvent
@@ -16,7 +19,9 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-enum class Use { Save, Share, Open, Play }
+enum class Use { Save, Share, Open, Play, Voice }
+
+private val Use.plays get() = this == Use.Play || this == Use.Voice
 
 @Stable
 class MediaFiles(
@@ -25,18 +30,24 @@ class MediaFiles(
     private val toasts: Toasts,
     private val scope: CoroutineScope,
 ) {
-    val player by lazy { ClipPlayer(context, scope) }
+    private val createdPlayer = lazy { ClipPlayer(context, scope) }
+    val player by createdPlayer
+    var voiceSpeed by mutableFloatStateOf(1f)
     val loading = mutableStateMapOf<String, Float>()
     private val waiting = HashMap<String, Pair<Use, String>>()
     private val open = HashMap<String, File>()
 
     fun use(media: MediaRef, name: String, use: Use) {
+        if (use.plays) {
+            forgetPlays()
+        }
         val file = open[media.key]
         if (file != null) {
             take(media.key, file, name, use)
             return
         }
-        if (waiting.put(media.key, use to name) == null) {
+        waiting[media.key] = use to name
+        if (media.key !in loading) {
             loading[media.key] = 0f
             client.media(MediaCommand.Open(media))
         }
@@ -50,7 +61,9 @@ class MediaFiles(
                 }
             }
             is MediaEvent.Opened -> {
-                loading.remove(event.key)
+                if (loading.remove(event.key) == null) {
+                    return
+                }
                 val file = File(event.path)
                 open[event.key] = file
                 waiting.remove(event.key)?.let { (use, name) -> take(event.key, file, name, use) }
@@ -61,22 +74,31 @@ class MediaFiles(
                     toasts.error(event.error.message)
                 }
             }
-            is MediaEvent.Saved -> Unit
+            else -> Unit
+        }
+    }
+
+    fun stopPlaying() {
+        forgetPlays()
+        if (createdPlayer.isInitialized()) {
+            player.stop()
         }
     }
 
     fun close() {
-        if (open.isEmpty()) {
-            return
-        }
-        player.stop()
-        open.keys.forEach { client.media(MediaCommand.Close(it)) }
+        stopPlaying()
+        (open.keys + loading.keys).forEach { client.media(MediaCommand.Close(it)) }
+        waiting.clear()
+        loading.clear()
         open.clear()
     }
 
+    private fun forgetPlays() = waiting.values.removeAll { (use, _) -> use.plays }
+
     private fun take(key: String, file: File, name: String, use: Use) {
         when (use) {
-            Use.Play -> player.play(key, file)
+            Use.Play -> player.play(key, file, 1f)
+            Use.Voice -> player.play(key, file, voiceSpeed)
             Use.Save -> act("Couldn't save the file. Check the free space of your phone.") {
                 (saveForUser(context, file, name) != null)
                     .also { if (it) toasts.info("Saved to your phone.") }

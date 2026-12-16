@@ -154,6 +154,6 @@ private fun JoinControl(state: AppState, room: PublicRoom, server: String?) {
             Line("Joined", style = LocalType.current.label, color = Palette.Muted)
         address in state.rooms.view.joining ->
             Line("Joining", style = LocalType.current.label, color = Palette.Muted)
-        else -> Button("Join", { state.rooms.joinAddress(address) })
+        else -> Button(if (room.isSpace) "Join space" else "Join", { state.rooms.joinAddress(address) })
     }
 }

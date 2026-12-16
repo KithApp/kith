@@ -29,22 +29,25 @@ fun SessionsPage(state: AppState, back: () -> Unit) {
     val model = state.settings
     SettingsPage(
         "Sessions",
-        "The devices and apps where you are signed in. Sign out the ones you don't know.",
+        "The devices and apps where you are logged in. Log out the ones you don't know.",
         back,
     ) {
-        if (model.qrOffered) {
+        if (model.qrOffered || state.features.loginCodes) {
             Group("Another device") {
-                Note("Log in a new device with Kith or Element X. It is logged in and verified in one go.")
-                Row(
-                    Modifier.padding(Sizes.FieldPadding),
-                    horizontalArrangement = Arrangement.spacedBy(Sizes.Gap),
-                ) {
-                    Button("Show a code", { state.client.qrLogin(QrLoginCommand.ShowCode) })
-                    Button("Scan its code", { state.overlay = Overlay.ScanToLink })
+                if (model.qrOffered) {
+                    Note("Log in a new device with Kith or Element X. It is logged in and verified in one go.")
+                    Row(
+                        Modifier.padding(Sizes.FieldPadding),
+                        horizontalArrangement = Arrangement.spacedBy(Sizes.Gap),
+                    ) {
+                        Button("Show the code", { state.client.qrLogin(QrLoginCommand.ShowCode) })
+                        Button("Scan its code", { state.overlay = Overlay.ScanToLink })
+                    }
                 }
+                LoginCodeRows(state)
             }
         }
-        Group("Signed in") {
+        Group("Logged in") {
             val devices = model.devices
             when {
                 devices == null -> Note("Loading your sessions")
@@ -92,10 +95,10 @@ private fun Session(state: AppState, device: Device) {
                     state.client.security(SecurityCommand.VerifyOwnDevice(device.id))
                 })
             }
-            Button("Sign out", {
+            Button("Log out", {
                 state.overlay = Overlay.Confirm(
-                    "Sign out ${device.name}?",
-                    "Sign out",
+                    "Log out ${device.name}?",
+                    "Log out",
                     "That device needs to log in again to see your messages.",
                     danger = true,
                 ) { state.client.security(SecurityCommand.SignOut(device.id, null)) }

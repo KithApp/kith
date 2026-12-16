@@ -15,7 +15,7 @@ Press **Add images** to add PNG, GIF, WebP or JPEG files. On a computer you can 
 
 Open the GIF browser with ++ctrl+shift+g++ or the GIF button.
 
-- **Favorites** are the GIFs you starred, on all your devices. To sort them with tags, right-click a GIF.
+- **Favorites** are the GIFs you starred, on all your devices. To sort them with tags, right-click a GIF. Choose a tag to see only its GIFs, and choose it again to see all.
 - **Recent** has the GIFs you sent.
 - **Klipy** searches the web. It needs a free key from [partner.klipy.com](https://partner.klipy.com), which you enter under **Settings**, **GIFs**.
 

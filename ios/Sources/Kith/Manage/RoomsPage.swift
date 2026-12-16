@@ -10,7 +10,7 @@ struct RoomsPage: View {
     let back: () -> Void
 
     var body: some View {
-        let manage = model.settings?.canManageChannels == true
+        let manage = state.may(\.manageRooms, in: model.id)
         let _ = state.rooms.view
         let channels = state.rooms.channelsOf(model.id)
         SettingsPage(
@@ -24,7 +24,7 @@ struct RoomsPage: View {
             }
             SettingsGroup("In this order") {
                 if channels.isEmpty { Note("No rooms here yet.") }
-                ForEach(channels, id: \.id) { ChannelRow(state: state, model: model, channel: $0, manage: manage) }
+                ForEach(channels, id: \.id) { ChannelRow(state: state, model: model, channel: $0) }
             }
         }
     }
@@ -38,7 +38,6 @@ private struct ChannelRow: View {
     let state: AppState
     let model: ManageModel
     let channel: Channel
-    let manage: Bool
 
     var body: some View {
         let category = channel.kind == .category
@@ -50,7 +49,7 @@ private struct ChannelRow: View {
                 Glyph(category ? Icons.chevronDown : channel.isVoice ? Icons.volume : Icons.channel, color: Palette.muted)
             },
             trailing: {
-                if manage {
+                if state.mayMove(channel.id, in: model.id) {
                     IconButton(Icons.chevronUp, "Move \(channel.name) up") { move(.up) }
                     IconButton(Icons.chevronDown, "Move \(channel.name) down") { move(.down) }
                     IconButton(Icons.delete, "Remove \(channel.name) from the space") {

@@ -139,16 +139,16 @@ mod tests {
         library.set_tag(cats, &[gif("cat"), gif("spicy")], true);
         library.set_favorite(&gif("plain"), true);
         library.set_hidden(nsfw, true);
-        let shown = |tags: &[u16]| -> Vec<Arc<str>> {
+        let shown = |tag: Option<u16>| -> Vec<Arc<str>> {
             library
-                .filter(Collection::Favorites, "", tags, false)
+                .filter(Collection::Favorites, "", tag, false)
                 .into_iter()
                 .map(|gif| gif.url)
                 .collect()
         };
-        assert_eq!(shown(&[]), [Arc::from("plain"), Arc::from("cat")]);
-        assert_eq!(shown(&[cats]), [Arc::from("cat")]);
-        assert_eq!(shown(&[nsfw]), [Arc::from("spicy")]);
+        assert_eq!(shown(None), [Arc::from("plain"), Arc::from("cat")]);
+        assert_eq!(shown(Some(cats)), [Arc::from("cat")]);
+        assert_eq!(shown(Some(nsfw)), [Arc::from("spicy")]);
         library.delete_tag(nsfw);
         assert!(library.hidden.is_empty());
     }

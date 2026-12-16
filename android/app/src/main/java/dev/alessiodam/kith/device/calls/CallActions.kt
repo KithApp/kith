@@ -11,13 +11,12 @@ enum class CallAction { HANG_UP, DECLINE, MUTE, UNMUTE }
 class CallActions : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = CallAction.entries.firstOrNull { it.name == intent.action } ?: return
-        context.kith.withClient { client ->
-            when (action) {
-                CallAction.HANG_UP -> client.leaveCall()
-                CallAction.DECLINE -> client.declineCall()
-                CallAction.MUTE -> client.setMuted(true)
-                CallAction.UNMUTE -> client.setMuted(false)
-            }
+        val kith = context.kith
+        when (action) {
+            CallAction.HANG_UP -> kith.withClient { it.leaveCall() }
+            CallAction.DECLINE -> kith.withClient { it.declineCall() }
+            CallAction.MUTE -> kith.mute(true)
+            CallAction.UNMUTE -> kith.mute(false)
         }
     }
 }

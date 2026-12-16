@@ -25,7 +25,7 @@ pub use directory::{Membership, ServerMember};
 pub use event_levels::{EventLevels, LevelSlot};
 pub use permissions::Permission;
 pub use roles::{CustomRole, Moderation, Role, Roles};
-pub(crate) use roles::{custom_roles, power_levels};
+pub(crate) use roles::{ROLES_EVENT, custom_roles, power_levels};
 pub use settings::{Access, History, RoomSettings, SettingsUpdate};
 pub use space_roles::{LeftOut, LeftOutReason, SpaceChange, SpacePermission, SpaceReport};
 pub(crate) use structure::{children, server_rooms};

@@ -20,11 +20,12 @@ const PICTURE_INSET: f32 = 22.0;
 const PICTURE_GAP: f32 = 10.0;
 const CONTENT_RIGHT: f32 = 88.0;
 
-const ACCESS_SECTIONS: [(Section, &str); 4] = [
+const ACCESS_SECTIONS: [(Section, &str); 5] = [
     (Section::Invites, "Invites"),
     (Section::Bans, "Banned people"),
     (Section::Addresses, "Addresses"),
     (Section::Homeservers, "Homeservers"),
+    (Section::PolicyServer, "Policy server"),
 ];
 
 impl ServerPanel {
@@ -98,11 +99,18 @@ impl ServerPanel {
         match self.section {
             Section::Overview => self.render_overview(view, cx),
             Section::Roles => self.render_roles(view, cx),
-            Section::Members => self.directory.render_members(self.roles.as_ref(), cx),
+            Section::Members => {
+                self.directory
+                    .render_members(self.roles.as_ref(), self.rights(view), cx)
+            }
             Section::Rooms => self.render_rooms(view, cx),
-            Section::Bans | Section::Invites => self.directory.render_moderation(self.section, cx),
-            Section::Addresses => self.render_addresses(cx),
-            Section::Homeservers => self.render_homeservers(cx),
+            Section::Bans | Section::Invites => {
+                self.directory
+                    .render_moderation(self.section, self.rights(view), cx)
+            }
+            Section::Addresses => self.render_addresses(view, cx),
+            Section::Homeservers => self.render_homeservers(view, cx),
+            Section::PolicyServer => self.render_policy_server(view, cx),
             Section::Emoji => div()
                 .flex_1()
                 .min_h_0()
@@ -148,6 +156,11 @@ impl ServerPanel {
                 "Homeservers",
                 format!("Which homeservers can take part in this {what}.").into(),
             ),
+            Section::PolicyServer => (
+                "Policy server",
+                "It checks each new message for spam and abuse, so it sees every message of this room."
+                    .into(),
+            ),
             Section::Emoji => (
                 "Emoji",
                 format!("Emoji packs of this {what}. Everyone here can use them.").into(),
@@ -165,11 +178,17 @@ impl ServerPanel {
         if space {
             sections.push((Section::Rooms, "Rooms"));
         }
-        sections.push((Section::Emoji, "Emoji"));
+        if view.shows_section(Section::Emoji, cx) {
+            sections.push((Section::Emoji, "Emoji"));
+        }
+        let access: Vec<_> = ACCESS_SECTIONS
+            .into_iter()
+            .filter(|(section, _)| view.shows_section(*section, cx))
+            .collect();
         let leave = self.room_id.clone();
         let picture = self
             .overview
-            .picture(&self.room_id)
+            .picture(&self.room_id, self.is_space())
             .map(|avatar| view.avatars.render(&avatar, PICTURE_SIZE));
         page_nav("server-nav", view.is_compact())
             .child(nav_head(self.title.clone()).map(|this| {
@@ -189,10 +208,13 @@ impl ServerPanel {
                     .into_iter()
                     .map(|(section, label)| self.render_nav_row(section, label, cx)),
             )
-            .child(nav_group("Access"))
-            .children(
-                ACCESS_SECTIONS.map(|(section, label)| self.render_nav_row(section, label, cx)),
-            )
+            .when(!access.is_empty(), |this| {
+                this.child(nav_group("Access")).children(
+                    access
+                        .into_iter()
+                        .map(|(section, label)| self.render_nav_row(section, label, cx)),
+                )
+            })
             .when(space, |this| {
                 this.child(nav_divider()).child(
                     nav_row("leave-space", false)

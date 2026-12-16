@@ -1,12 +1,12 @@
 mod row;
 mod store;
 
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::path::PathBuf;
 
-use gpui::{App, Context};
-use kith_core::{Client, Transfer, TransferCommand, TransferStage};
+use gpui::App;
+use kith_core::{Transfer, TransferStage};
 
-use crate::{files, people};
+use crate::people;
 
 pub use row::{Person, render};
 pub use store::Transfers;
@@ -19,12 +19,6 @@ pub fn offer(transfer: &Transfer, cx: &App) -> Option<String> {
         let name = people::name(&transfer.user_id, people::local_part(&transfer.user_id), cx);
         format!("{name} wants to send you {}", transfer.name)
     })
-}
-
-pub fn send<T: 'static>(client: Rc<Client>, user_id: Arc<str>, cx: &mut Context<T>) {
-    files::pick_one("Send", cx, move |_, path, _| {
-        client.transfer(TransferCommand::Send { user_id, path });
-    });
 }
 
 pub fn is_own(user_id: &str, cx: &App) -> bool {

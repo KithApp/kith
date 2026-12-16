@@ -126,6 +126,14 @@ impl SettingsView {
                             cx,
                         ),
                         toggle(
+                            "round-avatars",
+                            "Round profile pictures",
+                            "Show people and rooms as circles instead of rounded squares.",
+                            settings.round_avatars,
+                            |s| &mut s.round_avatars,
+                            cx,
+                        ),
+                        toggle(
                             "animate",
                             "Animate GIFs",
                             "Play GIFs in the chat. When off they show their first frame.",

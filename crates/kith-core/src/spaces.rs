@@ -2,7 +2,7 @@ use std::{pin::pin, sync::Arc};
 
 use futures_util::{StreamExt, future::join_all};
 use matrix_sdk::{
-    Client,
+    Client, RoomState,
     ruma::{OwnedRoomId, RoomId, room::RoomType},
 };
 use matrix_sdk_ui::{
@@ -13,7 +13,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    Channel, ChannelKind, Error, Event, PublicRoom, SpaceSummary, avatar, calls,
+    Channel, ChannelKind, Error, Event, PublicRoom, SpaceSummary, avatar, calls, media_previews,
     one_line::{UNNAMED_ROOM, UNNAMED_SPACE, name_or, one_line},
 };
 
@@ -226,7 +226,12 @@ fn public_room(room: SpaceRoom, kind: ChannelKind) -> PublicRoom {
         name: space_name(&room),
         topic: one_line(&room.topic.unwrap_or_default()).into(),
         members: room.num_joined_members,
-        avatar: avatar::media_ref(room.avatar_url.as_deref()),
+        avatar: avatar::media_ref(room.avatar_url.as_deref()).filter(|_| {
+            room.state == Some(RoomState::Joined)
+                || media_previews::shows_picture_of(
+                    room.join_rule.as_ref().map(|rule| rule.as_str()),
+                )
+        }),
         is_space: kind == ChannelKind::Category,
     }
 }

@@ -15,6 +15,7 @@ import dev.alessiodam.kith.chat.trimmed
 import dev.alessiodam.kith.core.Member
 import dev.alessiodam.kith.core.Membership
 import dev.alessiodam.kith.core.Moderation
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.core.ServerMember
 import dev.alessiodam.kith.core.canBan
@@ -22,10 +23,12 @@ import dev.alessiodam.kith.core.canKick
 import dev.alessiodam.kith.core.canSetLevel
 import dev.alessiodam.kith.members.MEMBER_PAGE
 import dev.alessiodam.kith.members.roleName
+import dev.alessiodam.kith.settings.Fact
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Ask
 import dev.alessiodam.kith.state.Overlay
 import dev.alessiodam.kith.state.Page
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
@@ -108,8 +111,11 @@ private fun SearchField(input: TextFieldState) = Field(
 )
 
 @Composable
-private fun InviteButton(state: AppState, model: ManageModel) =
-    IconButton(Icons.AccountPlus, "Invite people", { state.page = Page.Invite(model.id, state.page) })
+private fun InviteButton(state: AppState, model: ManageModel) {
+    if (model.rights.allows(RoomRights::invite)) {
+        IconButton(Icons.AccountPlus, "Invite people", { state.page = Page.Invite(model.id, state.page) })
+    }
+}
 
 @Composable
 private fun PersonRow(
@@ -143,7 +149,7 @@ private fun PersonSheet(state: AppState, model: ManageModel, member: Member, onC
         state.overlay = Overlay.Reason(Ask.Moderate(model.id, member.userId, name, moderation))
     }
     Sheet(onClosed, title = name) { sheet ->
-        MenuRow(Icons.Account, "Show profile", {
+        MenuRow(Icons.Account, "Profile", {
             sheet.close {
                 state.overlay = Overlay.Profile(member.userId, member.name, member.avatar)
             }
@@ -152,21 +158,24 @@ private fun PersonSheet(state: AppState, model: ManageModel, member: Member, onC
             return@Sheet
         }
         SectionLabel("Role")
-        roles.options().forEach { (option, title) ->
-            val current = option == level || option == ADMIN_LEVEL && level > ADMIN_LEVEL
-            RadioRow(
-                title,
-                current,
-                { sheet.close { setLevel(state, model, member.userId, option, own) } },
-                enabled = !current && canSetLevel(roles, level, own, option),
-            )
+        val given = roles.options().filter { (option) -> canSetLevel(roles, level, own, option) }
+        if (given.isEmpty()) {
+            Fact(roleName(level, roles))
         }
-        if (!own && canKick(roles, level)) {
+        given.forEach { (option, title) ->
+            val current = option == level || option == ADMIN_LEVEL && level > ADMIN_LEVEL
+            RadioRow(title, current, {
+                sheet.close {
+                    if (!current) setLevel(state, model, member.userId, option, own)
+                }
+            })
+        }
+        if (!own && canKick(roles, level) && model.rights.allows(RoomRights::kick)) {
             MenuRow(Icons.AccountRemove, "Remove", {
                 sheet.close { moderate(Moderation.KICK) }
             }, danger = true)
         }
-        if (!own && canBan(roles, level)) {
+        if (!own && canBan(roles, level) && model.rights.allows(RoomRights::ban)) {
             MenuRow(Icons.Ban, "Ban", { sheet.close { moderate(Moderation.BAN) } }, danger = true)
         }
     }
@@ -178,7 +187,7 @@ fun WaitingPage(state: AppState, model: ManageModel, back: () -> Unit) {
     val asking = model.people[Membership.KNOCKING].orEmpty().matching(state, input.trimmed())
     val invited = model.people[Membership.INVITED].orEmpty().matching(state, input.trimmed())
     val roles = model.roles
-    val mayDecline = roles != null && roles.ownLevel >= roles.kick
+    val mayDecline = model.rights.allows(RoomRights::kick)
     val moderate = { person: ServerMember ->
         model.send(ServerCommand.Moderate(model.id, person.userId, Moderation.KICK, null),
         )
@@ -186,6 +195,7 @@ fun WaitingPage(state: AppState, model: ManageModel, back: () -> Unit) {
     ListPane(
         "Invites",
         back,
+        detail = "People who were invited and have not answered yet.",
         actions = { InviteButton(state, model) },
         top = { SearchField(input) },
     ) {
@@ -195,13 +205,15 @@ fun WaitingPage(state: AppState, model: ManageModel, back: () -> Unit) {
         if (asking.isNotEmpty()) {
             item { SectionLabel("Asked to join") }
             items(asking, { it.userId }) { person ->
-                WaitingRow(state, person, person.reason ?: person.userId) {
+                WaitingRow(state, person, person.reason?.let { "Asks to join: $it" } ?: "Asks to join") {
                     if (mayDecline) {
                         Button("Decline", { moderate(person) }, kind = ButtonKind.Quiet)
                     }
-                    Button("Let in", {
-                        state.client.server(ServerCommand.Invite(model.id, listOf(person.userId)))
-                    })
+                    if (model.rights.allows(RoomRights::invite)) {
+                        Button("Let in", {
+                            state.client.server(ServerCommand.Invite(model.id, listOf(person.userId)))
+                        })
+                    }
                 }
             }
         }
@@ -209,8 +221,9 @@ fun WaitingPage(state: AppState, model: ManageModel, back: () -> Unit) {
             item { SectionLabel("Invited") }
             items(invited, { it.userId }) { person ->
                 WaitingRow(state, person, person.userId) {
-                    val allowed = roles != null && mayDecline && person.powerLevel < roles.ownLevel
-                    Button("Withdraw", { moderate(person) }, enabled = allowed)
+                    if (mayDecline && (roles == null || person.powerLevel < roles.ownLevel)) {
+                        Button("Withdraw", { moderate(person) })
+                    }
                 }
             }
         }
@@ -221,11 +234,11 @@ fun WaitingPage(state: AppState, model: ManageModel, back: () -> Unit) {
 fun BansPage(state: AppState, model: ManageModel, back: () -> Unit) {
     val input = rememberTextFieldState()
     val banned = model.people[Membership.BANNED].orEmpty().matching(state, input.trimmed())
-    val allowed = model.roles?.let { it.ownLevel >= it.ban } == true
+    val mayUnban = model.rights.allows(RoomRights::unban)
     ListPane(
         "Banned people",
         back,
-        detail = "They can't join until you unban them.",
+        detail = "They can't join this ${if (model.space) "space" else "room"} until you unban them.",
         top = { SearchField(input) },
     ) {
         if (banned.isEmpty()) {
@@ -233,10 +246,11 @@ fun BansPage(state: AppState, model: ManageModel, back: () -> Unit) {
         }
         items(banned, { it.userId }) { person ->
             WaitingRow(state, person, person.reason ?: "No reason given") {
-                Button("Unban", {
-                    model.send(ServerCommand.Moderate(model.id, person.userId, Moderation.UNBAN, null),
-                    )
-                }, enabled = allowed)
+                if (mayUnban) {
+                    Button("Unban", {
+                        model.send(ServerCommand.Moderate(model.id, person.userId, Moderation.UNBAN, null))
+                    })
+                }
             }
         }
     }

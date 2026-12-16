@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.chat.ChatScreen
 import dev.alessiodam.kith.core.RecoveryStatus
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.SecurityCommand
 import dev.alessiodam.kith.login.AskForNetwork
 import dev.alessiodam.kith.login.AuthPage
@@ -19,11 +20,13 @@ import dev.alessiodam.kith.pages.InboxPage
 import dev.alessiodam.kith.pages.InvitesPage
 import dev.alessiodam.kith.rooms.RoomsActions
 import dev.alessiodam.kith.rooms.RoomsScreen
+import dev.alessiodam.kith.rooms.SidebarRow
 import dev.alessiodam.kith.settings.Section
 import dev.alessiodam.kith.settings.SettingsScreen
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Overlay
 import dev.alessiodam.kith.state.Page
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.state.closeRoom
 import dev.alessiodam.kith.state.devicesOpen
 import dev.alessiodam.kith.state.open
@@ -84,7 +87,9 @@ private fun Chats(state: AppState) {
             addSpace = { state.overlay = Overlay.AddMenu },
             switcher = { state.page = Page.Find },
             newMessage = { state.page = Page.Find },
-            profile = { state.overlay = Overlay.Status },
+            profile = {
+                state.rooms.view.own?.let { state.openProfile(it.userId, it.name, it.avatar) }
+            },
             settings = { state.page = Page.Settings() },
             encryption = { recovery ->
                 when (recovery) {
@@ -112,7 +117,7 @@ private fun Chats(state: AppState) {
             }
         },
         empty = {
-            AuthPage { PageIntro("No room is open", "Pick a room or a person on the left.") }
+            AuthPage { NoRoomOpen(state) }
         },
         above = {
             when (val shown = lastChat) {
@@ -121,4 +126,19 @@ private fun Chats(state: AppState) {
             }
         },
     )
+}
+
+@Composable
+private fun NoRoomOpen(state: AppState) {
+    val view = state.rooms.view
+    val space = view.space
+    val hint = when {
+        view.navigation.sidebar.any { it !is SidebarRow.MyDevices && it !is SidebarRow.Inbox } ->
+            "Pick a room on the left, or start something new."
+        space == null -> "You are not in any rooms yet. Join one, message someone, or create a space."
+        state.rooms.rights(space).allows(RoomRights::manageRooms) ->
+            "This space has no rooms yet. Create one to get started."
+        else -> "This space has no rooms yet."
+    }
+    PageIntro(if (space == null) "Welcome to Kith" else view.title, hint)
 }

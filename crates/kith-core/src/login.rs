@@ -1,12 +1,13 @@
 use matrix_sdk::{
     Client, ClientBuilder, ThreadingSupport,
     authentication::matrix::MatrixSession,
+    config::StoreConfig,
     cross_process_lock::CrossProcessLockConfig,
     ruma::{
         api::client::{
             account::{change_password, register},
             session::login::v3::{LoginInfo, Password, Request, Token},
-            uiaa::{AuthData, MatrixUserIdentifier, UserIdentifier},
+            uiaa::{AuthData, EmailUserIdentifier, MatrixUserIdentifier, UserIdentifier},
         },
         assign,
     },
@@ -19,6 +20,7 @@ use crate::{
     browser, device_login, encryption,
     error::LOGIN_ACTION,
     qr_login::{self, QrLogin},
+    send_order,
     storage::{AccountStorage, SavedSession, StoredSession, new_passphrase},
 };
 
@@ -71,9 +73,10 @@ impl Login {
         let homeserver = scanned.as_deref().unwrap_or(homeserver);
         self.storage.clear().await?;
         let passphrase = new_passphrase()?;
+        let store = self.open_store(&passphrase).await?;
         let client = builder()
             .server_name_or_homeserver_url(homeserver)
-            .sqlite_store(self.storage.store_directory(), Some(&passphrase))
+            .store_config(store)
             .with_encryption_settings(encryption::settings())
             .cross_process_store_config(CrossProcessLockConfig::SingleProcess)
             .with_threading_support(THREADING)
@@ -85,7 +88,7 @@ impl Login {
             LoginMethod::Password { user, password } => {
                 let response = client
                     .matrix_auth()
-                    .login_username(&user, &password)
+                    .login_identifier(identifier(&user), &password)
                     .initial_device_display_name(&device_name())
                     .await
                     .map_err(|error| Error::matrix(LOGIN_ACTION)(&error))?;
@@ -209,10 +212,17 @@ impl Login {
         Ok(client)
     }
 
+    async fn open_store(&self, passphrase: &str) -> Result<StoreConfig, Error> {
+        send_order::open(&self.storage.store_directory(), passphrase)
+            .await
+            .map_err(|error| Error::matrix(STORE_ACTION)(&error))
+    }
+
     async fn stored_client(&self, saved: &SavedSession) -> Result<Client, Error> {
+        let store = self.open_store(&saved.passphrase).await?;
         builder()
             .homeserver_url(&saved.homeserver)
-            .sqlite_store(self.storage.store_directory(), Some(&saved.passphrase))
+            .store_config(store)
             .with_encryption_settings(encryption::settings())
             .cross_process_store_config(CrossProcessLockConfig::SingleProcess)
             .with_threading_support(THREADING)
@@ -285,6 +295,18 @@ pub(crate) async fn reset_password(
             reason: "The email is not confirmed yet. Open the link in it first.",
         }),
         Err(error) => Err(Error::matrix(RESET_ACTION)(&error)),
+    }
+}
+
+fn identifier(user: &str) -> UserIdentifier {
+    let user = user.trim();
+    let is_email = user
+        .split_once('@')
+        .is_some_and(|(name, domain)| !name.is_empty() && domain.contains('.'));
+    if is_email {
+        UserIdentifier::Email(EmailUserIdentifier::new(user.to_owned()))
+    } else {
+        UserIdentifier::Matrix(MatrixUserIdentifier::new(user.to_owned()))
     }
 }
 

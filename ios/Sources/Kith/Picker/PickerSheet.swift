@@ -59,7 +59,7 @@ struct PickerSheet: View {
 
     var body: some View {
         Sheet(
-            title: tagged == nil ? nil : "Tag GIF",
+            title: tagged == nil ? nil : "Tags",
             scrolls: false,
             onBack: tagged == nil ? nil : { tagged = nil },
             onClosed: onClosed
@@ -78,14 +78,21 @@ struct PickerSheet: View {
         .task { state.emoji.ensurePacks() }
     }
 
+    private var tabs: [PickerTab] {
+        PickerTab.allCases.filter { tab in
+            switch tab {
+            case .emoji: true
+            case .gifs: target.gif != nil
+            case .stickers: target.sticker != nil
+            }
+        }
+    }
+
     private func choices(_ sheet: SheetScope) -> some View {
         VStack(spacing: Sizes.gap / 2) {
-            if target.gif != nil {
-                ChoiceBar(
-                    labels: PickerTab.allCases.map(\.label),
-                    selected: PickerTab.allCases.firstIndex(of: tab) ?? 0
-                ) {
-                    tab = PickerTab.allCases[$0]
+            if tabs.count > 1 {
+                ChoiceBar(labels: tabs.map(\.label), selected: tabs.firstIndex(of: tab) ?? 0) {
+                    tab = tabs[$0]
                     held = nil
                     heldGif = nil
                 }
@@ -125,8 +132,7 @@ struct PickerSheet: View {
                 query: search,
                 onPick: { picked in
                     state.emoji.used(picked)
-                    target.emoji(picked)
-                    if target.gif == nil { sheet.close() }
+                    sheet.close { target.emoji(picked) }
                 },
                 onLongPick: { held = $0 }
             )
@@ -188,7 +194,7 @@ private struct EmojiActions: View {
                 favorite ? "Remove from favorites" : "Add to favorites"
             ) { model.setFavorite(emoji, !favorite) }
             if emoji.media != nil {
-                IconButton(Icons.copy, "Copy to pack") {
+                IconButton(Icons.imagePlus, "Copy to pack") {
                     sheet.close {
                         let source = model.sticker(emoji.key).map(sourceOf) ?? sourceOf(emoji)
                         state.show(.copyEmoji([source]))

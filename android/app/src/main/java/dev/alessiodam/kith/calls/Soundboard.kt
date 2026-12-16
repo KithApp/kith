@@ -132,7 +132,7 @@ private fun Board(
                 item("deafened", whole) { Hint("Turn your sound on to play sounds.") }
             }
             if (sections.all { it.sounds.isEmpty() }) {
-                item("empty", whole) { Hint("No sounds yet.") }
+                item("empty", whole) { Hint("This room has no sounds yet.") }
             }
             sections.forEachIndexed { index, section ->
                 section.title?.let { title ->
@@ -181,7 +181,7 @@ private fun Hint(text: String) = Text(
 private fun PackLabel(title: String, onMenu: (() -> Unit)?) = Row(
     Modifier
         .clip(Shapes.Small)
-        .then(onMenu?.let { Modifier.clickable(onClickLabel = "Menu of these sounds", onClick = it) } ?: Modifier)
+        .then(onMenu?.let { Modifier.clickable(onClickLabel = "More", onClick = it) } ?: Modifier)
         .defaultMinSize(minHeight = Sizes.Row)
         .padding(horizontal = Sizes.Gap / 2)
         .semantics(mergeDescendants = true) { heading() },
@@ -231,7 +231,7 @@ fun isPicture(symbol: String) = symbol.startsWith(MXC)
 fun SoundSymbol(symbol: String?, size: Dp) = when {
     symbol == null -> Glyph(Icons.Music, size = size)
     isPicture(symbol) -> Box(Modifier.size(size)) {
-        Emoticon(MediaRef(symbol, null), "", size = size)
+        Emoticon(MediaRef(symbol, null, false), "", size = size)
     }
     else -> BasicText(
         symbol.withColorCross(),

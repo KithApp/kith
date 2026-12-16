@@ -18,7 +18,10 @@ use matrix_sdk_ui::timeline::TimelineEventItemId;
 use rustc_hash::FxHashMap;
 
 use crate::one_line::name_or;
-use crate::{Error, MediaRef, Message, MessageId, SendState, avatar, timeline_item};
+use crate::{
+    Error, MediaRef, MediaVisibility, Message, MessageId, SendState, avatar,
+    media_previews::Curtain, timeline_item,
+};
 
 const ACTION: &str = "look into the room";
 const PAGE_SIZE: u32 = 40;
@@ -36,6 +39,7 @@ pub(super) async fn load(
 ) -> Result<PeekPage, Error> {
     let room_id: OwnedRoomId =
         RoomId::parse(room_id).map_err(|error| Error::matrix(ACTION)(&error))?;
+    let known_id = room_id.clone();
     let mut request = get_message_events::v3::Request::new(room_id, Direction::Backward);
     request.from = from.map(str::to_owned);
     request.limit = UInt::from(PAGE_SIZE);
@@ -62,11 +66,19 @@ pub(super) async fn load(
         }
     }
     let own = client.user_id().expect("session is logged in");
+    let curtain = Curtain::for_stranger(own.to_owned(), client.get_room(&known_id));
     let messages = response
         .chunk
         .iter()
         .rev()
-        .filter_map(|raw| message(&raw.deserialize().ok()?, &people, own))
+        .filter_map(|raw| {
+            let mut message = message(&raw.deserialize().ok()?, &people, own)?;
+            curtain.draw(&mut message);
+            if message.media == MediaVisibility::Hidden {
+                message.sender_avatar = None;
+            }
+            Some(message)
+        })
         .collect();
     Ok(PeekPage {
         messages,
@@ -90,13 +102,15 @@ fn message(
     }
     let (name, avatar) = people.get(&event.sender).cloned().unwrap_or_default();
     let sender_id: Arc<str> = event.sender.as_str().into();
+    let body = timeline_item::body(&event.content.msgtype, event.content.body());
     Some(Message {
         id: MessageId(TimelineEventItemId::EventId(event.event_id.clone())),
         sender_name: name_or(name.as_deref().unwrap_or_default(), &sender_id),
         sender_id,
         sender_avatar: avatar,
         timestamp_ms: event.origin_server_ts.get().into(),
-        body: timeline_item::body(&event.content.msgtype, event.content.body()),
+        link: timeline_item::preview_link(&body),
+        body,
         edited: false,
         own: event.sender == own,
         mentions_me: false,
@@ -111,5 +125,8 @@ fn message(
         reactions: Vec::new(),
         thread: None,
         read_by: Vec::new(),
+        media: MediaVisibility::None,
+        album: None,
+        album_mark: None,
     })
 }

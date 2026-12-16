@@ -88,5 +88,14 @@ record! {
         member_since_ms: Option<u64>,
         mutual_servers: Vec<String>,
         mutual_direct: Vec<String>,
+        mutual_rooms: Option<Vec<MutualRoom>>,
+    }
+}
+
+record! {
+    out MutualRoom {
+        id: String,
+        name: String,
+        avatar: Option<MediaRef>,
     }
 }

@@ -38,7 +38,7 @@ struct PrivacyPage: View {
             SettingsGroup("Ignored people") {
                 let ignored = state.people.ignored.sorted()
                 if ignored.isEmpty {
-                    Note("You aren't ignoring anyone. Open the profile of a person to ignore them, and their messages and invites disappear.")
+                    Note("You aren't ignoring anyone. Open the profile of a person to ignore them, and their messages and invites are hidden.")
                 }
                 ForEach(ignored, id: \.self) { userId in
                     let known = state.directory.ignored.first { $0.userId == userId }
@@ -49,6 +49,15 @@ struct PrivacyPage: View {
                     ) { state.client.setIgnored(userId: userId, ignored: false) }
                 }
             }
+            SettingsGroup("Files you send") {
+                ChoiceToggle(
+                    state,
+                    "Always remove location data",
+                    "Kith removes it from pictures and videos before they are sent, with names and serial numbers. Otherwise it asks.",
+                    \.alwaysRemovesLocation
+                )
+            }
+            PreviewsGroup(state: state)
             SettingsGroup("Hide my IP address") {
                 ChoiceToggle(state, "In calls", relayDetail.calls, \.hidesAddressInCalls)
                 ChoiceToggle(state, "In direct files", relayDetail.files, \.hidesAddress)
@@ -64,13 +73,13 @@ struct PrivacyPage: View {
                 ChoiceToggle(
                     state,
                     "Show link previews and GIFs",
-                    "GIF links load from the GIF site. Other previews come from your homeserver, so the site does not see you.",
+                    "GIF links load from the GIF site. Other previews come from your homeserver, so the linked site never sees you.",
                     \.linkPreviews
                 )
                 ChoiceToggle(
                     state,
                     "Preview links in encrypted rooms",
-                    "Your homeserver sees the link when it makes the preview. The rest of the message stays encrypted.",
+                    "Your homeserver sees the link when it makes the preview. The rest of the message stays private.",
                     \.encryptedLinkPreviews
                 )
             }
@@ -112,15 +121,15 @@ struct AppearancePage: View {
                 ChoiceToggle(state, "Show avatars", "Profile pictures next to messages.", \.showAvatars)
                 ChoiceToggle(
                     state,
-                    "Animate GIFs",
-                    "Play GIFs in the chat. When off they show their first frame.",
-                    \.animateGifs
+                    "Round profile pictures",
+                    "Show people and rooms as circles instead of rounded squares.",
+                    \.roundAvatars
                 )
                 ChoiceToggle(
                     state,
-                    "Animations",
-                    "Pictures, messages and call tiles move to their new place.",
-                    \.animations
+                    "Animate GIFs",
+                    "Play GIFs in the chat. When off they show their first frame.",
+                    \.animateGifs
                 )
             }
             SettingsGroup("Spaces") {
@@ -141,6 +150,32 @@ struct AppearancePage: View {
     }
 }
 
+struct CustomizationPage: View {
+    let state: AppState
+    let back: () -> Void
+
+    var body: some View {
+        SettingsPage("Customization", hint: "Fine-tune how Kith moves and sounds. Only on this phone.", onBack: back) {
+            SettingsGroup("Motion") {
+                ChoiceToggle(
+                    state,
+                    "Animations",
+                    "Pictures, messages and call tiles move to their new place.",
+                    \.animations
+                )
+            }
+            SettingsGroup("Sounds") {
+                ChoiceToggle(
+                    state,
+                    "Mute and deafen",
+                    "When you mute or deafen yourself. Only you hear it.",
+                    \.muteSounds
+                )
+            }
+        }
+    }
+}
+
 struct GifsPage: View {
     let state: AppState
     let back: () -> Void
@@ -152,9 +187,11 @@ struct GifsPage: View {
             hint: "Search and send GIFs from Klipy, and keep your own library.",
             onBack: back
         ) {
+            GifLibraryGroup(state: state)
+            TagGroup(state: state)
             SettingsGroup("Klipy") {
-                Note("Needed for Klipy search and trending. Get a free key at partner.klipy.com. It is kept in the key store of your phone.")
-                Field(text: $key, "API key", onDone: save) { KithButton("Save", onClick: save) }
+                ListRow("API key", detail: "Needed for Klipy search and trending. Get a free key at partner.klipy.com. It is kept in the key store of your phone.")
+                Field(text: $key, "Klipy API key", onDone: save) { KithButton("Save", onClick: save) }
                 ActionRow(
                     "Remove the key",
                     detail: "Klipy search stops working until you add a key again. Your GIF library stays.",
@@ -165,8 +202,6 @@ struct GifsPage: View {
                     state.toasts.info("Klipy key removed.")
                 }
             }
-            TagGroup(state: state)
-            GifLibraryGroup(state: state)
         }
     }
 
@@ -187,7 +222,6 @@ struct AdvancedPage: View {
 
     var body: some View {
         SettingsPage("Advanced", hint: "Settings you rarely need to change.", onBack: back) {
-            AdminGroup(state: state)
             SettingsGroup("Files") {
                 KithButton("Delete cached files", kind: .quiet) {
                     state.show(

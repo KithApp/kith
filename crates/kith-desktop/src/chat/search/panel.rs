@@ -41,8 +41,6 @@ pub struct ResultRow {
     icon: Option<Icon>,
     text: SharedString,
     highlights: Vec<(Range<usize>, HighlightStyle)>,
-    unread: bool,
-    thread_id: Option<Arc<str>>,
 }
 
 impl ResultRow {
@@ -53,16 +51,7 @@ impl ResultRow {
         clock_24h: bool,
         words: &[String],
     ) -> Self {
-        let style = HighlightStyle {
-            color: Some(rgb(theme::TEXT_BRIGHT).into()),
-            background_color: Some(rgb(theme::SELECTED).into()),
-            font_weight: Some(FontWeight::SEMIBOLD),
-            ..HighlightStyle::default()
-        };
-        let highlights = matched_ranges(&hit.text, words)
-            .into_iter()
-            .map(|range| (range, style))
-            .collect();
+        let highlights = marked(&hit.text, words);
         let format = if clock_24h { FORMAT_24 } else { FORMAT_12 };
         Self {
             avatar: Avatar::new(&hit.sender_id, hit.sender_avatar),
@@ -80,18 +69,21 @@ impl ResultRow {
             sender_name: hit.sender_name.into(),
             text: hit.text.into(),
             highlights,
-            unread: false,
-            thread_id: None,
         }
     }
+}
 
-    pub fn notified(self, unread: bool, thread_id: Option<Arc<str>>) -> Self {
-        Self {
-            unread,
-            thread_id,
-            ..self
-        }
-    }
+pub fn marked(text: &str, words: &[String]) -> Vec<(Range<usize>, HighlightStyle)> {
+    let style = HighlightStyle {
+        color: Some(rgb(theme::TEXT_BRIGHT).into()),
+        background_color: Some(rgb(theme::SELECTED).into()),
+        font_weight: Some(FontWeight::SEMIBOLD),
+        ..HighlightStyle::default()
+    };
+    matched_ranges(text, words)
+        .into_iter()
+        .map(|range| (range, style))
+        .collect()
 }
 
 fn matched_ranges(text: &str, words: &[String]) -> Vec<Range<usize>> {
@@ -233,17 +225,7 @@ impl ChatView {
         else {
             return div().into_any_element();
         };
-        self.render_result_row(row, index, cx)
-    }
-
-    pub fn render_result_row(
-        &self,
-        row: &ResultRow,
-        index: usize,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
         let (room_id, event_id) = (row.room_id.clone(), row.event_id.clone());
-        let thread_id = row.thread_id.clone();
         div()
             .id(("search-result", index))
             .w_full()
@@ -256,13 +238,8 @@ impl ChatView {
             .cursor_pointer()
             .hover(|style| style.bg(rgb(theme::FIELD)))
             .on_click(cx.listener(move |this, _, window, cx| {
-                if let Some(thread_id) = &thread_id {
-                    this.open_anywhere(room_id.clone(), window, cx);
-                    this.open_thread(thread_id.clone(), window, cx);
-                } else {
-                    this.open_result(room_id.clone(), event_id.clone(), window, cx);
-                    this.jumped_from_side(cx);
-                }
+                this.open_result(room_id.clone(), event_id.clone(), window, cx);
+                this.jumped_from_side(cx);
             }))
             .child(
                 div()
@@ -273,16 +250,7 @@ impl ChatView {
                     .text_size(px(theme::SMALL_TEXT_SIZE))
                     .text_color(rgb(theme::MUTED))
                     .child(icons::CHANNEL)
-                    .child(div().min_w_0().truncate().child(row.room_name.clone()))
-                    .when(row.unread, |this| {
-                        this.child(
-                            div()
-                                .flex_none()
-                                .text_color(rgb(theme::TEXT_BRIGHT))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("New"),
-                        )
-                    }),
+                    .child(div().min_w_0().truncate().child(row.room_name.clone())),
             )
             .child(
                 div()

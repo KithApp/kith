@@ -111,10 +111,11 @@ struct TimelineTable: UIViewRepresentable {
             guard !sameOrder || !refresh.isEmpty, let table = next.scroll.glide.table else { return }
             let from = table.contentOffset.y
             let atNewest = next.scroll.atNewest
-            let target = next.highlighted.flatMap { nextKeys.firstIndex(of: $0) }
+            let target = next.highlighted.flatMap(place)
             let jumps = target != nil && before?.highlighted != next.highlighted
             next.scroll.glide.atRest {
-                let anchor = sameOrder ? nil : self.anchor(table)
+                let sameHeights = sameOrder && before?.placed.below == next.placed.below
+                let anchor = sameHeights ? nil : self.anchor(table)
                 let unfolded = sameOrder ? before.flatMap { self.unfolded($0, next) } : nil
                 let top = unfolded.map { table.rectForRow(at: $0).maxY }
                 source.apply(snapshot, animatingDifferences: false)
@@ -139,6 +140,10 @@ struct TimelineTable: UIViewRepresentable {
             reportVisible(table)
         }
 
+        private func place(_ key: String) -> Int? {
+            newestFirst.firstIndex { $0.holds(key) } ?? keys.firstIndex(of: key)
+        }
+
         @MainActor
         private func replyable(at path: IndexPath) -> TextRow? {
             guard let shown, shown.state.overlay == nil, newestFirst.indices.contains(path.row),
@@ -157,7 +162,7 @@ struct TimelineTable: UIViewRepresentable {
                     transfers(shown.placed.first, shown.state)
                 } else if let row = byKey[key] {
                     VStack(alignment: .leading, spacing: 0) {
-                        RowView(
+                        TimelineRow(
                             row: row,
                             index: newestFirst.firstIndex { $0.key == key } ?? index,
                             newestFirst: newestFirst,
@@ -172,21 +177,24 @@ struct TimelineTable: UIViewRepresentable {
             .environment(\.chatActions, shown.actions)
         }
 
-        private func transfers(_ shown: [Transfer], _ state: AppState) -> some View {
+        private func transfers(_ shown: [PlacedCard], _ state: AppState) -> some View {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(shown, id: \.id) { TransferRow(state: state, transfer: $0) }
+                ForEach(shown, id: \.transfer.id) {
+                    TransferRow(state: state, transfer: $0.transfer, joined: $0.joined)
+                }
             }
         }
 
         private func touched(_ before: TimelineTable, _ next: TimelineTable, _ rows: [ChatRow]) -> [String] {
             var keys = Set<String>()
+            func touch(_ key: String) { if let row = rows.first(where: { $0.holds(key) }) { keys.insert(row.key) } }
             for key in Set(before.placed.below.keys).union(next.placed.below.keys)
             where before.placed.below[key] != next.placed.below[key] {
                 keys.insert(key)
             }
             if before.placed.first != next.placed.first { keys.insert(startKey) }
             for key in Set(before.opened.keys).union(next.opened.keys) where before.opened[key] != next.opened[key] {
-                keys.insert(key)
+                touch(key)
             }
             let runs = before.expandedRuns.symmetricDifference(next.expandedRuns)
             let histories = Set(before.histories.keys).union(next.histories.keys)
@@ -194,11 +202,12 @@ struct TimelineTable: UIViewRepresentable {
             for case .change(let change) in rows where change.run.map({ runs.contains($0.head) }) == true {
                 keys.insert(change.key)
             }
-            for case .text(let text) in rows where histories.contains(text.message.id.value) {
+            for case .text(let text) in rows
+            where text.parts.contains(where: { histories.contains($0.message.id.value) }) {
                 keys.insert(text.key)
             }
             if before.highlighted != next.highlighted {
-                [before.highlighted, next.highlighted].compactMap(\.self).forEach { keys.insert($0) }
+                [before.highlighted, next.highlighted].compactMap(\.self).forEach(touch)
             }
             return Array(keys)
         }
@@ -206,7 +215,7 @@ struct TimelineTable: UIViewRepresentable {
         private func unfolded(_ before: TimelineTable, _ next: TimelineTable) -> IndexPath? {
             next.opened
                 .first { key, opened in !opened.blocks.isSubset(of: before.opened[key]?.blocks ?? []) }
-                .flatMap { keys.firstIndex(of: $0.key) }
+                .flatMap { place($0.key) }
                 .map { IndexPath(row: $0, section: 0) }
         }
 
@@ -226,7 +235,7 @@ struct TimelineTable: UIViewRepresentable {
         }
 
         private func restore(_ anchor: (String, CGFloat), _ table: UITableView) {
-            guard let index = keys.firstIndex(of: anchor.0) else { return }
+            guard let index = place(anchor.0) else { return }
             table.layoutIfNeeded()
             let frame = table.rectForRow(at: IndexPath(row: index, section: 0))
             table.contentOffset.y = frame.minY - anchor.1
@@ -273,44 +282,9 @@ struct TimelineTable: UIViewRepresentable {
         }
 
         private func lastSent(from index: Int) -> MessageId? {
-            newestFirst.dropFirst(index).lazy.compactMap { $0.text?.message.id }.first { $0.sent }
-        }
-    }
-}
-
-private struct RowView: View {
-    let row: ChatRow
-    let index: Int
-    let newestFirst: [ChatRow]
-    let shown: TimelineTable
-
-    var body: some View {
-        let blocks = shown.state.blocks
-        if let reason = hiddenReason(row, blocks) {
-            let older = index + 1 < newestFirst.count ? newestFirst[index + 1] : nil
-            if older.flatMap({ hiddenReason($0, blocks) }) == nil {
-                HiddenLine(reason: reason) { blocks.show(hiddenRun(newestFirst, index, blocks)) }
-            } else {
-                Color.clear.frame(height: 0)
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                switch row {
-                case .day(let day): DayLine(label: day.label)
-                case .change(let change):
-                    ChangeLine(row: change, expanded: change.run.map { shown.expandedRuns.contains($0.head) } ?? false)
-                case .text(let text):
-                    if text.unreadStart { NewLine() }
-                    MessageItem(
-                        row: text,
-                        opened: shown.opened[text.key] ?? Opened(),
-                        highlighted: text.key == shown.highlighted,
-                        clock: shown.state.clock,
-                        showThread: shown.showThread,
-                        history: shown.histories[text.message.id.value]
-                    )
-                }
-            }
+            newestFirst.dropFirst(index).lazy
+                .compactMap { $0.text?.parts.last { $0.message.id.sent }?.message.id }
+                .first
         }
     }
 }

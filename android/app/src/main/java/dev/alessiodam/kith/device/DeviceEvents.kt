@@ -30,6 +30,8 @@ class DeviceEvents(context: Context, client: ClientInterface, scope: CoroutineSc
         event: Event,
         roomName: (id: String) -> String?,
         personName: (id: String, given: String) -> String,
+        roundAvatars: Boolean,
+        mayAnswer: (roomId: String) -> Boolean,
     ) {
         when (event) {
             is Event.Call -> {
@@ -41,8 +43,12 @@ class DeviceEvents(context: Context, client: ClientInterface, scope: CoroutineSc
                 incoming.value = call
                 ringing.update(call)
             }
-            is Event.Notification -> 
-                messages.post(event, personName(event.senderId, event.senderName))
+            is Event.Notification -> messages.post(
+                event,
+                personName(event.senderId, event.senderName),
+                roundAvatars,
+                mayAnswer(event.roomId),
+            )
             is Event.LoggedOut, is Event.SessionEnded -> messages.clearAll()
             else -> Unit
         }

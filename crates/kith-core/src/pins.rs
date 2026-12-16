@@ -17,7 +17,12 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::{Error, Event, ListChange, timeline_item};
+use crate::{
+    Error, Event, ListChange,
+    feed::{Feed, Gate},
+    media_previews::{self, Curtain},
+    timeline::shows_event,
+};
 
 const LOAD_ACTION: &str = "load the pinned messages";
 const PIN_ACTION: &str = "pin the message";
@@ -25,7 +30,7 @@ const UNPIN_ACTION: &str = "unpin the message";
 
 pub(crate) struct Pins {
     watch: JoinHandle<()>,
-    panel: Mutex<Option<JoinHandle<()>>>,
+    panel: Mutex<Option<Feed>>,
 }
 
 impl Pins {
@@ -44,11 +49,10 @@ impl Pins {
         events: &UnboundedSender<Event>,
     ) {
         let mut panel = self.panel.lock().expect("pins lock is not poisoned");
-        if let Some(task) = panel.take() {
-            task.abort();
-        }
+        *panel = None;
         if show {
-            *panel = Some(tokio::spawn(forward(room.clone(), room_id, events.clone())));
+            let feed = |gate| forward(room.clone(), room_id, gate, events.clone());
+            *panel = Some(Feed::spawn(events, feed));
         }
     }
 }
@@ -56,11 +60,6 @@ impl Pins {
 impl Drop for Pins {
     fn drop(&mut self) {
         self.watch.abort();
-        if let Ok(panel) = self.panel.get_mut()
-            && let Some(task) = panel.take()
-        {
-            task.abort();
-        }
     }
 }
 
@@ -126,10 +125,11 @@ async fn watch(room: Room, room_id: Arc<str>, events: UnboundedSender<Event>) {
     }
 }
 
-async fn forward(room: Room, room_id: Arc<str>, events: UnboundedSender<Event>) {
+async fn forward(room: Room, room_id: Arc<str>, gate: Gate, events: UnboundedSender<Event>) {
     let timeline = match room
         .timeline_builder()
         .with_focus(TimelineFocus::PinnedEvents)
+        .event_filter(shows_event)
         .build()
         .await
     {
@@ -139,36 +139,36 @@ async fn forward(room: Room, room_id: Arc<str>, events: UnboundedSender<Event>) 
             return;
         }
     };
-    let own_user = room.own_user_id().to_owned();
-    let (initial, updates) = timeline.subscribe().await;
-    let reset = ListChange::Reset(
-        initial
-            .iter()
-            .map(|item| timeline_item::convert(item, &own_user))
-            .collect(),
-    );
-    if events
-        .send(Event::PinnedTimeline {
-            room_id: room_id.clone(),
-            changes: vec![reset],
-        })
-        .is_err()
-    {
+    let curtain = Curtain::new(&room).await;
+    let (mut items, updates) = timeline.subscribe().await;
+    let reset = ListChange::Reset(items.iter().map(|item| curtain.item(item)).collect());
+    let reset = Event::PinnedTimeline {
+        room_id: room_id.clone(),
+        changes: vec![reset],
+    };
+    if !gate.send(reset) {
         return;
     }
     let mut updates = pin!(updates);
-    while let Some(diffs) = updates.next().await {
-        let changes = diffs
-            .into_iter()
-            .map(|diff| {
-                ListChange::from_diff(diff, |item| timeline_item::convert(&item, &own_user))
-            })
-            .collect();
+    let mut redraws = curtain.changes();
+    loop {
+        let changes = tokio::select! {
+            diffs = updates.next() => match diffs {
+                Some(diffs) => diffs
+                    .into_iter()
+                    .map(|diff| {
+                        diff.clone().apply(&mut items);
+                        ListChange::from_diff(diff, |item| curtain.item(&item))
+                    })
+                    .collect(),
+                None => return,
+            },
+            change = media_previews::next_change(&mut redraws) => {
+                media_previews::redrawn(&change, &items, |item| curtain.item(item))
+            }
+        };
         let room_id = room_id.clone();
-        if events
-            .send(Event::PinnedTimeline { room_id, changes })
-            .is_err()
-        {
+        if !gate.send(Event::PinnedTimeline { room_id, changes }) {
             return;
         }
     }

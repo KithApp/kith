@@ -2,7 +2,7 @@ import KithCore
 import SwiftUI
 
 private let shared =
-    "If you agree, Kith signs in there with your Matrix ID. An email address or phone number is only sent when you publish it, or when you invite someone by email."
+    "If you agree, Kith logs in there with your Matrix ID. An email address or phone number is only sent when you publish it, or when you invite someone by email."
 
 struct IdentityPage: View {
     let state: AppState
@@ -42,7 +42,8 @@ private struct EnterServer: View {
 
     var body: some View {
         SettingsGroup("Identity server") {
-            Note("Kith uses none until you enter one here. It only reads the terms first. Nothing about you is sent.")
+            Note("Kith uses none until you enter one here.")
+            ListRow("Address", detail: "Kith only reads its terms first. Nothing about you is sent.")
             Field(text: $address, "identity.example.org", keyboard: .url, onDone: enter)
             KithButton("Read the terms", onClick: enter).padding(.top, Sizes.gap)
         }
@@ -122,17 +123,20 @@ private struct Published: View {
     }
 }
 
-struct AdminGroup: View {
+struct HomeserverPage: View {
     let state: AppState
+    let back: () -> Void
     @State private var user = ""
 
     var body: some View {
-        SettingsGroup("Homeserver admin") {
-            Note("Look up an account. Only works when you are an admin of your homeserver.")
-            Field(text: $user, "@name:example.org", keyboard: .url, onDone: load) {
-                KithButton("Look up", onClick: load)
+        SettingsPage("Homeserver", hint: "Only admins of your homeserver see this page.", onBack: back) {
+            SettingsGroup("Accounts") {
+                ListRow("Look up an account", detail: "See where it was used last, and lock or suspend it.")
+                Field(text: $user, "@name:example.org", keyboard: .url, onDone: load) {
+                    KithButton("Look up", onClick: load)
+                }
+                if let admin = state.settings.admin { AdminRows(state: state, user: admin) }
             }
-            if let admin = state.settings.admin { AdminRows(state: state, user: admin) }
         }
     }
 
@@ -164,7 +168,7 @@ private struct AdminRows: View {
         if user.locked == nil && user.suspended == nil {
             Note("Your homeserver can't lock or suspend accounts.")
         }
-        Note("Last seen: " + seen)
+        ListRow("Last seen, \(user.userId)", detail: seen)
     }
 
     private var seen: String {
@@ -184,7 +188,7 @@ struct GifLibraryGroup: View {
         SettingsGroup("Your library") {
             ActionRow(
                 "Import from Discord",
-                detail: state.gifs.importing ?? "Reads the favorite GIFs from a settings export.",
+                detail: state.gifs.importing ?? "Takes over your favorite GIFs. You need Discord on a computer with Vencord.",
                 action: "Import"
             ) { importing = true }
             .disabled(state.gifs.importing != nil)
@@ -193,17 +197,20 @@ struct GifLibraryGroup: View {
             }
             ActionRow(
                 "Delete all GIFs",
-                detail: "Removes your favorites, tags and recent GIFs.",
+                detail: "Removes all favorites, tags and recent GIFs.",
                 action: "Delete",
                 danger: true
             ) {
                 state.show(
                     .confirm(
                         title: "Delete all GIFs?",
-                        accept: "Delete",
-                        hint: "This removes all favorites, tags and recent GIFs from every account on this phone and from your other devices. GIFs you uploaded stay on your homeserver.",
+                        accept: "Delete all",
+                        hint: "This removes all favorites, tags and recent GIFs from every account on this phone and from your other devices. GIFs you uploaded stay on your homeserver, because Matrix can't delete media from a client.",
                         danger: true,
-                        onAccept: { state.client.gifs(command: .deleteAll) }
+                        onAccept: {
+                            state.client.gifs(command: .deleteAll)
+                            state.toasts.info("Deleted all GIFs.")
+                        }
                     )
                 )
             }

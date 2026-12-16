@@ -75,7 +75,7 @@ struct EditHistoryView: View {
                     VersionLine(version: version)
                 }
             } else {
-                KithText("Loading the edits", style: .small)
+                KithText("Loading edits", style: .small)
             }
         }
         .padding(.bottom, lineGap)

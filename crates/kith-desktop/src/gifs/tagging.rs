@@ -273,10 +273,8 @@ impl GifBrowser {
         if !name.is_empty() {
             match editor.tag {
                 Some(tag) => {
-                    for active in &mut self.active_tags {
-                        if *active == tag {
-                            *active = name.as_str().into();
-                        }
+                    if self.active_tag.as_ref() == Some(&tag) {
+                        self.active_tag = Some(name.as_str().into());
                     }
                     self.client.gifs(GifCommand::RenameTag { tag, name });
                 }

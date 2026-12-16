@@ -114,7 +114,7 @@ func typingText(_ names: [String]) -> String? {
     case 0: nil
     case 1: "\(names[0]) is typing"
     case 2: "\(names[0]) and \(names[1]) are typing"
-    default: "\(names[0]) and \(names.count - 1) others are typing"
+    default: "Several people are typing"
     }
 }
 
@@ -140,6 +140,7 @@ func previewText(_ message: Message) -> String {
     case .audio(let value):
         return caption.isEmpty ? (value.voice ? "Voice message" : value.name) : caption
     case .file(let value): return caption.isEmpty ? value.name : caption
+    case .gallery: return caption.isEmpty ? "Sent an album" : caption
     case .poll(let value): return value.question
     case .location(_, let text): return text
     case .undecryptable(let reason): return undecryptableText(reason)

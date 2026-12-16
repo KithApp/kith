@@ -64,3 +64,12 @@ macro_rules! changes {
 
 changes!(RoomChange, RoomSummary);
 changes!(TimelineChange, TimelineItem);
+
+choice! {
+    in ListKind {
+        Rooms,
+        Messages,
+        Thread,
+        Pins,
+    }
+}

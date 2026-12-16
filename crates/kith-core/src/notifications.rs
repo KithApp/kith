@@ -29,6 +29,7 @@ use tokio::sync::{Mutex, mpsc::UnboundedSender};
 use crate::quiet::Computers;
 use crate::{
     Event, avatar,
+    gallery::is_gallery,
     one_line::{member_name, name_or, room_name},
     profile::OwnStatus,
     rich_text::without_small_marks,
@@ -267,7 +268,7 @@ fn notifies(actions: &[Action]) -> bool {
     actions.iter().any(Action::should_notify)
 }
 
-fn is_encrypted(raw: &Raw<AnySyncTimelineEvent>) -> bool {
+pub(crate) fn is_encrypted(raw: &Raw<AnySyncTimelineEvent>) -> bool {
     raw.get_field::<&str>("type").ok().flatten() == Some(ENCRYPTED_TYPE)
 }
 
@@ -304,18 +305,36 @@ fn body(event: &AnySyncMessageLikeEvent) -> Option<Arc<str>> {
             if matches!(message.content.relates_to, Some(Relation::Replacement(_))) {
                 return None;
             }
-            Some(match &message.content.msgtype {
-                MessageType::Image(_) => "Sent an image".into(),
-                MessageType::Video(_) => "Sent a video".into(),
-                MessageType::Audio(_) => "Sent an audio file".into(),
-                MessageType::File(_) => "Sent a file".into(),
-                MessageType::VerificationRequest(_) => VERIFICATION_REQUEST.into(),
-                other => without_small_marks(other.body()).into(),
-            })
+            Some(words(&message.content.msgtype))
         }
         AnySyncMessageLikeEvent::Sticker(SyncMessageLikeEvent::Original(_)) => {
             Some("Sent a sticker".into())
         }
+        _ => None,
+    }
+}
+
+fn words(message: &MessageType) -> Arc<str> {
+    match message {
+        MessageType::Image(_) => "Sent an image".into(),
+        MessageType::Video(_) => "Sent a video".into(),
+        MessageType::Audio(_) => "Sent an audio file".into(),
+        MessageType::File(_) => "Sent a file".into(),
+        MessageType::VerificationRequest(_) => VERIFICATION_REQUEST.into(),
+        other if is_gallery(other) && other.body().trim().is_empty() => "Sent an album".into(),
+        other => without_small_marks(other.body()).into(),
+    }
+}
+
+pub(crate) fn edited(raw: &Raw<AnySyncTimelineEvent>) -> Option<(OwnedEventId, Arc<str>)> {
+    let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(
+        SyncMessageLikeEvent::Original(message),
+    )) = raw.deserialize().ok()?
+    else {
+        return None;
+    };
+    match message.content.relates_to? {
+        Relation::Replacement(edit) => Some((edit.event_id, words(&edit.new_content.msgtype))),
         _ => None,
     }
 }
@@ -325,7 +344,10 @@ async fn load_avatar(
     picture: Option<OwnedMxcUri>,
 ) -> Option<(Arc<str>, Arc<[u8]>)> {
     let media = avatar::media_ref(picture.as_deref())?;
-    let bytes = avatar::thumbnail(client, &media, AVATAR_SIZE).await?;
+    let bytes = avatar::thumbnail(client, &media, AVATAR_SIZE)
+        .await
+        .ok()
+        .flatten()?;
     Some((media.key, bytes))
 }
 

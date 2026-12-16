@@ -1,7 +1,6 @@
 package dev.alessiodam.kith.media
 
 import android.view.SurfaceView
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -43,13 +42,18 @@ import kotlinx.coroutines.delay
 private const val HIDE_AFTER_MS = 3_000L
 
 @Composable
-fun VideoScreen(media: MediaRef, name: String, files: MediaFiles, onClose: () -> Unit) {
+fun VideoScreen(
+    media: MediaRef,
+    name: String,
+    place: String?,
+    files: MediaFiles,
+    onClose: () -> Unit,
+) {
     val playback by files.player.playback.collectAsState()
     val current = playback?.takeIf { it.key == media.key }
     var bars by remember { mutableStateOf(true) }
-    BackHandler(onBack = onClose)
     LaunchedEffect(media) { files.use(media, name, Use.Play) }
-    DisposableEffect(media) { onDispose { files.player.stop() } }
+    DisposableEffect(media) { onDispose { files.stopPlaying() } }
     val view = LocalView.current
     DisposableEffect(current?.playing) {
         view.keepScreenOn = current?.playing == true
@@ -80,11 +84,11 @@ fun VideoScreen(media: MediaRef, name: String, files: MediaFiles, onClose: () ->
             onRelease = files.player.player::clearVideoSurfaceView,
         )
         when {
-            current?.failed == true -> Text("Kith can't play this video. Save it and try another app.")
+            current?.failed == true -> Text("Couldn't play this video. Save it and try another app.")
             !known -> Dots()
         }
         if (bars) {
-            TopBar(media, name, files, onClose, Modifier.align(Alignment.TopCenter))
+            TopBar(media, name, place, files, onClose, Modifier.align(Alignment.TopCenter))
             current?.let { Controls(it, files, Modifier.align(Alignment.BottomCenter)) }
         }
     }
@@ -94,6 +98,7 @@ fun VideoScreen(media: MediaRef, name: String, files: MediaFiles, onClose: () ->
 private fun TopBar(
     media: MediaRef,
     name: String,
+    place: String?,
     files: MediaFiles,
     onClose: () -> Unit,
     modifier: Modifier,
@@ -114,9 +119,10 @@ private fun TopBar(
                 .padding(horizontal = Sizes.Gap),
             style = LocalType.current.title,
         )
+        place?.let { PlaceLabel(it) }
         IconButton(
             Icons.Download,
-            "Save",
+            "Download",
             { files.use(media, name, Use.Save) },
             color = Palette.TextBright,
         )

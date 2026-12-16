@@ -75,8 +75,24 @@ impl ChatView {
         }
         if row.joined {
             entries.push(notification_entry(vec![row.id.clone()], position, cx));
+            entries.push(Entry::Item(Item::new(
+                icons::IMAGE,
+                "Pictures and videos",
+                MenuAction::PreviewsMenu {
+                    room_id: row.id.clone(),
+                    position,
+                },
+            )));
         }
-        if row.joined && !row.direct {
+        if row.joined && crate::server_features::get(cx).jump_to_date {
+            entries.push(Entry::Item(Item::new(
+                icons::CALENDAR,
+                "Jump to a date",
+                MenuAction::JumpToDate(row.id.clone()),
+            )));
+        }
+        let may_call = connected || self.rights_in(&row.id).allow(|rights| rights.call);
+        if row.joined && !row.direct && may_call {
             entries.push(Entry::Item(if connected {
                 Item::new(icons::HANG_UP, "Disconnect", MenuAction::LeaveVoice).danger()
             } else {
@@ -91,52 +107,48 @@ impl ChatView {
                 )
             }));
         }
-        if let Some(space_id) = self.place.space().cloned() {
-            let room_id = row.id.clone();
-            let server = |icon, label, action| {
-                Entry::Item(Item::new(icon, label, MenuAction::Server(action)))
+        let space_id = self.place.space().cloned();
+        let server =
+            |icon, label, action| Entry::Item(Item::new(icon, label, MenuAction::Server(action)));
+        let room_id = row.id.clone();
+        let has_settings = row.joined && (space_id.is_some() || !row.direct);
+        entries.push(Entry::Separator);
+        if has_settings && self.rights_in(&room_id).allow(|rights| rights.invite) {
+            entries.push(server(
+                icons::ACCOUNT_PLUS,
+                "Invite people",
+                ServerAction::Invite {
+                    room_id: room_id.clone(),
+                },
+            ));
+        }
+        if has_settings {
+            entries.push(server(
+                icons::SETTINGS,
+                "Room settings",
+                ServerAction::ChannelSettings {
+                    room_id: room_id.clone(),
+                },
+            ));
+        }
+        if has_settings && space_id.is_some() {
+            entries.push(server(
+                icons::SHIELD_ACCOUNT,
+                "Roles",
+                ServerAction::Roles {
+                    room_id: room_id.clone(),
+                },
+            ));
+        }
+        if let Some(space_id) = space_id.filter(|_| self.may_arrange(&room_id)) {
+            let shift = |up| ServerAction::MoveChannel {
+                space_id: space_id.clone(),
+                room_id: room_id.clone(),
+                up,
             };
             entries.extend([
-                Entry::Separator,
-                server(
-                    icons::ACCOUNT_PLUS,
-                    "Invite people",
-                    ServerAction::Invite {
-                        room_id: room_id.clone(),
-                    },
-                ),
-                server(
-                    icons::SETTINGS,
-                    "Room settings",
-                    ServerAction::ChannelSettings {
-                        room_id: room_id.clone(),
-                    },
-                ),
-                server(
-                    icons::SHIELD_ACCOUNT,
-                    "Roles",
-                    ServerAction::Roles {
-                        room_id: room_id.clone(),
-                    },
-                ),
-                server(
-                    icons::CHEVRON_UP,
-                    "Move up",
-                    ServerAction::MoveChannel {
-                        space_id: space_id.clone(),
-                        room_id: room_id.clone(),
-                        up: true,
-                    },
-                ),
-                server(
-                    icons::CHEVRON_DOWN,
-                    "Move down",
-                    ServerAction::MoveChannel {
-                        space_id: space_id.clone(),
-                        room_id: room_id.clone(),
-                        up: false,
-                    },
-                ),
+                server(icons::CHEVRON_UP, "Move up", shift(true)),
+                server(icons::CHEVRON_DOWN, "Move down", shift(false)),
                 Entry::Item(Item::new(
                     icons::FOLDER_MOVE,
                     "Move to category",
@@ -153,27 +165,6 @@ impl ChatView {
                         MenuAction::Server(ServerAction::DeleteChannel { space_id, room_id }),
                     )
                     .danger(),
-                ),
-            ]);
-        } else if row.joined && !row.direct {
-            let server = |icon, label, action| {
-                Entry::Item(Item::new(icon, label, MenuAction::Server(action)))
-            };
-            entries.extend([
-                Entry::Separator,
-                server(
-                    icons::ACCOUNT_PLUS,
-                    "Invite people",
-                    ServerAction::Invite {
-                        room_id: row.id.clone(),
-                    },
-                ),
-                server(
-                    icons::SETTINGS,
-                    "Room settings",
-                    ServerAction::ChannelSettings {
-                        room_id: row.id.clone(),
-                    },
                 ),
             ]);
         }

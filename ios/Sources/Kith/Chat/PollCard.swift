@@ -11,10 +11,12 @@ func chosenAfter(_ poll: Poll, _ tapped: PollAnswer) -> [String]? {
     return chosen.count <= max(Int(poll.maxChoices), 1) ? chosen : nil
 }
 
-func pollFooter(_ poll: Poll) -> String {
+func pollFooter(_ poll: Poll, canVote: Bool) -> String {
     let votes = poll.voters == 1 ? "1 vote" : "\(poll.voters) votes"
     let rest = if poll.ended {
         ". The poll has ended."
+    } else if !canVote {
+        "."
     } else if poll.answers.contains(where: \.mine) {
         ". Tap your answer again to take it back."
     } else if poll.maxChoices > 1 {
@@ -41,8 +43,8 @@ struct PollCard: View {
             }
             ForEach(poll.answers, id: \.id) { answer($0) }
             HStack {
-                KithText(pollFooter(poll), style: .small).frame(maxWidth: .infinity, alignment: .leading)
-                if own && !poll.ended { TextLink("End poll") { actions?.endPoll(id) } }
+                KithText(pollFooter(poll, canVote: canVote), style: .small).frame(maxWidth: .infinity, alignment: .leading)
+                if own, !poll.ended, actions?.may(\.endPolls) != false { TextLink("End poll") { actions?.endPoll(id) } }
             }
         }
         .padding(Sizes.fieldPadding)
@@ -51,13 +53,15 @@ struct PollCard: View {
         .padding(.top, Sizes.gap / 2)
     }
 
+    private var canVote: Bool { actions?.may(\.vote) != false }
+
     private func answer(_ answer: PollAnswer) -> some View {
         let results = poll.ended || poll.disclosed && poll.answers.contains(where: \.mine)
         let total = poll.answers.reduce(UInt32(0)) { $0 + $1.votes }
         let most = poll.answers.map(\.votes).max() ?? 0
         let leading = poll.ended && most > 0 && answer.votes == most
         let share = results && total > 0 ? CGFloat(answer.votes) / CGFloat(total) : 0
-        let vote = poll.ended ? nil : chosenAfter(poll, answer)
+        let vote = poll.ended || !canVote ? nil : chosenAfter(poll, answer)
         return HStack(spacing: Sizes.fieldPadding) {
             if poll.maxChoices > 1 { CheckMark(checked: answer.mine) } else { RadioMark(selected: answer.mine) }
             KithText(answer.text, color: answer.mine ? Palette.textBright : Palette.text)

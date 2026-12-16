@@ -7,10 +7,12 @@ import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.core.Channel
 import dev.alessiodam.kith.core.ClientInterface
 import dev.alessiodam.kith.core.ExploreCommand
+import dev.alessiodam.kith.core.ListKind
 import dev.alessiodam.kith.core.MembershipChange
 import dev.alessiodam.kith.core.NotificationMode
 import dev.alessiodam.kith.core.NotificationRules
 import dev.alessiodam.kith.core.RoomChange
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.RoomSummary
 import dev.alessiodam.kith.core.SpaceSummary
 import dev.alessiodam.kith.rooms.NavigationInput
@@ -32,11 +34,11 @@ class RoomsModel(
 ) {
     var view by mutableStateOf(RoomsView(loading = true))
         private set
-    var all = emptyList<RoomSummary>()
+    var all by mutableStateOf(emptyList<RoomSummary>())
         private set
     var spaces = emptyList<SpaceSummary>()
         private set
-    private val rooms = ArrayList<RoomSummary>()
+    private val rooms = FollowedList<RoomSummary> { client.listBroken(ListKind.ROOMS) }
     private val channels = HashMap<String, List<Channel>>()
     private val spaceNames = HashMap<String, String?>()
     private val namesAsked = HashSet<String>()
@@ -56,13 +58,22 @@ class RoomsModel(
 
     fun channelsOf(spaceId: String) = channels[spaceId].orEmpty()
 
-    fun room(id: String) = rooms.firstOrNull { it.id == id }
+    fun room(id: String) = all.firstOrNull { it.id == id }
 
-    fun directWith(userId: String) = rooms.firstOrNull { it.directUser == userId }
+    fun rights(id: String) = room(id)?.rights
+
+    fun mayArrange(spaceId: String, id: String): Boolean {
+        val parent = channelsOf(spaceId).firstOrNull { it.id == id }?.parent ?: spaceId
+        return rights(parent).allows(RoomRights::manageRooms)
+    }
+
+    fun directWith(userId: String) = all.firstOrNull { it.directUser == userId }
 
     fun roomsChanged(changes: List<RoomChange>) {
-        changes.forEach(rooms::apply)
-        all = rooms.toList()
+        if (!rooms.apply(changes.map(RoomChange::step))) {
+            return
+        }
+        all = rooms.items.toList()
         changed.trySend(Unit)
     }
 
@@ -125,7 +136,7 @@ class RoomsModel(
     }
 
     fun find(address: String): String? =
-        rooms.firstOrNull { it.id == address || it.address == address }?.id
+        all.firstOrNull { it.id == address || it.address == address }?.id
             ?: spaces.firstOrNull { it.id == address }?.id
 
     fun joinFinished(id: String?) {
@@ -155,6 +166,6 @@ class RoomsModel(
         }
         built.unnamed.filter { namesAsked.add(it.id) }
             .forEach { client.explore(ExploreCommand.SpaceName(it.id, it.via)) }
-        people.watch("rooms", rooms.mapNotNullTo(HashSet()) { it.directUser })
+        people.watch("rooms", all.mapNotNullTo(HashSet()) { it.directUser })
     }
 }

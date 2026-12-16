@@ -40,7 +40,6 @@ pub struct CreateDialog {
     encrypted: bool,
     voice: bool,
     encryption_chosen: bool,
-    allowed: Option<bool>,
     pub advanced: Advanced,
     pub status: Status,
     _subscriptions: [Subscription; 3],
@@ -93,7 +92,6 @@ impl CreateDialog {
             encrypted: true,
             voice: false,
             encryption_chosen: false,
-            allowed: None,
             advanced: Advanced::new(window, cx),
             status: Status::idle(),
             _subscriptions: [named, described, observer],
@@ -111,16 +109,16 @@ impl CreateDialog {
         if &*target.space_id != space_id {
             return;
         }
-        self.allowed = Some(settings.can_manage_channels);
         if !self.encryption_chosen {
             self.encrypted = settings.access != Access::Public;
         }
     }
 
     pub fn render(&self, view: &ChatView, cx: &mut Context<ChatView>) -> Form {
-        let ready = !self.status.busy
-            && self.allowed != Some(false)
-            && !self.name.read(cx).text().trim().is_empty();
+        let denied = self.target.as_ref().is_some_and(|target| {
+            !view.may_manage(target.parent.as_ref().unwrap_or(&target.space_id))
+        });
+        let ready = !self.status.busy && !denied && !self.name.read(cx).text().trim().is_empty();
         let (title, hint): (SharedString, &'static str) = match &self.target {
             None => (
                 "Create a space".into(),
@@ -135,7 +133,6 @@ impl CreateDialog {
                 "Encryption can be turned on later, but never turned off.",
             ),
         };
-        let denied = self.target.is_some() && self.allowed == Some(false);
         let mut children = vec![
             denied.then(|| {
                 form::notice(

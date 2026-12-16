@@ -40,7 +40,7 @@ fun rememberRecording(composer: ComposerModel, onError: (String) -> Unit): () ->
     val start = {
         val recorder = VoiceRecorder.start(context)
         if (recorder == null) {
-            onError("Couldn't open the microphone. Another app may be using it.")
+            onError("Couldn't start recording. Check your microphone.")
         } else {
             composer.recorder = recorder
         }
@@ -73,7 +73,7 @@ fun VoiceBar(
             .background(Palette.Field),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(Icons.Delete, "Discard the recording", onDiscard, color = Palette.Error)
+        IconButton(Icons.Delete, "Discard", onDiscard, color = Palette.Error)
         Box(
             Modifier
                 .padding(horizontal = Sizes.Gap)

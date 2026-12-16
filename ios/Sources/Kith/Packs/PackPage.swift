@@ -76,7 +76,7 @@ struct PackPage: View {
             if pack.editable {
                 Button { picking = true } label: { picture }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Change the picture")
+                    .accessibilityLabel("Change picture")
             } else {
                 picture
             }
@@ -103,9 +103,9 @@ struct PackPage: View {
             HStack(spacing: 0) {
                 IconButton(Icons.close, "Clear the selection") { marked = [] }
                 Line("\(marked.count) selected").frame(maxWidth: .infinity, alignment: .leading)
-                IconButton(Icons.copy, "Copy to another pack") { copying = false }
+                IconButton(Icons.copy, "Copy to") { copying = false }
                 if pack.editable {
-                    IconButton(Icons.folderMove, "Move to another pack") { copying = true }
+                    IconButton(Icons.folderMove, "Move to") { copying = true }
                     IconButton(Icons.delete, "Delete", color: Palette.error, onClick: askDelete)
                 }
             }
@@ -117,7 +117,7 @@ struct PackPage: View {
     @ViewBuilder private var grid: some View {
         let shown = found
         if shown.isEmpty {
-            Note(query.trimmed.isEmpty ? "No emoji yet." : "No emoji match.")
+            Note(query.trimmed.isEmpty ? pack.editable ? "No emoji yet. Tap Add images." : "This pack is empty." : "No emoji match.")
         }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), spacing: 0)], spacing: 0) {
             ForEach(shown, id: \.shortcode) { entry in
@@ -152,9 +152,9 @@ struct PackPage: View {
         let codes = selected
         state.show(
             .confirm(
-                title: "Delete \(codes.count) emoji?",
+                title: "Delete \(codes.count) emoji for everyone?",
                 accept: "Delete",
-                hint: "They are gone for everyone who uses this pack.",
+                hint: "This can't be undone.",
                 danger: true,
                 onAccept: {
                     state.packs.edit(pack.pack, [.remove(value: codes)])

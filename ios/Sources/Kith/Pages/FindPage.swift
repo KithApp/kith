@@ -29,10 +29,10 @@ struct FindPage: View {
             nicknames: state.people.nicknames,
             typed: typed
         )
-        ListPane("Find or start something", onBack: onBack, top: {
+        ListPane("Find a room or person", onBack: onBack, top: {
             Field(
                 text: $input,
-                "A room, a person, a space or an address",
+                "Where would you like to go?",
                 keyboard: .search,
                 icon: Icons.search,
                 focused: true
@@ -86,7 +86,7 @@ struct FindPage: View {
         } else if state.lookAt(typed) {
             onBack()
         } else {
-            state.toasts.error("That is not an address Kith knows.")
+            state.toasts.error("Nobody was found. Enter a room address like #matrix:matrix.org, a matrix.to link, or a person like @name:matrix.org.")
         }
     }
 

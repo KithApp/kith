@@ -14,7 +14,7 @@ const GAP: f32 = 8.0;
 const PURPOSE: &str = "An identity server lets people who know your email address or phone number find your Matrix ID.";
 const NONE_YET: &str = "Kith uses none until you enter one here.";
 const SENT_ITSELF: &str = "Publishing sends the email address or phone number itself to the identity server. Taking it back removes it there.";
-const SHARED: &str = "If you agree, Kith signs in there with your Matrix ID. An email address or phone number is only sent when you publish it, or when you invite someone by email.";
+const SHARED: &str = "If you agree, Kith logs in there with your Matrix ID. An email address or phone number is only sent when you publish it, or when you invite someone with it.";
 
 fn shown(contact: &Contact) -> String {
     match contact.kind {
@@ -36,7 +36,7 @@ impl SettingsView {
             IdentityEvent::Unpublished(contact) => {
                 Some(format!("{} is no longer on the identity server.", shown(&contact)).into())
             }
-            IdentityEvent::EmailInvited { .. } => None,
+            IdentityEvent::EmailInvited { .. } | IdentityEvent::PhoneInvited { .. } => None,
             IdentityEvent::Failed(error) if error.is_cancelled() => None,
             IdentityEvent::Failed(error) => Some(errors::sentence(&error)),
         };

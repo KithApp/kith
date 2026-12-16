@@ -104,7 +104,7 @@ fun Controls(state: AppState, call: CallState, device: CallDevice) {
         if (call.sounds) {
             IconButton(
                 Icons.Music,
-                if (model.sounds.open) "Close the soundboard" else "Open the soundboard",
+                "Soundboard",
                 { model.sounds.toggle(call.roomId) },
                 color = Palette.Text,
                 selected = model.sounds.open,

@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use gpui::{AnyElement, App, Context, Div, SharedString, Stateful, div, prelude::*, px, rgb};
-use kith_core::{MessageCommand, SendState};
+use kith_core::{MediaVisibility, MessageCommand, SendState};
 
 use crate::{
     chat::{
-        ChatView, media,
+        ChatView, hidden_media, media,
         player::{self, Spot},
         thread::THREAD_ROWS,
     },
@@ -14,7 +14,7 @@ use crate::{
 };
 
 use super::{
-    Content, MessageRow, history, poll,
+    Content, MessageRow, album, history, poll,
     rich::{self, Reader},
 };
 
@@ -25,21 +25,36 @@ const CARD_PADDING_X: f32 = 10.0;
 const CARD_PADDING_Y: f32 = 6.0;
 const CARD_WIDTH: f32 = 420.0;
 
-pub fn render(
-    view: &ChatView,
-    row: &MessageRow,
+pub(super) fn reader<'a>(
+    view: &'a ChatView,
+    row: &'a MessageRow,
     index: usize,
-    cx: &mut Context<ChatView>,
-) -> AnyElement {
-    let reader = Reader {
+    cx: &Context<ChatView>,
+) -> Reader<'a> {
+    Reader {
         view: cx.entity().downgrade(),
         id: &row.id,
         row: index,
         revealed: view.revealed.get(&row.id),
         unfolded: view.unfolded.get(&row.id),
         cursor: view.selection.cursor(index),
-    };
+    }
+}
+
+pub fn render(
+    view: &ChatView,
+    row: &MessageRow,
+    index: usize,
+    cx: &mut Context<ChatView>,
+) -> AnyElement {
+    if let Content::Gallery(gallery) = &row.content {
+        return album::render_gallery(view, row, gallery, index, cx);
+    }
+    let reader = reader(view, row, index, cx);
     let attachment = match &row.content {
+        Content::Image { .. } | Content::Video(_) if row.media == MediaVisibility::Hidden => {
+            hidden_media::render(row, index, cx).unwrap_or_else(|| div().into_any_element())
+        }
         Content::Image {
             media,
             size,
@@ -64,9 +79,10 @@ pub fn render(
         Content::Audio(audio) => player::render_audio(view, audio, Spot::new(&row.id, index), cx),
         Content::File { media, name, size } => media::render_file(view, media, name, size, cx),
         Content::Rich(text) => rich::render(text, row.body_color, &reader, cx),
-        Content::Poll(content) => poll::render(content, &row.id, row.own, cx),
+        Content::Poll(content) => poll::render(view, content, &row.id, row.own, cx),
         Content::Location { text, map } => render_location(text, map.clone()),
         Content::Deleted { by, reason } => render_deleted(view, row.own, by.as_ref(), reason, cx),
+        Content::Gallery(_) => div().into_any_element(),
         Content::Notice(text) => div()
             .text_color(rgb(row.body_color))
             .child(text.clone())
@@ -193,7 +209,7 @@ pub fn render_footer(
                 .when(failed, |this| this.text_color(rgb(theme::ERROR)))
                 .child(note),
         )
-        .when(failed, |this| {
+        .when(failed && view.may_write(), |this| {
             this.child(action(("retry", index), "Try again").on_click(cx.listener(
                 move |this, _, _, _| this.client.message(MessageCommand::Retry(retry.clone())),
             )))

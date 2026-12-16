@@ -15,7 +15,9 @@ struct ReactionsSheet: View {
         Sheet(title: "Reactions", onClosed: onClosed) { sheet in
             ForEach(message.reactions, id: \.key) { reaction in
                 HStack(spacing: Sizes.gap) {
-                    if let media = reaction.media {
+                    if reaction.media?.hidden == true {
+                        Glyph(Icons.image, size: reactionSize, label: "Picture")
+                    } else if let media = reaction.media {
                         Emoticon(media: media, alt: "emoji", size: reactionSize)
                     } else {
                         KithText(reaction.key, style: .title)
@@ -89,7 +91,7 @@ struct RoomPickerSheet: View {
         let people = state.people
         let text = wanted.trimmingCharacters(in: .whitespacesAndNewlines)
         let found = state.rooms.all
-            .filter { !$0.isSpace && !$0.invited && !$0.knocked }
+            .filter { !$0.isSpace && !$0.invited && !$0.knocked && $0.writable }
             .map { room in (room, room.directUser.map { people.name($0, room.name) } ?? room.name) }
             .filter { text.isEmpty || $0.1.localizedCaseInsensitiveContains(text) }
         Sheet(title: title, scrolls: false, onClosed: onClosed) { sheet in
@@ -119,16 +121,20 @@ struct ChatMenu: View {
     let chat: ChatModel
     let onClosed: () -> Void
     @State private var notifying = false
+    @State private var previewing = false
 
     var body: some View {
         let room = chat.room
+        let inside = notifying || previewing
         Sheet(
-            title: notifying ? "Notifications" : room.name,
-            onBack: notifying ? { notifying = false } : nil,
+            title: notifying ? "Notifications" : previewing ? picturesAndVideos : room.name,
+            onBack: inside ? { (notifying, previewing) = (false, false) } : nil,
             onClosed: onClosed
         ) { sheet in
             if notifying {
                 NotifyRows(state: state, id: room.id, space: false, sheet: sheet)
+            } else if previewing {
+                PreviewRows(state: state, id: room.id, sheet: sheet)
             } else {
                 choices(room, sheet)
             }
@@ -140,8 +146,10 @@ struct ChatMenu: View {
             MenuRow(Icons.search, "Search") { sheet.close { state.openSearch(chat) } }
             MenuRow(Icons.thread, "Threads") { sheet.close { chat.show(.threads) } }
             MenuRow(Icons.pin, "Pinned messages") { sheet.close { chat.show(.pins) } }
-            MenuRow(Icons.bellOutline, "Notifications", opens: true) { notifying = true }
-            if !room.isDirect {
+            MenuRow(modeIcon(state.rules?.rooms[room.id]), "Notifications", opens: true) { notifying = true }
+            MenuRow(Icons.image, picturesAndVideos, opens: true) { previewing = true }
+            JumpToDateRow(state: state, roomId: room.id, sheet: sheet)
+            if !room.isDirect, room.may(\.invite) {
                 MenuRow(Icons.accountPlus, "Invite people") { sheet.close { state.page = .invite(id: room.id) } }
             }
             MenuRow(Icons.settings, "Room settings") { sheet.close { state.page = .roomSettings(id: room.id) } }

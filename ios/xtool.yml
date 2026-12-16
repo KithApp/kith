@@ -16,5 +16,9 @@ resources:
   - .resources/Ringtone.wav
   - .resources/Message.wav
   - .resources/Invite.wav
+  - .resources/Mute.wav
+  - .resources/Unmute.wav
+  - .resources/Deafen.wav
+  - .resources/Undeafen.wav
   - .resources/Wordmark.png
   - .resources/PrivacyInfo.xcprivacy

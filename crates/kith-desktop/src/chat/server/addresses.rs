@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{AnyElement, Context, div, prelude::*, px, rgb};
-use kith_core::{Addresses, RoomCommand};
+use kith_core::RoomCommand;
 
 use crate::{
     icons, theme,
@@ -26,10 +26,11 @@ fn local_part(text: &str) -> String {
 }
 
 impl ServerPanel {
-    pub fn render_addresses(&self, cx: &mut Context<ChatView>) -> AnyElement {
+    pub fn render_addresses(&self, view: &ChatView, cx: &mut Context<ChatView>) -> AnyElement {
         let Some(addresses) = &self.addresses else {
             return form::help("Loading the addresses.");
         };
+        let may_edit = self.rights(view).allow(|rights| rights.set_addresses);
         let known: Vec<(Arc<str>, bool)> = addresses
             .main
             .iter()
@@ -63,12 +64,12 @@ impl ServerPanel {
                             .gap(px(1.0))
                             .children(known.into_iter().enumerate().map(
                                 |(index, (address, main))| {
-                                    self.render_address(index, address, main, addresses, cx)
+                                    self.render_address(index, address, main, may_edit, cx)
                                 },
                             ))
                             .into_any_element()
                     })
-                    .when(addresses.can_edit, |this| {
+                    .when(may_edit, |this| {
                         this.child(
                             div()
                                 .flex()
@@ -85,24 +86,35 @@ impl ServerPanel {
                                 )),
                         )
                     })
-                    .child(form::toggle(
-                        "listed",
-                        "Show in the room directory of your homeserver",
-                        addresses.listed,
-                        addresses.can_edit,
-                        |this| {
-                            if let Some(panel) = panel(this)
-                                && let Some(addresses) = &panel.addresses
-                            {
-                                let command = RoomCommand::SetListed {
-                                    room_id: panel.room_id.clone(),
-                                    listed: !addresses.listed,
-                                };
-                                this.client.room(command);
-                            }
-                        },
-                        cx,
-                    )),
+                    .child(if may_edit {
+                        form::toggle(
+                            "listed",
+                            "Show in the room directory of your homeserver",
+                            addresses.listed,
+                            true,
+                            |this| {
+                                if let Some(panel) = panel(this)
+                                    && let Some(addresses) = &panel.addresses
+                                {
+                                    let command = RoomCommand::SetListed {
+                                        room_id: panel.room_id.clone(),
+                                        listed: !addresses.listed,
+                                    };
+                                    this.client.room(command);
+                                }
+                            },
+                            cx,
+                        )
+                    } else {
+                        form::fixed(
+                            "Room directory of your homeserver",
+                            if addresses.listed {
+                                "Listed"
+                            } else {
+                                "Not listed"
+                            },
+                        )
+                    }),
             )
             .into_any_element()
     }
@@ -112,7 +124,7 @@ impl ServerPanel {
         index: usize,
         address: Arc<str>,
         main: bool,
-        addresses: &Addresses,
+        may_edit: bool,
         cx: &mut Context<ChatView>,
     ) -> AnyElement {
         let room_id = self.room_id.clone();
@@ -140,7 +152,7 @@ impl ServerPanel {
                         .child("Main address"),
                 )
             })
-            .when(addresses.can_edit && !main, |this| {
+            .when(may_edit && !main, |this| {
                 let room_id = room_id.clone();
                 this.child(
                     ui::button(("main-address", index), "Make main", ButtonKind::Quiet).on_click(
@@ -153,7 +165,7 @@ impl ServerPanel {
                     ),
                 )
             })
-            .when(addresses.can_edit, |this| {
+            .when(may_edit, |this| {
                 this.child(form::icon_button(
                     ("remove-address", index),
                     icons::CLOSE,

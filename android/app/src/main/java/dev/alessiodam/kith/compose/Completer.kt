@@ -7,6 +7,7 @@ import dev.alessiodam.kith.core.Member
 import dev.alessiodam.kith.core.Mention
 import dev.alessiodam.kith.core.PeopleIndex
 import dev.alessiodam.kith.core.RoomIndex
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.SlashCommand
 import dev.alessiodam.kith.core.Suggestion
 import dev.alessiodam.kith.core.commandQuery
@@ -18,6 +19,8 @@ import dev.alessiodam.kith.picker.EmojiModel
 import dev.alessiodam.kith.picker.insertedText
 import dev.alessiodam.kith.state.PeopleModel
 import dev.alessiodam.kith.state.RoomsModel
+import dev.alessiodam.kith.state.allows
+import dev.alessiodam.kith.state.allowsCommand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,7 +52,7 @@ class Completer(
     private val rooms: RoomsModel,
     private val emoji: EmojiModel,
     private val members: () -> List<Member>,
-    private val canMentionRoom: () -> Boolean,
+    private val rights: () -> RoomRights?,
     private val findMembers: (String) -> Unit,
 ) {
     private val peopleIndex = Kept<PeopleIndex>()
@@ -58,9 +61,11 @@ class Completer(
 
     val tone get() = emoji.settings.skinTone
 
+    fun allows(command: String) = rights().allowsCommand(command)
+
     suspend fun complete(before: String, roomId: String): Completion? {
         commandQuery(before)?.let { query ->
-            val commands = matchingCommands(query.text).map { CompletionItem.Command(it) }
+            val commands = matchingCommands(query.text).filter { allows(it.name) }.map { CompletionItem.Command(it) }
             return completion(query.units, commands)
         }
         mentionQuery(before)?.let { query ->
@@ -84,7 +89,7 @@ class Completer(
     private suspend fun findPeople(text: String): List<Suggestion> {
         val listed = members()
         val names = people.nicknames
-        val everyone = canMentionRoom()
+        val everyone = rights().allows(RoomRights::mentionRoom)
         val index = peopleIndex.get(listed, names, everyone) {
             PeopleIndex(listed, names, people.userId, everyone)
         }

@@ -47,7 +47,7 @@ fun EncryptionPage(state: AppState, back: () -> Unit) {
     }
     SettingsPage(
         "Encryption",
-        "Keep your encrypted messages readable on every device you sign in to.",
+        "Keep your encrypted messages readable on every device you log in to.",
         back,
     ) {
         Group("Status") { StatusRows(model, locked) }
@@ -55,7 +55,7 @@ fun EncryptionPage(state: AppState, back: () -> Unit) {
             RecoveryActions(state)
             ActionRow(
                 "Verify this device",
-                "Unlock your messages without a key by scanning a code or comparing emoji with another device where you are signed in.",
+                "Unlock your messages without a key by scanning a code or comparing emoji with another device where you are logged in.",
                 "Verify",
                 { client.security(SecurityCommand.VerifyOwnDevice(null)) },
             )

@@ -24,6 +24,7 @@ import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
+import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
 import dev.alessiodam.kith.ui.Field
@@ -76,7 +77,13 @@ private fun PackList(
 ) {
     var creating by remember { mutableStateOf(false) }
     val library = state.packs.library
-    SettingsPage("Emoji", null, back) {
+    val space = roomId != null && state.rooms.room(roomId)?.isSpace == true
+    val hint = if (roomId == null) {
+        "Your emoji packs, synced to your account so every device shows the same ones."
+    } else {
+        "Emoji packs of this ${if (space) "space" else "room"}. Everyone here can use them."
+    }
+    SettingsPage("Emoji", hint, back) {
         if (library == null) {
             Note("Loading emoji packs")
             return@SettingsPage
@@ -145,4 +152,5 @@ fun PackPicture(pack: ManagedPack, size: Dp = Sizes.AvatarTimeline, modifier: Mo
     pack.avatar ?: pack.entries.firstOrNull()?.emoji?.media,
     size,
     modifier,
+    Shapes.Small,
 )

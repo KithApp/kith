@@ -13,9 +13,31 @@ choice! {
 }
 
 record! {
+    in PickedFile {
+        source: UploadSource,
+        details: Option<MediaDetails>,
+    }
+}
+
+record! {
     in VideoThumbnail {
         jpeg: Vec<u8>,
         width: u32,
         height: u32,
+    }
+}
+
+record! {
+    out PersonalData {
+        location: bool,
+        identity: bool,
+        removable: bool,
+    }
+}
+
+choice! {
+    in PersonalDataChoice {
+        Remove,
+        Keep,
     }
 }

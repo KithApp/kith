@@ -48,7 +48,7 @@ fun LeaveSpacePrompt(state: AppState, space: Overlay.LeaveSpace, onClose: () -> 
             onClose()
         },
         onClose,
-        hint = "You can join again later if the space is open to you.",
+        hint = "You can join again later if the space is public or someone invites you.",
         danger = true,
-    ) { SwitchRow("Also leave its rooms", rooms, { rooms = it }) }
+    ) { SwitchRow("Also leave all of its rooms", rooms, { rooms = it }) }
 }

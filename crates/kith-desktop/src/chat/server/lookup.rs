@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use gpui::{AnyElement, Context, div, prelude::*, px, rgb};
-use kith_core::{ExploreCommand, IdentityCommand, IdentityEvent, Person};
+use kith_core::{ExploreCommand, IdentityCommand, IdentityEvent, Person, phone_number};
 
 use crate::{errors, theme};
 
@@ -10,6 +10,8 @@ use super::{super::ChatView, ServerDialog, form, invite::InviteDialog, suggestio
 const DEBOUNCE: Duration = Duration::from_millis(400);
 const MIN_TERM: usize = 2;
 const GAP: f32 = 8.0;
+
+type Invite = Box<dyn Fn() -> IdentityCommand>;
 
 #[derive(Default)]
 pub struct Lookup {
@@ -30,21 +32,40 @@ fn email(query: &str) -> Option<&str> {
 }
 
 impl InviteDialog {
-    pub fn is_email(&self) -> bool {
-        email(&self.query).is_some()
+    pub fn is_contact(&self) -> bool {
+        email(&self.query).is_some() || phone_number(&self.query).is_some()
     }
 
-    pub fn render_email(&self, cx: &mut Context<ChatView>) -> Option<AnyElement> {
+    pub fn render_contact(&self, cx: &mut Context<ChatView>) -> Option<AnyElement> {
         if let Some(note) = &self.lookup.note {
             return Some(form::help(note.clone()));
         }
-        let address = email(&self.query)?;
+        let room_id = self.room_id.clone();
+        let (address, label, invite): (_, _, Invite) = if let Some(email) = email(&self.query) {
+            let email = email.to_owned();
+            let command = move || IdentityCommand::InviteEmail {
+                room_id: room_id.clone(),
+                email: email.clone(),
+            };
+            (
+                self.query.trim().to_owned(),
+                "Invite by email",
+                Box::new(command),
+            )
+        } else {
+            let phone = format!("+{}", phone_number(&self.query)?);
+            let shown = phone.clone();
+            let command = move || IdentityCommand::InvitePhone {
+                room_id: room_id.clone(),
+                phone: phone.clone(),
+            };
+            (shown, "Invite by phone", Box::new(command))
+        };
         if !self.lookup.identity {
             return Some(form::help(
-                "To invite someone by email address, set up an identity server first, under Being found in Settings.",
+                "To invite someone by email address or phone number, set up an identity server first, under Being found in Settings.",
             ));
         }
-        let (room_id, email) = (self.room_id.clone(), address.to_owned());
         Some(
             div()
                 .flex()
@@ -60,16 +81,11 @@ impl InviteDialog {
                         )),
                 )
                 .child(form::button(
-                    "invite-email",
-                    "Invite by email",
+                    "invite-contact",
+                    label,
                     false,
                     true,
-                    Box::new(move |this, _, _| {
-                        this.client.identity(IdentityCommand::InviteEmail {
-                            room_id: room_id.clone(),
-                            email: email.clone(),
-                        })
-                    }),
+                    Box::new(move |this, _, _| this.client.identity(invite())),
                     cx,
                 ))
                 .into_any_element(),
@@ -92,7 +108,10 @@ impl ChatView {
         dialog.lookup.id += 1;
         dialog.lookup.note = None;
         let (id, term) = (dialog.lookup.id, dialog.query.trim().to_owned());
-        if term.chars().count() < MIN_TERM || email(&term).is_some() {
+        if term.chars().count() < MIN_TERM
+            || email(&term).is_some()
+            || phone_number(&term).is_some()
+        {
             return;
         }
         cx.spawn(async move |this, cx| {
@@ -144,6 +163,9 @@ impl ChatView {
             IdentityEvent::Server(server) => dialog.lookup.identity = server.accepted,
             IdentityEvent::EmailInvited { email, .. } => {
                 dialog.lookup.note = Some(format!("Invited {email}."));
+            }
+            IdentityEvent::PhoneInvited { phone, .. } => {
+                dialog.lookup.note = Some(format!("Invited {phone}."));
             }
             IdentityEvent::Failed(error) if !error.is_cancelled() => {
                 dialog.status.error = Some(errors::sentence(error));

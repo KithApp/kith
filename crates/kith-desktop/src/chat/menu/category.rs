@@ -34,52 +34,58 @@ impl ChatView {
             room_id: id.clone(),
             up,
         };
-        let entries = vec![
-            Entry::Item(item(
+        let mut entries = Vec::new();
+        if self.may_manage(&id) {
+            entries.push(Entry::Item(item(
                 icons::CHANNEL,
                 "Create room",
                 create(ChannelKind::Room),
-            )),
-            Entry::Item(
-                item(
-                    icons::FOLDER_MOVE,
+            )));
+            if depth < DEEPEST {
+                entries.push(Entry::Item(item(
+                    icons::FOLDER_PLUS,
                     "Create category inside",
                     create(ChannelKind::Category),
-                )
-                .enabled(depth < DEEPEST),
-            ),
-            Entry::Separator,
-            Entry::Item(item(
+                )));
+            }
+            entries.push(Entry::Separator);
+        }
+        if self.is_member(&id) {
+            entries.push(Entry::Item(item(
                 icons::SETTINGS,
                 "Category settings",
                 ServerAction::ChannelSettings {
                     room_id: id.clone(),
                 },
-            )),
-            Entry::Item(item(icons::CHEVRON_UP, "Move up", shift(true))),
-            Entry::Item(item(icons::CHEVRON_DOWN, "Move down", shift(false))),
-            Entry::Item(Item::new(
-                icons::FOLDER_MOVE,
-                "Move to category",
-                MenuAction::MoveMenu {
-                    space_id: space_id.clone(),
-                    room_id: id.clone(),
-                    position,
-                },
-            )),
-            Entry::Separator,
-            Entry::Item(
-                item(
-                    icons::DELETE,
-                    "Delete category",
-                    ServerAction::DeleteChannel {
+            )));
+        }
+        if self.may_arrange(&id) {
+            entries.extend([
+                Entry::Item(item(icons::CHEVRON_UP, "Move up", shift(true))),
+                Entry::Item(item(icons::CHEVRON_DOWN, "Move down", shift(false))),
+                Entry::Item(Item::new(
+                    icons::FOLDER_MOVE,
+                    "Move to category",
+                    MenuAction::MoveMenu {
                         space_id: space_id.clone(),
                         room_id: id.clone(),
+                        position,
                     },
-                )
-                .danger(),
-            ),
-        ];
+                )),
+                Entry::Separator,
+                Entry::Item(
+                    item(
+                        icons::DELETE,
+                        "Delete category",
+                        ServerAction::DeleteChannel {
+                            space_id: space_id.clone(),
+                            room_id: id.clone(),
+                        },
+                    )
+                    .danger(),
+                ),
+            ]);
+        }
         self.open_menu(position, entries, window, cx);
     }
 }

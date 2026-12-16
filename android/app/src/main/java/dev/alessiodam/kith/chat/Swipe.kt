@@ -130,14 +130,14 @@ private class Pull(private val scope: CoroutineScope) {
 }
 
 @Composable
-fun Modifier.swipeToReply(area: SwipeArea, gapAbove: Dp, onReply: () -> Unit): Modifier {
+fun Modifier.swipeToReply(area: SwipeArea, gapAbove: Dp, onReply: (from: Offset?) -> Unit): Modifier {
     val scope = rememberCoroutineScope()
     val pull = remember { Pull(scope) }
     val reply by rememberUpdatedState(onReply)
     return semantics {
         customActions = listOf(
             CustomAccessibilityAction(MessageAction.Reply.label) {
-                reply()
+                reply(null)
                 true
             },
         )
@@ -158,7 +158,7 @@ fun Modifier.swipeToReply(area: SwipeArea, gapAbove: Dp, onReply: () -> Unit): M
                     pull.back()
                 }
                 if (counts) {
-                    reply()
+                    reply(from)
                 }
             }
         }

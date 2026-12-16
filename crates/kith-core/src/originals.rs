@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedUserId};
+use matrix_sdk::ruma::{EventId, OwnedEventId};
 use matrix_sdk_ui::{
     eyeball_im::VectorDiff,
     timeline::{Timeline, TimelineItem as SdkTimelineItem},
@@ -9,6 +9,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
     ListChange, TimelineItem,
+    media_previews::Curtain,
     revisions::{self, LatestText},
     timeline_item,
 };
@@ -17,16 +18,16 @@ type Edited = Arc<Mutex<FxHashMap<Arc<str>, LatestText>>>;
 
 pub(crate) struct Originals {
     timeline: Arc<Timeline>,
-    own_user: OwnedUserId,
+    curtain: Curtain,
     requested: FxHashSet<OwnedEventId>,
     edited: Edited,
 }
 
 impl Originals {
-    pub async fn new(timeline: Arc<Timeline>, own_user: OwnedUserId) -> Self {
+    pub async fn new(timeline: Arc<Timeline>, curtain: Curtain) -> Self {
         let mut originals = Self {
             timeline,
-            own_user,
+            curtain,
             requested: FxHashSet::default(),
             edited: Edited::default(),
         };
@@ -60,8 +61,8 @@ impl Originals {
             .collect()
     }
 
-    fn convert(&self, item: &SdkTimelineItem) -> TimelineItem {
-        let mut item = timeline_item::convert(item, &self.own_user);
+    pub fn convert(&self, item: &SdkTimelineItem) -> TimelineItem {
+        let mut item = self.curtain.item(item);
         if let TimelineItem::Message(message) = &mut item
             && let Some(reply) = &mut message.reply
             && let Some(edited) = lock(&self.edited).get(&reply.event_id)

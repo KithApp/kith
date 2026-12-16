@@ -73,8 +73,10 @@ struct InviteButton: View {
     let model: ManageModel
 
     var body: some View {
-        IconButton(Icons.accountPlus, "Invite people") {
-            state.page = .invite(id: model.id, back: state.page)
+        if state.may(\.invite, in: model.id) {
+            IconButton(Icons.accountPlus, "Invite people") {
+                state.page = .invite(id: model.id, back: state.page)
+            }
         }
     }
 }
@@ -112,22 +114,29 @@ private struct PersonSheet: View {
         let name = state.people.name(member.userId, member.name)
         let level = member.powerLevel
         Sheet(title: name, onClosed: onClosed) { sheet in
-            MenuRow(Icons.account, "Show profile") {
+            MenuRow(Icons.account, "Profile") {
                 sheet.close {
                     state.show(.profile(userId: member.userId, name: member.name, avatar: member.avatar))
                 }
             }
             if let roles = model.roles {
                 SectionLabel("Role")
-                ForEach(roleOptions(roles), id: \.level) { option in
-                    let current = option.level == level || option.level == adminLevel && level > adminLevel
-                    RadioRow(
-                        option.name,
-                        selected: current,
-                        enabled: !current
-                            && canSetLevel(roles: roles, targetLevel: level, ownTarget: own, newLevel: option.level)
-                    ) {
-                        sheet.close { setLevel(state, model, member.userId, option.level, own: own) }
+                let isCurrent = { (option: Int64) in option == level || option == adminLevel && level > adminLevel }
+                let others = roleOptions(roles).filter {
+                    !isCurrent($0.level)
+                        && canSetLevel(roles: roles, targetLevel: level, ownTarget: own, newLevel: $0.level)
+                }
+                if others.isEmpty {
+                    ListRow(roleName(level, roles))
+                } else {
+                    ForEach(roleOptions(roles), id: \.level) { option in
+                        if isCurrent(option.level) {
+                            RadioRow(option.name, selected: true) { sheet.close() }
+                        } else if others.contains(where: { $0.level == option.level }) {
+                            RadioRow(option.name, selected: false) {
+                                sheet.close { setLevel(state, model, member.userId, option.level, own: own) }
+                            }
+                        }
                     }
                 }
                 if !own && canKick(roles: roles, targetLevel: level) {

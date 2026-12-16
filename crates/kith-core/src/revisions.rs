@@ -61,10 +61,7 @@ pub(crate) struct LatestText {
 pub(crate) async fn latest(room: &Room, event_id: &EventId) -> Option<LatestText> {
     let (original, edit) = match cached(room, event_id).await {
         Some((original, edits)) => {
-            let edit = edits
-                .into_iter()
-                .filter(|edit| replaces(&original, edit))
-                .max_by_key(TimelineEvent::timestamp);
+            let edit = newest(&original, edits);
             (original, edit)
         }
         None => (room.event(event_id, None).await.ok()?, None),
@@ -79,6 +76,18 @@ pub(crate) async fn latest(room: &Room, event_id: &EventId) -> Option<LatestText
         sent: content_text(&TimelineItemContent::from_event(room, original).await?),
         latest: content_text(&TimelineItemContent::from_event(room, edit).await?),
     })
+}
+
+pub(crate) async fn cached_edit(room: &Room, event_id: &EventId) -> Option<TimelineEvent> {
+    let (original, edits) = cached(room, event_id).await?;
+    newest(&original, edits)
+}
+
+fn newest(original: &TimelineEvent, edits: Vec<TimelineEvent>) -> Option<TimelineEvent> {
+    edits
+        .into_iter()
+        .filter(|edit| replaces(original, edit))
+        .max_by_key(TimelineEvent::timestamp)
 }
 
 async fn cached(room: &Room, event_id: &EventId) -> Option<(TimelineEvent, Vec<TimelineEvent>)> {
@@ -114,7 +123,7 @@ async fn bundled(room: &Room, original: &TimelineEvent) -> Option<TimelineEvent>
     Some(TimelineEvent::from_plaintext(edit))
 }
 
-fn replaces(original: &TimelineEvent, edit: &TimelineEvent) -> bool {
+pub(crate) fn replaces(original: &TimelineEvent, edit: &TimelineEvent) -> bool {
     check_validity_of_replacement_events(
         original.raw(),
         original.encryption_info().map(|info| &**info),

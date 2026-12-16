@@ -11,6 +11,7 @@ import dev.alessiodam.kith.chat.RowBuilder
 import dev.alessiodam.kith.chat.arrange
 import dev.alessiodam.kith.compose.ComposerModel
 import dev.alessiodam.kith.core.ClientInterface
+import dev.alessiodam.kith.core.ListKind
 import dev.alessiodam.kith.core.ThreadCommand
 import dev.alessiodam.kith.core.TimelineChange
 
@@ -45,14 +46,18 @@ class Conversation(
     private val builder = builder { key, secret ->
         revealed[key] = revealed[key].orEmpty() + secret
     }
-    private val items = ArrayList<ChatRow?>()
+    private val items = FollowedList<ChatRow?> {
+        client.listBroken(if (rootId == null) ListKind.MESSAGES else ListKind.THREAD)
+    }
     private var readUntilMs: ULong? = null
     private var loadingOlder = false
     private var seeking = false
 
     @Synchronized
     fun timelineChanged(changes: List<TimelineChange>) {
-        changes.forEach { items.apply(it, builder::build) }
+        if (!items.apply(changes.map { it.step(builder::build) })) {
+            return
+        }
         publish()
         loaded = true
     }
@@ -105,6 +110,7 @@ class Conversation(
         leftAt = null
     }
 
+    @Synchronized
     fun focused(eventId: String?) {
         if (eventId != focus) {
             restart(eventId)
@@ -135,7 +141,7 @@ class Conversation(
     private fun restart(eventId: String?) {
         focus = eventId
         leftAt = rows.firstNotNullOfOrNull { (it as? ChatRow.Text)?.message?.timestampMs }
-        items.clear()
+        items.restart()
         rows = emptyList()
         loaded = false
         reachedStart = false
@@ -153,6 +159,6 @@ class Conversation(
         rows.firstOrNull { it is ChatRow.Text && it.message.id.value == id } as? ChatRow.Text
 
     private fun publish() {
-        rows = arrange(items, readUntilMs)
+        rows = arrange(items.items, readUntilMs)
     }
 }

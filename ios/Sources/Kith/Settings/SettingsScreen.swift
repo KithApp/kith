@@ -2,12 +2,13 @@ import KithCore
 import SwiftUI
 
 enum SettingsSection: CaseIterable {
-    case profile, accounts, account, sessions, encryption, identity, blockLists
-    case privacy, appearance, voice, notifications, emoji, gifs, advanced, about
+    case accounts, profile, account, privacy, encryption, sessions, identity, blockLists, homeserver
+    case appearance, customization, notifications, voice, gifs, emoji, advanced, about
 
     var group: String {
         switch self {
-        case .profile, .accounts, .account, .sessions, .encryption, .identity, .blockLists: "You"
+        case .accounts, .profile, .account, .privacy, .encryption, .sessions, .identity, .blockLists, .homeserver:
+            "Account"
         default: "App"
         }
     }
@@ -21,9 +22,11 @@ enum SettingsSection: CaseIterable {
         case .encryption: "Encryption"
         case .identity: "Being found"
         case .blockLists: "Block lists"
+        case .homeserver: "Homeserver"
         case .privacy: "Privacy"
         case .appearance: "Appearance"
-        case .voice: "Voice"
+        case .customization: "Customization"
+        case .voice: "Voice and video"
         case .notifications: "Notifications"
         case .emoji: "Emoji"
         case .gifs: "GIFs"
@@ -41,8 +44,10 @@ enum SettingsSection: CaseIterable {
         case .encryption: Icons.shieldLock
         case .identity: Icons.search
         case .blockLists: Icons.ban
+        case .homeserver: Icons.compass
         case .privacy: Icons.eyeOff
         case .appearance: Icons.image
+        case .customization: Icons.edit
         case .voice: Icons.microphone
         case .notifications: Icons.bellOutline
         case .emoji: Icons.emoji
@@ -56,19 +61,20 @@ enum SettingsSection: CaseIterable {
 struct SettingsScreen: View {
     let state: AppState
     let onBack: () -> Void
-    @State private var section: SettingsSection?
-    @State private var last = SettingsSection.profile
+    @State private var last = SettingsSection.accounts
 
     var body: some View {
+        let model = state.settings
+        let section = model.section
         let shown = section ?? last
-        Panes(open: section != nil, onClose: { section = nil }) {
-            SectionList(state: state, onBack: onBack) { section = $0 }
+        Panes(open: section != nil, onClose: { model.section = nil }) {
+            SectionList(state: state, onBack: onBack) { model.section = $0 }
         } empty: {
             SectionPage(state: state, section: shown, back: onBack)
         } above: {
-            SectionPage(state: state, section: shown) { section = nil }
+            SectionPage(state: state, section: shown) { model.section = nil }
         }
-        .onChange(of: section) { _, now in if let now { last = now } }
+        .onChange(of: section, initial: true) { _, now in if let now { last = now } }
         .task {
             let client = state.client
             client.profile(command: .loadOwn)
@@ -95,8 +101,10 @@ private struct SectionPage: View {
         case .encryption: EncryptionPage(state: state, back: back)
         case .identity: IdentityPage(state: state, back: back)
         case .blockLists: BlockListsPage(state: state, back: back)
+        case .homeserver: HomeserverPage(state: state, back: back)
         case .privacy: PrivacyPage(state: state, back: back)
         case .appearance: AppearancePage(state: state, back: back)
+        case .customization: CustomizationPage(state: state, back: back)
         case .voice: VoicePage(state: state, back: back)
         case .notifications: NotificationsPage(state: state, back: back)
         case .emoji: PacksPage(state: state, roomId: nil, onBack: back)
@@ -114,7 +122,7 @@ private struct SectionList: View {
 
     private var groups: [(String, [SettingsSection])] {
         var found: [(String, [SettingsSection])] = []
-        for section in SettingsSection.allCases {
+        for section in SettingsSection.allCases where section != .homeserver || state.settings.administers {
             if let last = found.indices.last, found[last].0 == section.group {
                 found[last].1.append(section)
             } else {
@@ -125,6 +133,7 @@ private struct SectionList: View {
     }
 
     var body: some View {
+        let name = state.rooms.view.own?.name ?? state.people.userId
         VStack(spacing: 0) {
             Header("Settings", background: Palette.surface, back: onBack)
             ScrollView {
@@ -136,12 +145,12 @@ private struct SectionList: View {
                             MenuRow(section.icon, section.label, opens: true) { onOpen(section) }
                         }
                     }
-                    MenuRow(Icons.logOut, "Sign out", danger: true) {
+                    MenuRow(Icons.logOut, "Log out of \(name)", danger: true) {
                         state.show(
                             .confirm(
-                                title: "Sign out?",
-                                accept: "Sign out",
-                                hint: "Make sure you have your recovery key or another device, or you lose your encrypted messages.",
+                                title: "Log out of \(name)?",
+                                accept: "Log out",
+                                hint: "Set up recovery first if you have not, or you may lose access to your encrypted messages on this device.",
                                 danger: true,
                                 onAccept: { state.client.logout() }
                             )
@@ -170,7 +179,7 @@ private struct SectionList: View {
                 around: Palette.surface
             )
             },
-            trailing: { Glyph(Icons.edit, label: "Change your status") }
+            trailing: { Glyph(Icons.edit, label: "Change your status, profile or account") }
         )
     }
 }

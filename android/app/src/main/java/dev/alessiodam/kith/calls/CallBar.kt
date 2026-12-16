@@ -57,7 +57,7 @@ fun callStatus(model: CallModel): String {
 fun CallBar(state: AppState) {
     val model = state.call
     val call = model.state ?: return
-    Bar(Modifier.clickable(onClickLabel = "Open the call") { model.show(true) }) {
+    Bar(Modifier.clickable(onClickLabel = "Call view") { model.show(true) }) {
         Glyph(Icons.Volume, color = Palette.Live)
         Names(state.placeName(call.roomId), callStatus(model), Palette.Live)
         Row {

@@ -51,6 +51,5 @@ struct LoginStateTests {
         #expect(state.methods == methods)
         state.back()
         #expect(state.methods == nil)
-        #expect(!state.goesBack)
     }
 }

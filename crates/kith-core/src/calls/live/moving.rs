@@ -41,17 +41,20 @@ impl Live {
     }
 
     pub(super) fn copy_moved_sound(&mut self) {
+        if self.moving.is_none() {
+            return;
+        }
+        let remotes = self.remotes();
         let Some(moving) = &mut self.moving else {
             return;
         };
-        let participants = self.joined.livekit.remote_participants();
         let sound = moving.identities().find_map(|identity| {
-            let participant = participants.get(&identity.clone().into())?;
-            let publications = participant.track_publications();
-            let microphone = publications
-                .values()
-                .find(|publication| publication.source() == TrackSource::Microphone)?;
-            Some((microphone.is_muted(), self.deafened.contains(&identity)))
+            let remote = remotes.iter().find(|remote| remote.identity == identity)?;
+            let (_, muted) = remote
+                .tracks
+                .iter()
+                .find(|(source, _)| *source == TrackSource::Microphone)?;
+            Some((*muted, remote.deafened))
         });
         if let Some((muted, deafened)) = sound {
             moving.follow(muted && !deafened, deafened);

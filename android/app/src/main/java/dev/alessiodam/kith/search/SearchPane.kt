@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import dev.alessiodam.kith.chat.MessageEntry
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.ChatModel
@@ -74,7 +75,7 @@ fun SearchPane(state: AppState, chat: ChatModel, model: SearchModel) {
             Row {
                 Field(
                     input,
-                    "Search messages",
+                    "Search",
                     Modifier
                         .weight(1f)
                         .focusRequester(focus),
@@ -82,7 +83,7 @@ fun SearchPane(state: AppState, chat: ChatModel, model: SearchModel) {
                     icon = Icons.Search,
                 )
                 val toggle = { kind: String -> kinds = if (kind in kinds) kinds - kind else kinds + kind }
-                KindButton(Icons.Image, "Pictures", "image" in kinds) { toggle("image") }
+                KindButton(Icons.Image, "Images", "image" in kinds) { toggle("image") }
                 KindButton(Icons.File, "Files", "file" in kinds) { toggle("file") }
                 KindButton(Icons.Link, "Links", "link" in kinds) { toggle("link") }
             }
@@ -128,14 +129,18 @@ private fun End(model: SearchModel, query: Query) {
 private fun KindButton(icon: Icon, label: String, on: Boolean, onClick: () -> Unit) =
     IconButton(icon, label, onClick, selected = on)
 
-private fun highlighted(text: String, words: List<String>): AnnotatedString =
+fun highlighted(text: String, words: List<String>): AnnotatedString =
     buildAnnotatedString {
         append(text)
         words.filter { it.isNotEmpty() }.forEach { word ->
             var start = text.indexOf(word, ignoreCase = true)
             while (start >= 0) {
                 addStyle(
-                    SpanStyle(Palette.TextBright, background = Palette.Selected),
+                    SpanStyle(
+                        Palette.TextBright,
+                        fontWeight = FontWeight.SemiBold,
+                        background = Palette.Selected,
+                    ),
                     start,
                     start + word.length,
                 )

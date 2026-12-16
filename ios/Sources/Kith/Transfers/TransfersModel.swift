@@ -70,12 +70,12 @@ final class TransfersModel {
         all.removeAll { $0.id == id }
     }
 
-    func send(_ file: URL, to userId: String) {
+    func send(_ file: URL, to userId: String, personalData: PersonalDataChoice?) {
         if file.startAccessingSecurityScopedResource() {
             let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
             offered.append(Source(userId: userId, size: size.map(UInt64.init), file: file))
         }
-        client.transfer(command: .send(userId: userId, path: file.path))
+        client.transfer(command: .send(userId: userId, path: file.path, personalData: personalData))
     }
 
     func accept(_ transfer: Transfer) {
@@ -155,18 +155,17 @@ extension Transfer {
     }
 
     func status(_ person: String?, done: UInt64, missing: Bool) -> String {
-        switch stage {
-        case .offered where incoming: person == nil ? "From your other device" : "Wants to send you this file"
-        case .offered: "Waiting for \(person ?? "your other device")"
+        let other = person ?? "your other device"
+        return switch stage {
+        case .offered where incoming: "\(sizeLabel(size)), sent directly"
+        case .offered: "\(sizeLabel(size)), waiting for \(other)"
         case .connecting: "Connecting"
         case .running: "\(sizeLabel(done)) of \(sizeLabel(size))"
         case .finished where missing: "This file is no longer on this phone."
-        case .finished: incoming ? "Saved" : "Received"
-        case .declined: "\(person ?? "Your other device") declined it."
+        case .finished: "\(sizeLabel(size)), \(incoming ? "saved" : "received")"
+        case .declined: incoming ? "You declined this file" : "\(person ?? "Your other device") declined this file"
         case .cancelled: "Cancelled"
-        case .expired:
-            person.map { "\($0) did not answer. Send the file in the chat instead." }
-                ?? "Your other device did not answer."
+        case .expired: "No answer from \(other). Upload the file instead."
         case .failed(let reason): reason
         }
     }

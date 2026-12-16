@@ -1,7 +1,7 @@
 import KithCore
 import SwiftUI
 
-private let maxWidth: CGFloat = 400
+let widestPicture: CGFloat = 400
 private let maxHeight: CGFloat = 320
 private let minSide: CGFloat = 48
 private let stickerSide: CGFloat = 180
@@ -26,15 +26,15 @@ func fit(
     return (max(min(maxWidth, byHeight, natural), min(minSide, byHeight)), ratio)
 }
 
-private struct Fitted<Content: View>: View {
+struct Fitted<Content: View>: View {
     let width: UInt32?
     let height: UInt32?
     var limit = maxHeight
     @ViewBuilder let content: (CGFloat, CGFloat) -> Content
-    @State private var room: CGFloat = maxWidth
+    @State private var room: CGFloat = widestPicture
 
     var body: some View {
-        let shown = fit(width, height, maxWidth: min(room, maxWidth), maxHeight: limit)
+        let shown = fit(width, height, maxWidth: min(room, widestPicture), maxHeight: limit)
         content(shown.width, shown.ratio)
             .measuringRoom($room)
             .padding(.top, Sizes.gap / 2)
@@ -53,11 +53,11 @@ struct PictureAttachment: View {
                 thumbnail: !image.animated,
                 width: width,
                 ratio: ratio,
-                label: image.sticker ? "Sticker, \(image.name)" : "Picture, \(image.name)",
+                label: image.sticker ? "Sticker, \(image.name)" : "Image, \(image.name)",
                 blurhash: image.blurhash,
                 spot: spot
             ) {
-                if !image.sticker { actions?.openPicture(image, spot) }
+                if !image.sticker { actions?.view([.picture(image)], spot) }
             }
         }
     }
@@ -71,8 +71,10 @@ struct RemotePicture: View {
     let label: String
     var blurhash: String?
     var spot: PictureSpot?
+    var tile = false
     let onClick: () -> Void
     @Environment(\.pictures) private var pictures
+    @Environment(\.messageMenu) private var menu
     @Environment(\.displayScale) private var scale
     @Environment(\.preferences) private var preferences
 
@@ -82,6 +84,9 @@ struct RemotePicture: View {
             if let pictures {
                 Loaded(store: pictures, media: media, variant: thumbnail, width: pixels) { slot in
                     shown(slot)
+                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                        .clipped()
+                        .contentShape(Rectangle())
                         .messageTap(slot.failed ? "Try again" : "Open") {
                             if slot.failed { pictures.retry(media, thumbnail, width: pixels) } else {
                                 spot?.picture = slot.picture
@@ -91,13 +96,14 @@ struct RemotePicture: View {
                 }
             }
         }
-        .frame(width: width, height: width / ratio)
-        .clipShape(Shapes.small)
+        .frame(width: tile ? nil : width, height: tile ? nil : width / ratio)
+        .clipShape(tile ? AnyShape(Rectangle()) : AnyShape(Shapes.small))
         .opacity(spot?.lent == media.key ? 0 : 1)
         .background { if let spot { SpotMark(spot: spot, key: media.key) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
-        .accessibilityAddTraits(.isImage)
+        .accessibilityAddTraits(tile ? [.isImage, .isButton] : .isImage)
+        .accessibilityActions { if tile, let menu { Button(menuLabel, action: menu) } }
     }
 
     @ViewBuilder private func shown(_ slot: PictureSlot) -> some View {
@@ -113,7 +119,7 @@ struct RemotePicture: View {
                 if width < smallestText {
                     Glyph(Icons.alertCircle, color: Palette.muted)
                 } else {
-                    KithText("Couldn't load this picture. Tap to try again.", style: .label)
+                    KithText("Couldn't load this image. Tap to try again.", style: .label)
                         .padding(Sizes.gap)
                 }
             }
@@ -152,24 +158,8 @@ struct VideoAttachment: View {
 
     var body: some View {
         Fitted(width: video.width, height: video.height) { width, ratio in
-            let open: () -> Void = { actions?.playVideo(video.media, video.name) }
-            ZStack {
-                if let poster = video.poster {
-                    RemotePicture(
-                        media: poster, thumbnail: true, width: width, ratio: ratio,
-                        label: "Video, \(video.name)", onClick: open
-                    )
-                } else {
-                    Palette.surface
-                        .frame(width: width, height: width / ratio)
-                        .clipShape(Shapes.small)
-                        .messageTap("Play", onTap: open)
-                        .accessibilityLabel("Video, \(video.name)")
-                }
-                Glyph(Icons.play, color: Palette.textBright)
-                    .frame(width: playSize, height: playSize)
-                    .background(Palette.scrim, in: Shapes.panel)
-                    .allowsHitTesting(false)
+            VideoPoster(video: video, width: width, ratio: ratio, label: "Video, \(video.name)") {
+                actions?.view([.video(video)])
             }
             .overlay(alignment: .bottomTrailing) {
                 if let duration = video.durationMs {
@@ -180,6 +170,36 @@ struct VideoAttachment: View {
                         .allowsHitTesting(false)
                 }
             }
+        }
+    }
+}
+
+struct VideoPoster: View {
+    let video: Video
+    let width: CGFloat
+    let ratio: CGFloat
+    let label: String
+    var tile = false
+    let onClick: () -> Void
+
+    var body: some View {
+        ZStack {
+            if let poster = video.poster {
+                RemotePicture(
+                    media: poster, thumbnail: true, width: width, ratio: ratio,
+                    label: label, tile: tile, onClick: onClick
+                )
+            } else {
+                Palette.surface
+                    .frame(width: tile ? nil : width, height: tile ? nil : width / ratio)
+                    .clipShape(tile ? AnyShape(Rectangle()) : AnyShape(Shapes.small))
+                    .messageTap("Play", onTap: onClick)
+                    .accessibilityLabel(label)
+            }
+            Glyph(Icons.play, color: Palette.textBright)
+                .frame(width: playSize, height: playSize)
+                .background(Palette.scrim, in: Shapes.panel)
+                .allowsHitTesting(false)
         }
     }
 }

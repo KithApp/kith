@@ -1,7 +1,7 @@
 use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*, px, rgb};
 use kith_core::{
-    CommandAction, MembershipChange, Moderation, ProfileCommand, ServerCommand, SlashCommand,
-    command_query, matching_commands,
+    CommandAction, MembershipChange, Moderation, ProfileCommand, SUGGESTION_LIMIT, ServerCommand,
+    SlashCommand, command_query, matching_commands,
 };
 
 use crate::{emoji::Completion, theme};
@@ -11,6 +11,7 @@ use super::{
     mention::Suggestion,
     menu::{Confirm, ConfirmAction},
     reason::Ask,
+    rights::Right,
 };
 
 pub fn render_command(command: &SlashCommand) -> [AnyElement; 2] {
@@ -38,10 +39,35 @@ pub fn render_command(command: &SlashCommand) -> [AnyElement; 2] {
     ]
 }
 
+fn needed(command: &str) -> Option<Right> {
+    Some(match command {
+        "poll" => |rights| rights.send_polls,
+        "topic" => |rights| rights.set_topic,
+        "invite" => |rights| rights.invite,
+        "kick" => |rights| rights.kick,
+        "ban" => |rights| rights.ban,
+        "unban" => |rights| rights.unban,
+        _ => return None,
+    })
+}
+
 impl ChatView {
+    fn may_use(&self, command: &str) -> bool {
+        needed(command).is_none_or(|right| self.may_here(right))
+    }
+
+    pub fn may_run(&self, body: &str) -> bool {
+        let name = body.split_whitespace().next().unwrap_or_default();
+        self.may_use(name.trim_start_matches('/'))
+    }
+
     pub fn command_completion(&self, text: &str, cursor: usize) -> Option<Completion<Suggestion>> {
         let (range, query) = command_query(text, cursor)?;
-        let items: Vec<Suggestion> = matching_commands(query).map(Suggestion::Command).collect();
+        let items: Vec<Suggestion> = matching_commands(query)
+            .filter(|command| self.may_use(command.name))
+            .take(SUGGESTION_LIMIT)
+            .map(Suggestion::Command)
+            .collect();
         (!items.is_empty()).then(|| Completion {
             range,
             items,

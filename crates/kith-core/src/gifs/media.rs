@@ -17,7 +17,7 @@ use matrix_sdk::{
     },
 };
 
-use crate::{Error, MediaRef, media};
+use crate::{Error, MediaRef, media, personal_data};
 
 use super::{Gif, ImportFailure, disk, uploads::Uploads};
 
@@ -140,6 +140,7 @@ pub(super) async fn send(
             }
         }
     };
+    let bytes = personal_data::cleaned(bytes, SEND_ACTION).await?;
     let mime_type: mime::Mime = image_type(&bytes)
         .and_then(|name| name.parse().ok())
         .ok_or_else(|| failed("it is not an image"))?;
@@ -202,8 +203,8 @@ pub(super) async fn rehost(
             failure = ImportFailure::NotAnImage;
             continue;
         };
-        match client.media().upload(&mime_type, bytes, None).await {
-            Ok(response) => return Ok(response.content_uri),
+        match media::store(client, &mime_type, bytes, "upload the GIF").await {
+            Ok(stored) => return Ok(stored.url),
             Err(_) => failure = ImportFailure::Upload,
         }
     }

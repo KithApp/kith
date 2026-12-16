@@ -21,7 +21,7 @@ struct SidebarItem: View {
         case .inbox:
             PageRow(icon: Icons.bellOutline, label: "Inbox", bright: false, note: "") { actions.open(row) }
         case .devices(let unread):
-            PageRow(icon: Icons.device, label: myDevices, bright: unread, note: unread ? unreadDot : "") {
+            PageRow(icon: Icons.send, label: myDevices, bright: unread, note: unread ? unreadDot : "") {
                 actions.open(row)
             }
         case .invites(let count):

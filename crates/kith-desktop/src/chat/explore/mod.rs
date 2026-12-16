@@ -73,7 +73,11 @@ impl ExploreRow {
         Self {
             address: join_address(&room, server),
             joined: joined.contains(&*room.id),
-            avatar: Avatar::new(&room.id, room.avatar.clone()),
+            avatar: if room.is_space {
+                Avatar::space(&room.name, room.avatar.clone())
+            } else {
+                Avatar::new(&room.id, room.avatar.clone())
+            },
             name: room.name.into(),
             alias: room.alias.map(SharedString::from),
             topic: (!room.topic.trim().is_empty()).then(|| room.topic.trim().to_string().into()),

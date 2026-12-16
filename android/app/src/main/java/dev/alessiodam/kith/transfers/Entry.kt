@@ -2,6 +2,7 @@ package dev.alessiodam.kith.transfers
 
 import android.net.Uri
 import androidx.compose.runtime.Immutable
+import dev.alessiodam.kith.chat.Turn
 import dev.alessiodam.kith.chat.sizeLabel
 import dev.alessiodam.kith.core.Transfer
 import dev.alessiodam.kith.core.TransferStage
@@ -32,6 +33,9 @@ data class Entry(
         }
     val ended get() = !working && transfer.stage != TransferStage.Offered
 }
+
+fun Entry.turn(own: String) =
+    Turn(if (transfer.incoming) transfer.userId else own, transfer.atMs)
 
 enum class TransferAction(val label: String) {
     Save("Save"),
@@ -89,10 +93,11 @@ fun statusOf(entry: Entry, toSelf: Boolean, person: String): TransferStatus {
             if (transfer.size == 0uL) 0f else stage.done.toFloat() / transfer.size.toFloat(),
         )
         is TransferStage.Finished -> if (transfer.incoming) savedStatus(entry.saving) else TransferStatus("Received")
-        TransferStage.Declined -> TransferStatus("$name declined the file.")
+        TransferStage.Declined ->
+            TransferStatus(if (transfer.incoming) "You declined this file" else "$name declined this file")
         TransferStage.Cancelled -> TransferStatus("Cancelled")
         TransferStage.Expired -> TransferStatus(
-            "$name did not answer." + if (toSelf) "" else " Send the file in the chat instead.",
+            "No answer from $name." + if (toSelf) "" else " Upload the file instead.",
         )
         is TransferStage.Failed -> TransferStatus(stage.value, failed = true)
     }

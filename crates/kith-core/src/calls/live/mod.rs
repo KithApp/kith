@@ -1,4 +1,9 @@
+mod audio;
+mod commands;
+mod events;
+mod finding;
 mod keys;
+mod listening;
 mod moving;
 mod roster;
 mod sounds;
@@ -9,10 +14,6 @@ use std::{
 };
 
 use futures_util::future;
-use livekit::{
-    ConnectionState, RoomEvent,
-    prelude::{ParticipantIdentity, RemoteTrack, TrackKind, TrackSource},
-};
 use matrix_sdk::Room;
 use rustc_hash::{FxHashMap, FxHashSet};
 use tokio::sync::{
@@ -22,7 +23,7 @@ use tokio::sync::{
 };
 
 use crate::{
-    Error, Event,
+    Event,
     soundboard::{Files, Limits},
 };
 
@@ -30,21 +31,21 @@ use super::{
     Arrival, Call, CallCommand,
     audio::CallAudio,
     deafened::Deafened,
-    devices::Direction,
+    encryption::CallEncryption,
     handoff::{self, Move},
-    join::{Joined, join, livekit_url},
-    legacy::{self, Legacy},
+    join::{Joined, join},
+    legacy::{self, Legacy, NOT_MUTED},
     live_video::{Camera, CameraChoice, RemoteVideo},
     local_video::CaptureEnded,
-    members::{members_by_identity, memberships},
+    members::{announced, members_by_identity, memberships_of},
     membership::Membership,
-    screen,
     sharing::Sharing,
     state::{CallConnection, CallState, LiveMember, MediaEncryption},
-    volumes::{self, Sound},
 };
 
+use finding::{OVER, find_server, own_identity};
 use keys::next_key;
+use listening::Listening;
 use sounds::Loaded;
 
 const UNKNOWN_NAME: &str = "Someone";
@@ -55,12 +56,18 @@ enum Timer {
     RetryKeys,
     RefreshMembership,
     StopMoving,
+    MemberExpired,
+    ListenAgain(String),
     SoundOver(String),
     PreviewOver(u32),
 }
 
 pub(super) struct Live {
     pub joined: Joined,
+    listening: Listening,
+    own: String,
+    other_names: FxHashMap<String, String>,
+    next_expiry: Option<Instant>,
     pub state: CallState,
     sent: Option<CallState>,
     pub members: FxHashMap<String, LiveMember>,
@@ -94,7 +101,7 @@ pub(crate) async fn run(
     previous: Option<Call>,
     legacy: Legacy,
     mut commands: UnboundedReceiver<CallCommand>,
-    leave: oneshot::Receiver<()>,
+    mut leave: oneshot::Receiver<()>,
     events: UnboundedSender<Event>,
 ) {
     if let Some(previous) = previous {
@@ -108,27 +115,39 @@ pub(crate) async fn run(
         ..CallState::connecting(room.room_id().as_str().into())
     };
     let _ = events.send(Event::Call(Some(state.clone())));
-    let url = match livekit_url(&room.client()).await {
-        Ok(url) => url,
-        Err(_) if legacy::is_direct_call(&room) => {
-            return legacy.call(room, commands, leave).await;
-        }
-        Err(error) => {
-            let _ = events.send(Event::Failed(error));
+    let direct = !quiet && legacy::is_direct_call(&room);
+    let found = tokio::select! {
+        biased;
+        _ = &mut leave => {
             let _ = events.send(Event::Call(None));
             return;
         }
+        found = find_server(&room, arrival, direct) => found,
     };
     let (lost, mut lost_devices) = mpsc::unbounded_channel();
-    let audio = CallAudio::new(lost);
-    let (mut joined, mut room_events, warning) = match join(room.clone(), url, audio, quiet).await {
-        Ok(joined) => joined,
+    let joined = match found {
+        Ok((servers, access)) => {
+            let audio = CallAudio::new(lost);
+            join(room.clone(), servers, access, audio, quiet, &mut leave).await
+        }
+        Err(error) => Err(error),
+    };
+    let (mut joined, mut room_events, warning) = match joined {
+        Ok(Some(joined)) => joined,
+        Ok(None) => {
+            let _ = events.send(Event::Call(None));
+            return;
+        }
+        Err(error) if direct && error.reason() != Some(OVER) => {
+            return legacy.call(room, NOT_MUTED, commands, leave).await;
+        }
         Err(error) => {
             let _ = events.send(Event::Failed(error));
             let _ = events.send(Event::Call(None));
             return;
         }
     };
+    legacy.joined(room.room_id().as_str());
     if let Some(warning) = warning {
         let _ = events.send(Event::Failed(warning));
     }
@@ -139,7 +158,16 @@ pub(crate) async fn run(
     let (captures_ended, mut ended) = mpsc::unbounded_channel();
     let (loaded, mut sounds) = mpsc::unbounded_channel();
     let (timers, mut timer_events) = mpsc::unbounded_channel();
-    let memberships = memberships(&room).await;
+    let (updates, mut heard) = mpsc::unbounded_channel();
+    let members = announced(&room).await;
+    let memberships = memberships_of(&members);
+    let listening = Listening::new(
+        joined.servers.clone(),
+        joined.access.transport.clone(),
+        joined.access.url.clone(),
+        joined.encryption.as_ref().map(CallEncryption::options),
+        updates,
+    );
     let mut live = Live {
         state: CallState {
             connection: CallConnection::Connected,
@@ -150,6 +178,10 @@ pub(crate) async fn run(
         },
         joined,
         sent: None,
+        listening,
+        own: own_identity(&room),
+        other_names: FxHashMap::default(),
+        next_expiry: None,
         members: members_by_identity(&room, &memberships).await,
         memberships,
         known_leave,
@@ -174,12 +206,14 @@ pub(crate) async fn run(
         timers,
         key_retries: KEY_RETRIES,
     };
+    let mut switched = false;
     until_left(
         async {
             live.schedule_refresh();
             live.refresh_members().await;
             live.distribute_keys().await;
             let mut declines = live.ring(&legacy).await;
+            let mut switches = legacy.switches();
             if arrival == Arrival::Moving {
                 live.start_moving().await;
             }
@@ -216,13 +250,25 @@ pub(crate) async fn run(
                         live.declined().await;
                         break;
                     }
+                    Some(()) = switches.recv(), if live.is_alone() => {
+                        switched = true;
+                        break;
+                    }
+                    Some((address, update)) = heard.recv() => live.heard(address, update).await,
                 }
             }
         },
-        leave,
+        &mut leave,
     )
     .await;
-    live.finish().await;
+    let sound = (live.state.muted, live.state.deafened);
+    if switched {
+        live.close(heard).await;
+        legacy.call(room, sound, commands, leave).await;
+    } else {
+        let _ = live.events.send(Event::Call(None));
+        live.close(heard).await;
+    }
 }
 
 fn may_send_sounds(joined: &Joined) -> bool {
@@ -242,198 +288,6 @@ pub(super) async fn until_left(work: impl Future<Output = ()>, leave: impl Futur
 }
 
 impl Live {
-    async fn handle(&mut self, event: RoomEvent) -> bool {
-        self.deafened.follow(&event);
-        match event {
-            RoomEvent::ParticipantActive(participant) => {
-                if self.state.deafened {
-                    self.tell_deafened(vec![participant.identity()]).await;
-                }
-                return true;
-            }
-            RoomEvent::Reconnected => {
-                self.tell_deafened(Vec::new()).await;
-                return true;
-            }
-            RoomEvent::ParticipantConnected(participant) => {
-                if !self.members.contains_key(participant.identity().as_str()) {
-                    self.refresh_members().await;
-                }
-            }
-            RoomEvent::ParticipantDisconnected(_)
-            | RoomEvent::TrackMuted { .. }
-            | RoomEvent::TrackUnmuted { .. }
-            | RoomEvent::TrackPublished { .. }
-            | RoomEvent::TrackUnpublished { .. } => {}
-            RoomEvent::DataReceived {
-                payload,
-                topic,
-                participant,
-                ..
-            } => self.sound_received(topic.as_deref(), &payload, participant.as_ref()),
-            RoomEvent::ActiveSpeakersChanged { speakers } => {
-                self.speaking = speakers
-                    .iter()
-                    .map(|speaker| speaker.identity().0)
-                    .collect();
-            }
-            RoomEvent::E2eeStateChanged { participant, state } => {
-                self.encryption_states
-                    .insert(participant.identity().0, state.into());
-            }
-            RoomEvent::LocalTrackPublished { .. } => {
-                if let Some(encryption) = &self.joined.encryption {
-                    encryption.apply(&self.joined.livekit);
-                }
-                return true;
-            }
-            RoomEvent::TrackSubscribed {
-                track,
-                publication,
-                participant,
-            } => match track {
-                RemoteTrack::Audio(track) => {
-                    let gain = self.gain(&participant.identity(), publication.source());
-                    publication.set_enabled(!self.state.deafened && gain > 0.0);
-                    let id = track.sid().as_str().into();
-                    self.joined.audio.play(id, track.rtc_track(), gain);
-                }
-                RemoteTrack::Video(track) => self.add_video(track, publication, &participant),
-            },
-            RoomEvent::TrackUnsubscribed {
-                track, publication, ..
-            } => match track {
-                RemoteTrack::Audio(track) => self.joined.audio.stop_playing(track.sid().as_str()),
-                RemoteTrack::Video(_) => self.remove_video(&publication.sid()),
-            },
-            RoomEvent::ConnectionStateChanged(state) => {
-                self.state.connection = match state {
-                    ConnectionState::Connected => CallConnection::Connected,
-                    ConnectionState::Reconnecting => CallConnection::Reconnecting,
-                    ConnectionState::Disconnected => return false,
-                }
-            }
-            RoomEvent::Disconnected { .. } => return false,
-            _ => return true,
-        }
-        self.emit();
-        true
-    }
-
-    async fn apply(&mut self, command: CallCommand) {
-        match command {
-            CallCommand::Leave | CallCommand::MovedAway(_) => return,
-            CallCommand::PreviewSound(samples) => return self.preview_sound(samples),
-            CallCommand::PlaySound(sound) => self.play_sound(&sound).await,
-            CallCommand::SetMuted(muted) if self.moving.is_some() => {
-                self.choose_sound(muted, false);
-                return;
-            }
-            CallCommand::SetDeafened(deafened) if self.moving.is_some() => {
-                self.choose_sound(false, deafened);
-                return;
-            }
-            CallCommand::SetMuted(muted) => {
-                self.state.muted = muted || !self.joined.audio.has_input();
-                self.apply_microphone();
-            }
-            CallCommand::SetDeafened(deafened) => {
-                self.state.deafened = deafened;
-                self.apply_volumes();
-                self.apply_microphone();
-                self.tell_deafened(Vec::new()).await;
-            }
-            CallCommand::SetCamera(on) => self.set_camera(on).await,
-            CallCommand::SetScreenShare(settings) => self.set_screen_share(settings).await,
-            CallCommand::LoadShareOptions => {
-                let events = self.events.clone();
-                tokio::task::spawn_blocking(move || {
-                    let _ = events.send(Event::ShareOptions(screen::options()));
-                });
-                return;
-            }
-            CallCommand::FollowDevices => {
-                let opened = self.joined.audio.follow_choice().await;
-                self.follow_camera().await;
-                self.audio_changed(opened);
-                return;
-            }
-            CallCommand::FollowVolumes => {
-                self.apply_volumes();
-                return;
-            }
-            CallCommand::WatchStream { device, watch } => {
-                if watch {
-                    self.watched.insert(device.to_string());
-                } else {
-                    self.watched.remove(&*device);
-                }
-                self.apply_videos();
-                self.apply_volumes();
-            }
-            CallCommand::ShowVideo(show) => {
-                self.show_video = show;
-                self.apply_videos();
-                if let Some(camera) = &self.camera {
-                    camera.preview.feed.set_paused(!show);
-                }
-                if let Some(sharing) = &self.screen {
-                    sharing.preview.feed.set_paused(!show);
-                }
-                return;
-            }
-        }
-        self.emit();
-    }
-
-    fn gain(&self, identity: &ParticipantIdentity, source: TrackSource) -> f32 {
-        let sound = match source {
-            TrackSource::ScreenshareAudio if !self.watched.contains(identity.as_str()) => {
-                return 0.0;
-            }
-            TrackSource::ScreenshareAudio => Sound::Stream,
-            _ => Sound::Voice,
-        };
-        volumes::gain(&self.member(identity).user_id, sound)
-    }
-
-    pub(super) fn apply_volumes(&self) {
-        self.apply_sound_volumes();
-        for participant in self.joined.livekit.remote_participants().values() {
-            for (sid, publication) in participant.track_publications() {
-                if publication.kind() == TrackKind::Audio {
-                    let gain = self.gain(&participant.identity(), publication.source());
-                    self.joined.audio.set_gain(sid.as_str(), gain);
-                    publication.set_enabled(!self.state.deafened && gain > 0.0);
-                }
-            }
-        }
-    }
-
-    fn apply_microphone(&self) {
-        let muted = self.state.muted || self.state.deafened;
-        self.joined.audio.set_muted(muted);
-        if muted {
-            self.joined.microphone.mute();
-        } else {
-            self.joined.microphone.unmute();
-        }
-    }
-
-    async fn reopen(&mut self, direction: Direction) {
-        let opened = self.joined.audio.open(direction).await;
-        self.audio_changed(opened);
-    }
-
-    fn audio_changed(&mut self, opened: Result<(), Error>) {
-        if let Err(error) = opened {
-            let _ = self.events.send(Event::Failed(error));
-        }
-        self.state.muted |= !self.joined.audio.has_input();
-        self.apply_microphone();
-        self.emit();
-    }
-
     fn schedule(&self, delay: Duration, timer: Timer) {
         let timers = self.timers.clone();
         tokio::spawn(async move {
@@ -453,6 +307,11 @@ impl Live {
             Timer::RetryKeys => self.distribute_keys().await,
             Timer::PreviewOver(preview) => self.preview_over(preview),
             Timer::SoundOver(identity) => self.sound_over(identity),
+            Timer::MemberExpired => {
+                self.next_expiry = None;
+                self.refresh_members().await;
+            }
+            Timer::ListenAgain(address) => self.listen_again(&address),
             Timer::StopMoving => self.stop_moving(Some(handoff::stayed())).await,
             Timer::RefreshMembership => {
                 self.announce_again().await;
@@ -461,7 +320,7 @@ impl Live {
         }
     }
 
-    async fn finish(mut self) {
+    async fn close(mut self, heard: UnboundedReceiver<(String, listening::Update)>) {
         self.videos.clear();
         if let Some(camera) = &self.camera {
             camera.video.captured.end();
@@ -470,7 +329,6 @@ impl Live {
         if let Some(sharing) = &self.screen {
             sharing.end_capture();
         }
-        let _ = self.events.send(Event::Call(None));
         let livekit = &self.joined.livekit;
         let (camera, screen) = (self.camera.take(), self.screen.take());
         future::join(
@@ -486,7 +344,8 @@ impl Live {
             },
         )
         .await;
-        if let Err(error) = self.joined.leave().await {
+        let (_, left) = future::join(self.listening.close(heard), self.joined.leave()).await;
+        if let Err(error) = left {
             let _ = self.events.send(Event::Failed(error));
         }
     }

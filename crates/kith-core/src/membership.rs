@@ -22,6 +22,7 @@ use crate::{
     links::parse_address,
     privacy,
     room::knock,
+    rooms,
     server::server_rooms,
     thread_mentions::ThreadMentions,
 };
@@ -227,7 +228,7 @@ async fn join(
     };
     wait_for_echo(client, &response.room_id).await;
     if direct_invite && let Some(room) = client.get_room(&response.room_id) {
-        let _ = room.set_is_direct(true).await;
+        let _ = rooms::mark_direct(&room).await;
     }
     Ok(response.room_id.as_str().into())
 }

@@ -34,8 +34,15 @@ impl ChatView {
     pub fn show_invites(&mut self, cx: &mut Context<Self>) {
         self.leave_pages();
         self.close_room();
-        self.page = Some(Page::Invites);
+        self.show_page(Some(Page::Invites));
         cx.notify();
+    }
+
+    pub fn show_page(&mut self, page: Option<Page>) {
+        if self.page == Some(Page::Inbox) && page != self.page {
+            self.close_inbox();
+        }
+        self.page = page;
     }
 
     pub fn shown_page(&self) -> Option<Page> {

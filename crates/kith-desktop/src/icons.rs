@@ -63,6 +63,7 @@ pub const BELL_RING: Icon = Icon("\u{f009e}");
 pub const BELL_BADGE: Icon = Icon("\u{f116b}");
 pub const LOCK: Icon = Icon("\u{f033e}");
 pub const SHIELD_LOCK: Icon = Icon("\u{f099d}");
+pub const CALENDAR: Icon = Icon("\u{f00ed}");
 pub const KEY: Icon = Icon("\u{f0306}");
 pub const LOG_OUT: Icon = Icon("\u{f0343}");
 pub const CLOSE: Icon = Icon("\u{f0156}");

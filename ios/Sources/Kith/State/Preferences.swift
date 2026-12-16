@@ -4,6 +4,7 @@ struct Choices: Codable, Equatable {
     var notifications = true
     var readReceipts = true
     var typingNotices = true
+    var alwaysRemovesLocation = false
     var hidesAddress = false
     var hidesAddressInCalls = false
     var sharesReports: Bool?
@@ -11,8 +12,10 @@ struct Choices: Codable, Equatable {
     var clock24h = usesClock24h
     var compact = false
     var showAvatars = true
+    var roundAvatars = false
     var animateGifs = true
     var animations = true
+    var muteSounds = true
     var showUnjoinedRooms = true
     var hideMutedRooms = false
     var linkPreviews = true
@@ -37,6 +40,7 @@ extension Choices {
         read(.notifications, \.notifications)
         read(.readReceipts, \.readReceipts)
         read(.typingNotices, \.typingNotices)
+        read(.alwaysRemovesLocation, \.alwaysRemovesLocation)
         read(.hidesAddress, \.hidesAddress)
         read(.hidesAddressInCalls, \.hidesAddressInCalls)
         sharesReports = try? saved.decodeIfPresent(Bool.self, forKey: .sharesReports)
@@ -44,8 +48,10 @@ extension Choices {
         read(.clock24h, \.clock24h)
         read(.compact, \.compact)
         read(.showAvatars, \.showAvatars)
+        read(.roundAvatars, \.roundAvatars)
         read(.animateGifs, \.animateGifs)
         read(.animations, \.animations)
+        read(.muteSounds, \.muteSounds)
         read(.showUnjoinedRooms, \.showUnjoinedRooms)
         read(.hideMutedRooms, \.hideMutedRooms)
         read(.linkPreviews, \.linkPreviews)

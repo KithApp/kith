@@ -23,9 +23,11 @@ mod screen;
 mod screen_audio;
 #[cfg(target_os = "linux")]
 mod screencopy;
+mod servers;
 mod share;
 mod sharing;
 mod state;
+mod transport;
 mod video;
 mod volumes;
 
@@ -45,6 +47,7 @@ use tokio::{
 
 use crate::{Error, Event};
 
+pub(crate) use announce::may_be_sticky;
 pub use audio::settings::{DEFAULT_VOLUME, MAX_VOLUME};
 pub(crate) use audio::{CHANNELS, SAMPLE_RATE};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -56,9 +59,10 @@ pub use elsewhere::CallElsewhere;
 pub(crate) use elsewhere::find as find_elsewhere;
 pub(crate) use handoff::{Arrival, Departure, watch as watch_moves};
 pub use legacy::IncomingCall;
-pub(crate) use legacy::Legacy;
-pub(crate) use legacy::{ice_servers, offers_hiding, offers_relay, random_id, set_hides_address};
-pub(crate) use members::members_by_room;
+pub(crate) use legacy::{Legacy, is_direct_call};
+pub(crate) use legacy::{Note, Relays, ice_servers, offers_relay, random_id, set_hides_address};
+pub(crate) use members::{Expiries, members_by_room};
+pub(crate) use membership::STICKY_MEMBER_EVENT_TYPE;
 pub use share::{
     AudioApp, BITRATE_720P, BITRATE_1080P, BITRATE_1440P, BITRATE_SOURCE, ScreenShare, ShareAudio,
     ShareFrameRate, ShareOptions, ShareResolution, ShareSettings, ShareSource,

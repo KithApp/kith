@@ -119,7 +119,7 @@ struct SoundSheet: View {
                     volumes.change(userId, next)
                 }
             }
-            VolumeRow(label: "Soundboard", value: Int(person.soundboard), onSettled: { volumes.save(userId) }) {
+            VolumeRow(label: "Soundboard volume", value: Int(person.soundboard), onSettled: { volumes.save(userId) }) {
                 var next = volumes.of(userId)
                 next.soundboard = UInt32($0)
                 volumes.change(userId, next)

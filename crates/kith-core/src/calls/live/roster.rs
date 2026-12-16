@@ -1,6 +1,6 @@
-use std::iter;
+use std::{iter, time::Instant};
 
-use livekit::prelude::{ParticipantIdentity, RemoteParticipant};
+use livekit::prelude::{ParticipantIdentity, RemoteParticipant, TrackSource};
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 
 use crate::{
@@ -8,21 +8,27 @@ use crate::{
     calls::{
         deafened,
         legacy::Legacy,
-        members::{live_member, members_by_identity, memberships, other_member},
-        membership::Membership,
+        members::{
+            announced, live_member, members_by_identity, memberships_of, next_expiry, other_member,
+        },
+        membership::{Announced, Membership},
         state::{LiveMember, LiveParticipant, Media, MediaEncryption, participants},
     },
 };
 
 use super::{KEY_RETRIES, Live, Timer};
 
-fn media(participant: &RemoteParticipant) -> Media {
-    Media::of(
-        participant
-            .track_publications()
-            .values()
-            .map(|publication| (publication.source(), publication.is_muted())),
-    )
+pub(super) struct Remote {
+    pub identity: String,
+    pub tracks: Vec<(TrackSource, bool)>,
+    pub deafened: bool,
+}
+
+fn tracks(participant: &RemoteParticipant) -> impl Iterator<Item = (TrackSource, bool)> {
+    participant
+        .track_publications()
+        .into_values()
+        .map(|publication| (publication.source(), publication.is_muted()))
 }
 
 impl Live {
@@ -39,7 +45,10 @@ impl Live {
         if removed {
             self.announce_again().await;
         }
-        let memberships = memberships(&self.joined.room).await;
+        let announced = announced(&self.joined.room).await;
+        self.follow_servers(&announced);
+        self.follow_expiry(&announced);
+        let memberships = memberships_of(&announced);
         if memberships == self.memberships {
             return;
         }
@@ -58,6 +67,17 @@ impl Live {
         self.distribute_keys().await;
         self.follow_move().await;
         self.emit();
+    }
+
+    fn follow_expiry(&mut self, announced: &[Announced]) {
+        let Some(left) = next_expiry(announced) else {
+            return;
+        };
+        let expiry = Instant::now() + left;
+        if self.next_expiry.is_none_or(|next| expiry < next) {
+            self.next_expiry = Some(expiry);
+            self.schedule(left, Timer::MemberExpired);
+        }
     }
 
     pub(super) fn schedule_refresh(&self) {
@@ -100,6 +120,33 @@ impl Live {
         }
     }
 
+    // Who speaks on one call server and listens on another is connected to both.
+    pub(super) fn remotes(&self) -> Vec<Remote> {
+        let mut remotes: Vec<Remote> = Vec::new();
+        for participant in self
+            .rooms()
+            .flat_map(|livekit| livekit.remote_participants().into_values())
+        {
+            let identity = self.known(&participant.identity());
+            let deafened = self.deafened.contains(participant.identity().as_str());
+            match remotes
+                .iter_mut()
+                .find(|remote| remote.identity == identity)
+            {
+                Some(remote) => {
+                    remote.tracks.extend(tracks(&participant));
+                    remote.deafened |= deafened;
+                }
+                None => remotes.push(Remote {
+                    identity,
+                    tracks: tracks(&participant).collect(),
+                    deafened,
+                }),
+            }
+        }
+        remotes
+    }
+
     pub(crate) fn emit(&mut self) {
         self.copy_moved_sound();
         let encryption = self.joined.encryption.as_ref();
@@ -108,24 +155,19 @@ impl Live {
         } else {
             MediaEncryption::Off
         };
-        let local = self.joined.livekit.local_participant().identity();
-        let remote: Vec<(ParticipantIdentity, Media, bool)> = self
-            .joined
-            .livekit
-            .remote_participants()
-            .values()
-            .map(|participant| {
-                (
-                    participant.identity(),
-                    media(participant),
-                    self.deafened.contains(participant.identity().as_str()),
-                )
+        let local = self.own.clone();
+        let remote: Vec<(String, Media, bool)> = self
+            .remotes()
+            .into_iter()
+            .map(|remote| {
+                let media = Media::of(remote.tracks.into_iter());
+                (remote.identity, media, remote.deafened)
             })
             .collect();
         self.watched.retain(|device| {
             remote
                 .iter()
-                .any(|(identity, media, _)| identity.as_str() == device && media.screen_share)
+                .any(|(identity, media, _)| identity == device && media.screen_share)
         });
         let own = LiveParticipant {
             identity: local.as_str(),
@@ -152,7 +194,13 @@ impl Live {
                 sound: self.sounding.get(identity.as_str()).cloned(),
             }
         }));
-        let participants = participants(live, &self.members, &self.speaking, &self.unknown_name);
+        let speaking = self
+            .speaking
+            .iter()
+            .chain(self.listening.speaking())
+            .cloned()
+            .collect();
+        let participants = participants(live, &self.members, &speaking, &self.unknown_name);
         self.state.participants = participants;
         self.state.key_index = encryption.map(|encryption| encryption.own_index());
         self.state.videos = self

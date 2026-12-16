@@ -56,7 +56,7 @@ fun SidebarItem(row: SidebarRow, view: RoomsView, actions: RoomsActions) {
             actions.open(row)
         }
         is SidebarRow.MyDevices -> PageRow(
-            Icons.Device,
+            Icons.Send,
             "My devices",
             row.unread,
             if (row.unread) UNREAD_DOT else "",

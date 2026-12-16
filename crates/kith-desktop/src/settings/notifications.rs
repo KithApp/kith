@@ -125,6 +125,7 @@ impl SettingsView {
                     }
                     keywords
                 }),
+                self.render_emails(cx),
             ],
         )
     }

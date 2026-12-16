@@ -6,15 +6,18 @@ mod summary;
 use std::sync::Arc;
 
 use gpui::{Context, FollowMode, ListAlignment, ListState, Subscription, Window, prelude::*, px};
-use kith_core::{ListChange, MessageId, ThreadCommand, ThreadEvent, TimelineItem};
+use kith_core::{
+    Applied, ListChange, ListFollower, ListKind, MessageId, PersonalDataChoice, PickedFile,
+    ThreadCommand, ThreadEvent, TimelineItem,
+};
 
 use crate::{input::TextInput, settings::Settings};
 
 use super::{
     ChatView,
-    attachments::{Pending, PendingFile},
+    attachments::Pending,
     player::Player,
-    timeline::{Growing, Row, extend_tail},
+    timeline::{Growing, Row, album_heads, extend_tail},
 };
 use composer::Slot;
 
@@ -28,6 +31,7 @@ const PLACEHOLDER: &str = "Reply in thread";
 pub struct Thread {
     root_id: Arc<str>,
     pub rows: Vec<Row>,
+    follow: ListFollower,
     pub list_state: ListState,
     loading: bool,
     reached_start: bool,
@@ -102,6 +106,7 @@ impl ChatView {
         self.thread = Some(Thread {
             root_id: root_id.clone(),
             rows: Vec::new(),
+            follow: ListFollower::default(),
             list_state,
             loading: true,
             reached_start: false,
@@ -223,17 +228,35 @@ impl ChatView {
         }
     }
 
-    pub fn send_file(&mut self, file: PendingFile, caption: Option<String>) {
-        let (source, details) = file;
+    pub fn send_file(
+        &mut self,
+        file: PickedFile,
+        choice: Option<PersonalDataChoice>,
+        caption: Option<String>,
+    ) {
+        let PickedFile { source, details } = file;
         if self.composing_in_thread() {
             self.client.thread(ThreadCommand::Upload {
                 source,
+                personal_data: choice,
                 caption,
                 mentions: Vec::new(),
                 details,
             });
         } else {
-            self.client.upload(source, caption, Vec::new(), details);
+            self.client
+                .upload(source, choice, caption, Vec::new(), details);
+        }
+    }
+
+    pub fn send_files_together(&self, files: Vec<PickedFile>, choice: Option<PersonalDataChoice>) {
+        if self.composing_in_thread() {
+            self.client.thread(ThreadCommand::UploadFiles {
+                files,
+                personal_data: choice,
+            });
+        } else {
+            self.client.upload_files(files, choice);
         }
     }
 
@@ -284,13 +307,26 @@ impl ChatView {
         let mut added = Vec::new();
         let mut tail = None;
         for change in changes {
-            let (range, count) = change
-                .map(|item| Row::new(item, &self.zone, clock_24h, &nicknames))
-                .apply(&mut thread.rows);
+            let change = change.map(|item| Row::new(item, &self.zone, clock_24h, &nicknames));
+            let (range, count) = match thread.follow.apply(change, &mut thread.rows) {
+                Applied::Changed(range, count) => (range, count),
+                Applied::Ignored => continue,
+                Applied::Broken => {
+                    self.client.list_broken(ListKind::Thread);
+                    continue;
+                }
+            };
             thread.list_state.splice(range.clone(), count);
             thread.growing.splice(&range, count);
             tail = extend_tail(tail, &range, count, thread.rows.len());
             added.push(THREAD_ROWS + range.start..THREAD_ROWS + range.start + count);
+        }
+        for range in &added {
+            let end = (range.end - THREAD_ROWS).min(thread.rows.len());
+            let start = (range.start - THREAD_ROWS).min(end);
+            for head in album_heads(&thread.rows, start..end) {
+                thread.list_state.remeasure_items(head..head + 1);
+            }
         }
         if let Some(tail) = tail {
             self.make_room(true, tail, cx);

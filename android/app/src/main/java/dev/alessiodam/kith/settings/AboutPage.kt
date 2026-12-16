@@ -49,12 +49,10 @@ fun AboutPage(state: AppState, back: () -> Unit) = SettingsPage(
     back,
 ) {
     val facts = facts(state)
+    Button("Copy all", { state.copy(report(facts)) })
+    Button("Report a bug", { state.openLink(NEW_BUG) }, kind = ButtonKind.Quiet)
+    Button("Source code", { state.openLink(SOURCE) }, kind = ButtonKind.Quiet)
     Group("This Kith") {
         facts.forEach { (label, value) -> ListRow(label, detail = value) }
-    }
-    Group("Found a bug?") {
-        Button("Copy all", { state.copy(report(facts)) })
-        Button("Report a bug", { state.openLink(NEW_BUG) }, kind = ButtonKind.Quiet)
-        Button("Source code", { state.openLink(SOURCE) }, kind = ButtonKind.Quiet)
     }
 }

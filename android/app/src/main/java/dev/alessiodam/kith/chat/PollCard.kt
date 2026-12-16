@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.core.MessageId
 import dev.alessiodam.kith.core.Poll
 import dev.alessiodam.kith.core.PollAnswer
+import dev.alessiodam.kith.core.RoomRights
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
@@ -38,10 +40,14 @@ fun chosenAfter(poll: Poll, tapped: PollAnswer): List<String>? {
     return chosen.takeIf { it.size <= poll.maxChoices.toInt().coerceAtLeast(1) }
 }
 
-fun pollFooter(poll: Poll): String {
+fun showsResults(poll: Poll, canVote: Boolean) =
+    poll.ended || poll.disclosed && (!canVote || poll.answers.any { it.mine })
+
+fun pollFooter(poll: Poll, canVote: Boolean): String {
     val votes = if (poll.voters == 1u) "1 vote" else "${poll.voters} votes"
     return votes + when {
         poll.ended -> ". The poll has ended."
+        !canVote -> if (poll.disclosed) "." else ". Results show when the poll ends."
         poll.answers.any { it.mine } -> ". Tap your answer again to take it back."
         poll.maxChoices > 1u -> ". Choose up to ${poll.maxChoices} answers."
         poll.disclosed -> ". Vote to see the results."
@@ -52,6 +58,7 @@ fun pollFooter(poll: Poll): String {
 @Composable
 fun PollCard(poll: Poll, id: MessageId, own: Boolean) {
     val actions = LocalChatActions.current
+    val canVote = actions.rights.allows(RoomRights::vote)
     Column(
         Modifier
             .padding(top = Sizes.Gap / 2)
@@ -66,10 +73,10 @@ fun PollCard(poll: Poll, id: MessageId, own: Boolean) {
             Glyph(Icons.Poll)
             Text(poll.question, style = LocalType.current.strong)
         }
-        poll.answers.forEach { Answer(poll, it, id) }
+        poll.answers.forEach { Answer(poll, it, id, canVote) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(pollFooter(poll), Modifier.weight(1f), style = LocalType.current.small)
-            if (own && !poll.ended) {
+            Text(pollFooter(poll, canVote), Modifier.weight(1f), style = LocalType.current.small)
+            if (own && !poll.ended && actions.rights.allows(RoomRights::endPolls)) {
                 TextLink("End poll", { actions.endPoll(id) })
             }
         }
@@ -77,15 +84,15 @@ fun PollCard(poll: Poll, id: MessageId, own: Boolean) {
 }
 
 @Composable
-private fun Answer(poll: Poll, answer: PollAnswer, id: MessageId) {
+private fun Answer(poll: Poll, answer: PollAnswer, id: MessageId, canVote: Boolean) {
     val actions = LocalChatActions.current
-    val results = poll.ended || poll.disclosed && poll.answers.any { it.mine }
+    val results = showsResults(poll, canVote)
     val total = poll.answers.sumOf { it.votes }
     val most = poll.answers.maxOf { it.votes }
     val leading = poll.ended && most > 0u && answer.votes == most
     val share = if (results && total > 0u) answer.votes.toFloat() / total.toFloat() else 0f
     val bar = if (answer.mine || leading) Palette.Selected else Palette.Line
-    val vote = chosenAfter(poll, answer).takeIf { !poll.ended }
+    val vote = chosenAfter(poll, answer).takeIf { !poll.ended && canVote }
     Row(
         Modifier
             .fillMaxWidth()
@@ -100,7 +107,11 @@ private fun Answer(poll: Poll, answer: PollAnswer, id: MessageId) {
         horizontalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (poll.maxChoices > 1u) CheckMark(answer.mine) else RadioMark(answer.mine)
+        when {
+            !canVote -> Unit
+            poll.maxChoices > 1u -> CheckMark(answer.mine)
+            else -> RadioMark(answer.mine)
+        }
         Text(
             answer.text,
             Modifier.weight(1f),

@@ -4,6 +4,7 @@ mod card;
 mod commands;
 mod compose;
 mod composer_bar;
+mod date;
 mod details;
 mod dialog;
 mod dock;
@@ -13,6 +14,7 @@ mod empty;
 mod encryption;
 mod explore;
 mod header;
+mod hidden_media;
 mod inbox;
 mod invites;
 mod join;
@@ -27,6 +29,7 @@ mod navigation;
 mod page;
 mod pane;
 mod peek;
+mod personal_data;
 mod picker;
 mod player;
 mod poll;
@@ -35,6 +38,7 @@ mod profile;
 mod quote;
 mod rail;
 mod reason;
+mod rights;
 mod rooms;
 mod scan;
 mod screen;
@@ -43,6 +47,7 @@ mod selection;
 mod server;
 mod side;
 mod sidebar;
+mod slides;
 mod spaces;
 mod switcher;
 mod thread;
@@ -63,7 +68,8 @@ use gpui::{
 };
 use jiff::tz::TimeZone;
 use kith_core::{
-    Channel, Client, Connection, Draft, MessageId, RecoveryStatus, RoomSummary, SpaceSummary,
+    Channel, Client, Connection, Draft, ListFollower, MessageId, PreviewLink, RecoveryStatus,
+    RoomSummary, SpaceSummary,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -84,7 +90,7 @@ use timeline::Row;
 pub use join::change_for;
 pub use media::size_label;
 pub use media_cache::image_format;
-pub use timeline::format_time;
+pub use timeline::{Start, format_time, side_time};
 
 const CONTEXT: &str = "Chat";
 const OVERDRAW: f32 = 800.0;
@@ -103,6 +109,7 @@ actions!(
         OpenJoin,
         ToggleSwitcher,
         FocusSearch,
+        JumpToDate,
         RecordVoice,
         MarkSpaceRead,
         CopySelection
@@ -121,6 +128,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-n", OpenJoin, Some(CONTEXT)),
         KeyBinding::new("ctrl-k", ToggleSwitcher, Some(CONTEXT)),
         KeyBinding::new("ctrl-f", FocusSearch, Some(CONTEXT)),
+        KeyBinding::new("ctrl-j", JumpToDate, Some(CONTEXT)),
         KeyBinding::new("ctrl-shift-r", RecordVoice, Some(CONTEXT)),
         KeyBinding::new("ctrl-up", EditLast, Some(CONTEXT)),
         KeyBinding::new("ctrl-c", CopySelection, Some(CONTEXT)),
@@ -128,12 +136,15 @@ pub fn bind_keys(cx: &mut App) {
     menu::bind_keys(cx);
     dock::bind_keys(cx);
     voice::bind_keys(cx);
+    inbox::bind_keys(cx);
+    slides::bind_keys(cx);
 }
 
 pub struct ChatView {
     client: Rc<Client>,
     user_id: SharedString,
     rooms: Vec<RoomSummary>,
+    rooms_follow: ListFollower,
     spaces: Vec<SpaceSummary>,
     raw_spaces: Vec<SpaceSummary>,
     adopted: navigation::Adopted,
@@ -154,6 +165,7 @@ pub struct ChatView {
     space_names: navigation::SpaceNames,
     open_room: Option<RoomSummary>,
     rows: Vec<Row>,
+    rows_follow: ListFollower,
     list_state: ListState,
     marks: timeline::Marks,
     focus: timeline::Focus,
@@ -173,7 +185,7 @@ pub struct ChatView {
     media: MediaCache,
     pending: Vec<attachments::Pending>,
     pending_counter: u64,
-    embeds: FxHashMap<SharedString, embed::EmbedState>,
+    embeds: FxHashMap<PreviewLink, embed::EmbedState>,
     viewer: Option<viewer::Viewer>,
     player: Option<player::Player>,
     screen: screen::Screen,
@@ -186,6 +198,7 @@ pub struct ChatView {
     members_wanted: bool,
     page: Option<invites::Page>,
     inbox: inbox::Inbox,
+    slides: Option<slides::Slides>,
     typing: Vec<Arc<str>>,
     typing_sent: Option<Instant>,
     join_dialog: Option<join::JoinDialog>,
@@ -197,7 +210,6 @@ pub struct ChatView {
     verification: Option<verification::VerificationView>,
     transfers_shape: u64,
     offers: navigation::Offers,
-    can_redact: bool,
     menu: Option<menu::ContextMenu>,
     pointed: Option<crate::emoji::CopySource>,
     add_menu: bool,
@@ -219,7 +231,9 @@ pub struct ChatView {
     menu_focus: FocusHandle,
     idle_focus: FocusHandle,
     confirm: Option<menu::Confirm>,
+    personal_question: Option<personal_data::PersonalQuestion>,
     reason: Option<reason::ReasonDialog>,
+    date: Option<date::DateDialog>,
     details: Option<details::Details>,
     card: Option<card::RoomCard>,
     peek: Option<peek::Peek>,
@@ -405,6 +419,7 @@ impl ChatView {
             client,
             user_id: user_id.into(),
             rooms: Vec::new(),
+            rooms_follow: ListFollower::default(),
             spaces: Vec::new(),
             raw_spaces: Vec::new(),
             adopted: Vec::new(),
@@ -433,6 +448,7 @@ impl ChatView {
             space_names: navigation::SpaceNames::default(),
             open_room: None,
             rows: Vec::new(),
+            rows_follow: ListFollower::default(),
             marks: timeline::Marks::default(),
             focus: timeline::Focus::default(),
             receipts: timeline::Receipts::default(),
@@ -465,7 +481,8 @@ impl ChatView {
             side: side::Side::default(),
             members_wanted: cx.global::<Settings>().show_members,
             page: None,
-            inbox: inbox::Inbox::new(),
+            inbox: inbox::Inbox::new(cx),
+            slides: None,
             typing: Vec::new(),
             typing_sent: None,
             join_dialog: None,
@@ -476,7 +493,6 @@ impl ChatView {
             verification: None,
             transfers_shape: 0,
             offers: navigation::Offers::default(),
-            can_redact: false,
             menu: None,
             pointed: None,
             add_menu: false,
@@ -496,6 +512,8 @@ impl ChatView {
             menu_focus: cx.focus_handle(),
             idle_focus: cx.focus_handle(),
             confirm: None,
+            personal_question: None,
+            date: None,
             reason: None,
             details: None,
             card: None,

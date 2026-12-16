@@ -14,7 +14,7 @@ struct RolePage: View {
             let title = roleOptions(roles).first { $0.level == level }?.name ?? "Level \(level)"
             let custom = roles.custom.first { $0.level == level }
             SettingsPage(title, hint: "Power level \(level)", onBack: back) {
-                if let custom, manages(roles), level < roles.ownLevel {
+                if let custom, state.may(\.setCustomRoles, in: model.id), level < roles.ownLevel {
                     ActionRow("Role name", detail: nil, action: "Rename") { rename(roles, custom) }
                     ActionRow("Delete role", detail: "People keep their power level.", action: "Delete", danger: true) {
                         save(roles.custom.filter { $0.level != level })
@@ -62,7 +62,10 @@ private struct PeopleWith: View {
     var body: some View {
         let people = model.ranked.filter { $0.powerLevel == level || level == adminLevel && $0.powerLevel > level }
         SettingsGroup("People with this role") {
-            if people.isEmpty { Note("Nobody yet. Give it to someone under Members.") }
+            if people.isEmpty {
+                let gives = state.may(\.setPowerLevels, in: model.id)
+                Note(gives ? "Nobody yet. Give it to someone under Members." : "Nobody yet.")
+            }
             ForEach(people.prefix(shownPeople), id: \.userId) { person in
                 let own = person.userId == state.rooms.view.own?.userId
                 let removable = canSetLevel(roles: roles, targetLevel: person.powerLevel, ownTarget: own, newLevel: memberLevel)
@@ -136,7 +139,8 @@ private struct PermissionRow: View {
             text.title,
             on: on,
             detail: spread.mixed ? "\(text.detail) Differs between rooms." : text.detail,
-            enabled: allowed
+            allowed: allowed,
+            states: ("Allowed", "Not allowed")
         ) { _ in
             guard let next else { return }
             if model.space {

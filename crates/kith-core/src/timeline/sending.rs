@@ -17,7 +17,8 @@ use matrix_sdk_ui::timeline::{Timeline, TimelineEventItemId};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    Emoji, Error, Event, MediaDetails, Mention, MessageId, Sticker, UploadSource,
+    Emoji, Error, Event, Mention, MessageId, PersonalDataChoice, PickedFile, Sticker,
+    albums::{self, AlbumMark},
     emoji::{self, PackLoader, stickers},
     media, mentions, threads,
 };
@@ -98,10 +99,11 @@ fn emote(message: MessageType) -> MessageType {
 pub(crate) async fn upload(
     timeline: Arc<Timeline>,
     packs: PackLoader,
-    source: UploadSource,
+    file: PickedFile,
+    choice: Option<PersonalDataChoice>,
     caption: Option<String>,
     mentions: Vec<Mention>,
-    details: Option<MediaDetails>,
+    mark: Option<AlbumMark>,
 ) -> Result<(), Error> {
     let caption = match caption.filter(|caption| !caption.trim().is_empty()) {
         Some(caption) => match compose(&timeline, &packs, &caption, &mentions).await {
@@ -110,7 +112,7 @@ pub(crate) async fn upload(
         },
         None => None,
     };
-    media::upload(&timeline, source, caption, details).await
+    media::upload(&timeline, file, choice, caption, mark).await
 }
 
 fn reaction_extra(emoji: &Emoji) -> Option<serde_json::Map<String, serde_json::Value>> {
@@ -212,16 +214,31 @@ impl OpenRoom {
 
     pub fn upload(
         &self,
-        source: UploadSource,
+        file: PickedFile,
+        choice: Option<PersonalDataChoice>,
         caption: Option<String>,
         mentions: Vec<Mention>,
-        details: Option<MediaDetails>,
         events: &UnboundedSender<Event>,
     ) {
         let packs = self.packs.clone();
         self.queue(UPLOAD_ACTION, events, move |timeline| {
-            upload(timeline, packs, source, caption, mentions, details)
+            upload(timeline, packs, file, choice, caption, mentions, None)
         });
+    }
+
+    pub fn upload_files(
+        &self,
+        files: Vec<PickedFile>,
+        choice: Option<PersonalDataChoice>,
+        events: &UnboundedSender<Event>,
+    ) {
+        let marks = albums::marks(&files);
+        for (file, mark) in files.into_iter().zip(marks) {
+            let packs = self.packs.clone();
+            self.queue(UPLOAD_ACTION, events, move |timeline| {
+                upload(timeline, packs, file, choice, None, Vec::new(), mark)
+            });
+        }
     }
 
     pub fn forward(&self, id: MessageId, target: Arc<str>, events: &UnboundedSender<Event>) {

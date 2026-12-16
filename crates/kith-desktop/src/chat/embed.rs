@@ -4,9 +4,13 @@ use gpui::{
     AnyElement, Context, FontWeight, Image, ImageSource, ObjectFit, SharedString, div, prelude::*,
     px, rgb,
 };
-use kith_core::{Embed, GifCommand, LinkPreview, MediaRef};
+use kith_core::{Embed, GifCommand, LinkPreview, MediaRef, PreviewLink};
 
-use crate::{settings::Settings, theme};
+use crate::{
+    settings::Settings,
+    theme,
+    ui::{ButtonKind, button},
+};
 
 use super::{
     ChatView, media,
@@ -48,58 +52,62 @@ impl ChatView {
             let Some(Row::Message(message)) = self.row_at(index) else {
                 continue;
             };
-            let Some(url) = message.embed_url.clone() else {
+            let Some(link) = message.link.clone() else {
                 continue;
             };
-            if !self.embeds.contains_key(&url) && kith_core::parse_link(&url).is_none() {
-                self.embeds.insert(url.clone(), EmbedState::Loading);
-                self.client
-                    .gifs(GifCommand::LoadEmbed(Arc::from(url.as_ref())));
+            if !self.embeds.contains_key(&link) {
+                self.embeds.insert(link.clone(), EmbedState::Loading);
+                self.client.gifs(GifCommand::LoadEmbed(link));
             }
         }
     }
 
-    pub fn embed_loaded(&mut self, url: Arc<str>, embed: Option<Embed>, cx: &mut Context<Self>) {
+    pub fn embed_loaded(
+        &mut self,
+        link: PreviewLink,
+        embed: Option<Embed>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(embed) = embed else {
             let encrypted = self.open_room.as_ref().is_some_and(|room| room.encrypted);
             if !encrypted || cx.global::<Settings>().encrypted_link_previews {
-                self.client.preview_link(url);
+                self.client.preview_link(link);
             } else {
-                self.embeds
-                    .insert(SharedString::from(url), EmbedState::Missing);
+                self.embeds.insert(link, EmbedState::Missing);
             }
             return;
         };
-        self.embed_ready(url, Some(ready(embed)), cx);
+        self.embed_ready(link, Some(ready(embed)), cx);
     }
 
     pub fn link_previewed(
         &mut self,
-        url: Arc<str>,
+        link: PreviewLink,
         preview: Option<Arc<LinkPreview>>,
         cx: &mut Context<Self>,
     ) {
-        if !self.embeds.contains_key(&*url) {
+        if !self.embeds.contains_key(&link) {
             return;
         }
         let card = preview
             .filter(|preview| preview.title.is_some() || preview.image.is_some())
-            .map(|preview| preview_card(&url, &preview));
+            .map(|preview| preview_card(&link.url, &preview));
         if let Some(media) = card.as_ref().and_then(|card| card.media.clone())
+            && !media.hidden
             && let Entry::Vacant(entry) = self.media.entries.entry((media.key.clone(), true))
         {
             entry.insert(MediaState::Loading);
             self.client.load_media(media, true);
         }
-        self.embed_ready(url, card, cx);
+        self.embed_ready(link, card, cx);
     }
 
-    fn embed_ready(&mut self, url: Arc<str>, card: Option<Ready>, cx: &mut Context<Self>) {
+    fn embed_ready(&mut self, link: PreviewLink, card: Option<Ready>, cx: &mut Context<Self>) {
         let state = match card {
             Some(card) => EmbedState::Ready(Box::new(card)),
             None => EmbedState::Missing,
         };
-        self.embeds.insert(SharedString::from(url), state);
+        self.embeds.insert(link, state);
         self.list_state.remeasure();
         cx.notify();
     }
@@ -140,7 +148,7 @@ fn ready(embed: Embed) -> Ready {
 }
 
 fn state<'a>(view: &'a ChatView, row: &MessageRow) -> Option<&'a Ready> {
-    match view.embeds.get(row.embed_url.as_ref()?)? {
+    match view.embeds.get(row.link.as_ref()?)? {
         EmbedState::Ready(ready) => Some(ready),
         EmbedState::Loading | EmbedState::Missing => None,
     }
@@ -185,8 +193,8 @@ pub fn render(
         });
     let source = match (&ready.image, &ready.media) {
         (Some(image), _) => Some(ImageSource::Image(image.clone())),
-        (None, Some(media)) => view.media.best(&media.key),
-        (None, None) => None,
+        (None, Some(media)) if !media.hidden => view.media.best(&media.key),
+        _ => None,
     };
     let image = source.map(|image| {
         let (width, height) = media::fit(ready.size, media::max_width(index));
@@ -215,6 +223,7 @@ pub fn render(
         return image.map(IntoElement::into_any_element);
     }
     let url = ready.url.clone();
+    let hides_picture = ready.media.as_ref().is_some_and(|media| media.hidden);
     Some(
         div()
             .flex()
@@ -257,6 +266,26 @@ pub fn render(
                 )
             })
             .children(image)
+            .when(hides_picture, |this| {
+                this.child(show_picture(row, index, cx))
+            })
             .into_any_element(),
     )
+}
+
+fn show_picture(row: &MessageRow, index: usize, cx: &mut Context<ChatView>) -> AnyElement {
+    let id = row.id.clone();
+    div()
+        .flex()
+        .child(
+            button(
+                ("show-link-picture", index),
+                "Show picture",
+                ButtonKind::Plain,
+            )
+            .tab_index(0)
+            .focus_visible(|style| style.underline())
+            .on_click(cx.listener(move |this, _, _, _| this.show_media(id.clone(), true))),
+        )
+        .into_any_element()
 }

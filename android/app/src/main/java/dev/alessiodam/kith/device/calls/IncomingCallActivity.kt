@@ -19,6 +19,7 @@ import dev.alessiodam.kith.device.kith
 import dev.alessiodam.kith.device.notifications.Place
 import dev.alessiodam.kith.device.notifications.opening
 import dev.alessiodam.kith.state.LocalAvatars
+import dev.alessiodam.kith.state.LocalPreferences
 import dev.alessiodam.kith.theme.KithTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -42,7 +43,10 @@ class IncomingCallActivity : ComponentActivity() {
         setContent {
             val call by kith.incomingCall.collectAsState()
             KithTheme(kith.type) {
-                CompositionLocalProvider(LocalAvatars provides kith.avatars) {
+                CompositionLocalProvider(
+                    LocalAvatars provides kith.avatars,
+                    LocalPreferences provides kith.preferences,
+                ) {
                     call?.let {
                         IncomingCallScreen(it, ::decline) { askMicrophone.launch(RECORD_AUDIO) }
                     }

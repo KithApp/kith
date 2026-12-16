@@ -8,9 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.core.Membership
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.packs.PacksPage
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Overlay
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.theme.Icon
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.ui.ListPane
@@ -21,7 +23,7 @@ import dev.alessiodam.kith.ui.Separator
 
 enum class Part(val label: String, val icon: Icon, val access: Boolean = false) {
     Overview("Overview", Icons.Edit),
-    Roles("Roles", Icons.ShieldLock),
+    Roles("Roles", Icons.ShieldAccount),
     Members("Members", Icons.Members),
     Rooms("Rooms", Icons.Channel),
     Emoji("Emoji", Icons.Emoji),
@@ -29,6 +31,7 @@ enum class Part(val label: String, val icon: Icon, val access: Boolean = false) 
     Bans("Banned people", Icons.Ban, access = true),
     Addresses("Addresses", Icons.Link, access = true),
     Homeservers("Homeservers", Icons.Compass, access = true),
+    Policy("Policy server", Icons.ShieldCheck, access = true),
 }
 
 @Composable
@@ -37,7 +40,10 @@ fun ManageScreen(state: AppState, model: ManageModel, onBack: () -> Unit) {
     var last by remember(model) { mutableStateOf(part ?: Part.Overview) }
     part?.let { last = it }
     val back = { model.part = null }
-    LaunchedEffect(model) { model.load() }
+    LaunchedEffect(model) {
+        model.load()
+        state.packs.load(model.id)
+    }
     Panes(
         part != null,
         back,
@@ -58,7 +64,27 @@ private fun PartPage(state: AppState, model: ManageModel, part: Part, back: () -
         Part.Bans -> BansPage(state, model, back)
         Part.Addresses -> AddressesPage(state, model, back)
         Part.Homeservers -> HomeserversPage(state, model, back)
+        Part.Policy -> PolicyServerPage(state, model, back)
     }
+
+private fun shows(part: Part, model: ManageModel, state: AppState): Boolean {
+    val rights = model.rights
+    val people = model.people
+    return when (part) {
+        Part.Overview, Part.Roles, Part.Members -> true
+        Part.Rooms -> model.space
+        Part.Emoji -> rights.allows(RoomRights::editEmoji) || state.packs.library?.packs.orEmpty().isNotEmpty()
+        Part.Invites -> rights.allows(RoomRights::invite) ||
+            listOf(Membership.KNOCKING, Membership.INVITED).any { people[it].orEmpty().isNotEmpty() }
+        Part.Bans -> rights.allows(RoomRights::ban) || people[Membership.BANNED].orEmpty().isNotEmpty()
+        Part.Addresses -> rights.allows(RoomRights::setAddresses) ||
+            model.addresses?.let { it.main != null || it.other.isNotEmpty() || it.listed } == true
+        Part.Homeservers -> rights.allows(RoomRights::setServerAccess) ||
+            model.access?.let { it.denied.isNotEmpty() || !it.forEveryone() } == true
+        Part.Policy -> model.policy?.server != null ||
+            !model.space && state.features.policyServers && rights.allows(RoomRights::setPolicyServer)
+    }
+}
 
 @Composable
 private fun PartList(
@@ -69,7 +95,7 @@ private fun PartList(
 ) {
     val name = model.settings?.name.orEmpty().ifEmpty { state.placeName(model.id) }
     val (access, main) = Part.entries
-        .filter { it != Part.Rooms || model.space }
+        .filter { shows(it, model, state) }
         .partition { it.access }
     ListPane(
         name,
@@ -78,7 +104,9 @@ private fun PartList(
     ) {
         item { SectionLabel(if (model.space) "Space" else "Room") }
         items(main, { it }) { PartRow(it, model, onOpen) }
-        item { SectionLabel("Access") }
+        if (access.isNotEmpty()) {
+            item { SectionLabel("Access") }
+        }
         items(access, { it }) { PartRow(it, model, onOpen) }
         item {
             Separator()

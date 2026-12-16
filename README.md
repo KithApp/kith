@@ -28,7 +28,7 @@ On Linux, this installs the newest version:
 curl -fsSL https://kith.alessiodam.dev/install.sh | sh
 ```
 
-The site also has the [guide](https://kith.alessiodam.dev/start/) and shows how to [build Kith from source](https://kith.alessiodam.dev/build/).
+The site also has the [guide](https://kith.alessiodam.dev/start/) and shows how to [build Kith from source](https://kith.alessiodam.dev/build/). [Matrix support](https://kith.alessiodam.dev/matrix/) lists the spec version and the proposals that Kith uses.
 
 ## Contributing
 

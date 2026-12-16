@@ -73,7 +73,7 @@ impl ChatView {
             .unwrap_or_default();
         let server =
             |icon, label, action| Entry::Item(Item::new(icon, label, MenuAction::Server(action)));
-        let entries = vec![
+        let mut entries = vec![
             Entry::Item(
                 Item::new(
                     icons::CHECK_ALL,
@@ -96,13 +96,17 @@ impl ChatView {
                 cx,
             ),
             Entry::Separator,
-            server(
+        ];
+        if self.rights_in(&space_id).allow(|rights| rights.invite) {
+            entries.push(server(
                 icons::ACCOUNT_PLUS,
                 "Invite people",
                 ServerAction::Invite {
                     room_id: space_id.clone(),
                 },
-            ),
+            ));
+        }
+        entries.extend([
             server(
                 icons::SETTINGS,
                 "Space settings",
@@ -119,24 +123,30 @@ impl ChatView {
                     position,
                 },
             )),
-            server(
-                icons::CHANNEL,
-                "Create room",
-                ServerAction::CreateChannel {
-                    space_id: space_id.clone(),
-                    kind: ChannelKind::Room,
-                    parent: None,
-                },
-            ),
-            server(
-                icons::FOLDER_PLUS,
-                "Create category",
-                ServerAction::CreateChannel {
-                    space_id: space_id.clone(),
-                    kind: ChannelKind::Category,
-                    parent: None,
-                },
-            ),
+        ]);
+        if self.may_manage(&space_id) {
+            entries.extend([
+                server(
+                    icons::CHANNEL,
+                    "Create room",
+                    ServerAction::CreateChannel {
+                        space_id: space_id.clone(),
+                        kind: ChannelKind::Room,
+                        parent: None,
+                    },
+                ),
+                server(
+                    icons::FOLDER_PLUS,
+                    "Create category",
+                    ServerAction::CreateChannel {
+                        space_id: space_id.clone(),
+                        kind: ChannelKind::Category,
+                        parent: None,
+                    },
+                ),
+            ]);
+        }
+        entries.extend([
             server(
                 icons::CHEVRON_UP,
                 "Move up",
@@ -162,7 +172,7 @@ impl ChatView {
                 )
                 .danger(),
             ),
-        ];
+        ]);
         self.open_menu(position, entries, window, cx);
     }
 }

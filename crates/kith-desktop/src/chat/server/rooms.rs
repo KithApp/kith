@@ -17,7 +17,7 @@ const DEEPEST_INDENT: u8 = 3;
 
 impl ServerPanel {
     pub fn render_rooms(&self, view: &ChatView, cx: &mut Context<ChatView>) -> AnyElement {
-        let manage = self.overview.can_manage_rooms();
+        let manage = view.may_manage(&self.room_id);
         let create = |id: &'static str, label: &'static str, kind: ChannelKind| {
             let space_id = self.room_id.clone();
             (id, label, kind, space_id)
@@ -35,7 +35,7 @@ impl ServerPanel {
                 id,
                 label,
                 false,
-                manage,
+                true,
                 Box::new(move |this, window, cx| {
                     this.server_action(
                         ServerAction::CreateChannel {
@@ -54,7 +54,7 @@ impl ServerPanel {
             .channels
             .iter()
             .enumerate()
-            .map(|(index, channel)| self.render_room(index, channel, manage, cx))
+            .map(|(index, channel)| self.render_room(index, channel, view, cx))
             .collect();
         let empty = rows.is_empty();
         div()
@@ -69,13 +69,15 @@ impl ServerPanel {
                     .w(px(CONTENT_WIDTH))
                     .max_w_full()
                     .pb(px(ROW_HEIGHT))
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(GAP))
-                            .pb(px(CATEGORY_TOP))
-                            .children(buttons),
-                    )
+                    .when(manage, |this| {
+                        this.child(
+                            div()
+                                .flex()
+                                .gap(px(GAP))
+                                .pb(px(CATEGORY_TOP))
+                                .children(buttons),
+                        )
+                    })
                     .when(empty, |this| this.child(form::help("No rooms here yet.")))
                     .children(rows),
             )
@@ -86,9 +88,11 @@ impl ServerPanel {
         &self,
         index: usize,
         channel: &Channel,
-        manage: bool,
+        view: &ChatView,
         cx: &mut Context<ChatView>,
     ) -> AnyElement {
+        let manage = view.may_arrange(&channel.id);
+        let member = view.is_member(&channel.id);
         let category = channel.kind == ChannelKind::Category;
         let action = |action: fn(Arc<str>, Arc<str>) -> ServerAction| {
             let (space_id, room_id) = (self.room_id.clone(), channel.id.clone());
@@ -155,7 +159,11 @@ impl ServerPanel {
                         .on_click(down),
                 )
             })
-            .child(icon_button(("room-edit", index), icons::SETTINGS, "Settings").on_click(edit))
+            .when(member, |this| {
+                this.child(
+                    icon_button(("room-edit", index), icons::SETTINGS, "Settings").on_click(edit),
+                )
+            })
             .when(manage, |this| {
                 this.child(
                     icon_button(

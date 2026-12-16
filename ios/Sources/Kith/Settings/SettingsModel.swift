@@ -5,6 +5,7 @@ import SwiftUI
 final class SettingsModel {
     @ObservationIgnored private let client: Client
     @ObservationIgnored private let toasts: Toasts
+    var section: SettingsSection?
     var accounts: [AccountInfo] = []
     var active: String?
     private(set) var devices: [Device]?
@@ -21,6 +22,10 @@ final class SettingsModel {
     var protection: StorageProtection?
     private(set) var identity: IdentityServer?
     private(set) var admin: AdminUser?
+    private(set) var emails: [EmailAddress]?
+    var loginCode: ShownCode?
+    @ObservationIgnored private var wantsCode = false
+    private(set) var administers = false
     var policies: Policies?
     var verification: Verification?
     private(set) var qrOffered = false
@@ -43,6 +48,9 @@ final class SettingsModel {
 
     func admin(_ event: AdminEvent) {
         switch event {
+        case .status(let value):
+            administers = value
+            if !value, section == .homeserver { section = nil }
         case .user(let value): admin = value
         case .failed(let value): failed(value)
         }
@@ -56,8 +64,26 @@ final class SettingsModel {
         case .unpublished(let value):
             toasts.info("\(contactText(value)) is no longer on the identity server.")
         case .emailInvited(_, let email): toasts.info("Invited \(email).")
+        case .phoneInvited(_, let phone): toasts.info("Invited \(phone).")
         case .failed(let value): failed(value)
         }
+    }
+
+    func emails(_ event: EmailEvent) {
+        switch event {
+        case .addresses(let value): emails = value
+        case .failed(let value): failed(value)
+        }
+    }
+
+    func makeLoginCode() {
+        wantsCode = true
+        client.security(command: .makeLoginCode)
+    }
+
+    func forgetLoginCode() {
+        wantsCode = false
+        loginCode = nil
     }
 
     func unlock(_ key: String) {
@@ -100,6 +126,11 @@ final class SettingsModel {
                     : imported == 0 ? "You already had all the keys in this file."
                     : "Imported \(imported) of \(total) keys."
             )
+        case .loginCode(let value):
+            guard wantsCode else { return }
+            wantsCode = false
+            guard UIApplication.shared.applicationState != .background else { return }
+            loginCode = ShownCode(code: value.code, until: .now + Double(value.expiresInMs) / 1000)
         case .scanFrame: break
         case .failed(let value):
             makingKey = false

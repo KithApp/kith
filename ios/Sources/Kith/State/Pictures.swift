@@ -1,6 +1,8 @@
 import KithCore
 import SwiftUI
 
+private let retryAfter: TimeInterval = 30
+
 @MainActor @Observable
 final class PictureSlot {
     enum State {
@@ -9,10 +11,13 @@ final class PictureSlot {
         case failed
     }
 
-    fileprivate(set) var state = State.loading
+    fileprivate(set) var state = State.loading {
+        didSet { if failed { failedAt = .now } }
+    }
     @ObservationIgnored fileprivate let media: MediaRef
     @ObservationIgnored fileprivate var viewers = 0
     @ObservationIgnored fileprivate var lastUse = 0
+    @ObservationIgnored private var failedAt = Date.distantPast
 
     fileprivate init(_ media: MediaRef) { self.media = media }
 
@@ -23,6 +28,8 @@ final class PictureSlot {
     var failed: Bool {
         if case .failed = state { true } else { false }
     }
+
+    fileprivate var mayRetry: Bool { failed && Date.now.timeIntervalSince(failedAt) > retryAfter }
 }
 
 @MainActor
@@ -68,6 +75,7 @@ final class PictureStore<Variant: Hashable & Sendable> {
         uses += 1
         slot.viewers += 1
         slot.lastUse = uses
+        if slot.mayRetry { slot.state = .loading }
         load(media, variant, slot)
     }
 

@@ -231,6 +231,7 @@ impl Root {
     }
 
     fn leave_account(&mut self, cx: &mut Context<Self>) {
+        crate::people::set_homeserver_admin(false, cx);
         self.locked = None;
         self.auth = None;
         self.incoming = None;

@@ -16,10 +16,12 @@ mod members;
 mod overview;
 mod panel;
 mod permissions;
+mod policy_server;
 mod repair;
 mod role_people;
 mod roles;
 mod rooms;
+mod sections;
 mod settings;
 mod shell;
 mod sorting;
@@ -37,6 +39,7 @@ use super::{ChatView, page::Form};
 
 pub use directory::{MemberRow, group_digits, role_name};
 pub use drag::{draggable_category, draggable_channel, draggable_server, sorted_list};
+pub(super) use panel::panel as server_panel;
 pub use sorting::Sorting;
 
 #[derive(Clone, Debug)]
@@ -147,6 +150,10 @@ impl ServerState {
         }
     }
 
+    pub fn panel_room(&self) -> Option<&Arc<str>> {
+        self.panel().map(|panel| &panel.room_id)
+    }
+
     fn panel(&self) -> Option<&panel::ServerPanel> {
         match &self.dialog {
             Some(ServerDialog::Panel(panel)) => Some(panel),
@@ -192,8 +199,6 @@ impl ChatView {
                 self.open_panel(room_id, panel::Section::Overview, window, cx)
             }
             ServerAction::Invite { room_id } => {
-                self.client
-                    .server(ServerCommand::LoadSettings(room_id.clone()));
                 self.client.load_people();
                 let is_space = self.spaces.iter().any(|space| space.id == room_id);
                 let title = self.room_title(&room_id);
@@ -203,8 +208,6 @@ impl ChatView {
                 self.open_panel(room_id, panel::Section::Roles, window, cx)
             }
             ServerAction::DeleteChannel { space_id, room_id } => {
-                self.client
-                    .server(ServerCommand::LoadSettings(space_id.clone()));
                 confirm::ConfirmDialog::delete(space_id, room_id)
             }
             ServerAction::LeaveServer { space_id } => confirm::ConfirmDialog::leave(space_id),
@@ -266,6 +269,7 @@ impl ChatView {
             self.client
                 .server(ServerCommand::LoadSpaceRoles(room_id.clone()));
         }
+        self.load_readable_sections(&room_id, cx);
         panel::ServerPanel::open(room_id, server_id, title, section, window, cx)
     }
 
@@ -337,7 +341,7 @@ impl ChatView {
     pub fn render_server_form(&self, cx: &mut Context<Self>) -> Option<Form> {
         match self.server.dialog.as_ref()? {
             ServerDialog::Create(dialog) => Some(dialog.render(self, cx)),
-            ServerDialog::Invite(dialog) => Some(dialog.render(&self.avatars, cx)),
+            ServerDialog::Invite(dialog) => Some(dialog.render(self, cx)),
             ServerDialog::Panel(_) | ServerDialog::Confirm(_) => None,
         }
     }

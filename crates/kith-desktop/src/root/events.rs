@@ -1,6 +1,6 @@
 use gpui::{ClipboardItem, Context, SharedString, Window, prelude::*};
 use kith_core::{
-    AccountEvent, EmojiEvent, Error, Event, ExploreEvent, RoomEvent, SecurityCommand,
+    AccountEvent, AdminEvent, EmojiEvent, Error, Event, ExploreEvent, RoomEvent, SecurityCommand,
     SecurityEvent, VerificationStage,
 };
 
@@ -65,6 +65,7 @@ impl Root {
                 self.screen = Screen::Login(cx.new(|cx| LoginView::new(client, window, cx)));
             }
             Event::LoggedIn { user_id } => {
+                people::set_homeserver_admin(false, cx);
                 self.previous_chat = None;
                 self.qr = None;
                 if let Some(notice) = self.ended_notice(cx) {
@@ -96,6 +97,7 @@ impl Root {
             Event::Auth(prompt) => self.ask_auth(prompt, window, cx),
             Event::Connection(connection) => self.connection_changed(connection, cx),
             Event::Account(event) => self.account_event(event, cx),
+            Event::Admin(AdminEvent::Status(admin)) => people::set_homeserver_admin(admin, cx),
             Event::Admin(event) => {
                 self.with_settings(cx, |settings, cx| settings.admin_event(event, cx))
             }
@@ -104,6 +106,9 @@ impl Root {
                     chat.update(cx, |chat, cx| chat.identity_event(&event, cx));
                 }
                 self.with_settings(cx, |settings, cx| settings.identity_event(event, cx))
+            }
+            Event::Emails(event) => {
+                self.with_settings(cx, |settings, cx| settings.email_event(event, cx))
             }
             Event::Explore(ExploreEvent::Ignored(people)) => {
                 self.with_settings(cx, |settings, cx| {
@@ -223,6 +228,9 @@ impl Root {
             }
             SecurityEvent::Keys { saved, backup } => {
                 self.with_settings(cx, |settings, cx| settings.set_keys(saved, backup, cx));
+            }
+            SecurityEvent::LoginCode(code) => {
+                self.with_settings(cx, |settings, cx| settings.show_login_code(&code, cx));
             }
             SecurityEvent::QrLoginOffered(offered) => {
                 self.with_settings(cx, |settings, cx| {

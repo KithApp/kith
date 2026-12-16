@@ -8,7 +8,7 @@ use gpui::{
 use crate::{
     emoji::{COMPLETE_CONTEXT, CompleteAccept, CompleteDismiss, CompleteNext, CompletePrevious},
     icons::{self, Icon},
-    input, theme, transfers,
+    input, theme,
     ui::{icon_button, menu_row, menu_rows, popover, tooltip},
 };
 
@@ -25,6 +25,7 @@ const MENU_ROW_HEIGHT: f32 = 34.0;
 const MENU_GAP: f32 = 12.0;
 const MENU_ICON_SIZE: f32 = 18.0;
 const PAIR: u64 = 2;
+const ADD_POLL: &str = "add-poll";
 
 type Handler = fn(&mut ChatView, &mut gpui::Window, &mut Context<ChatView>);
 type Row = (&'static str, Icon, &'static str, Handler);
@@ -33,7 +34,7 @@ const SEND_DIRECTLY: Row = (
     "add-direct",
     icons::FORWARD,
     "Send directly",
-    |view, _, cx| view.send_directly(cx),
+    |view, _, cx| view.pick_to_send_directly(cx),
 );
 
 const ADD_ROWS: [Row; 4] = [
@@ -46,12 +47,9 @@ const ADD_ROWS: [Row; 4] = [
         "Voice message",
         ChatView::start_recording,
     ),
-    (
-        "add-poll",
-        icons::POLL,
-        "Start a poll",
-        |view, window, cx| view.open_poll("", window, cx),
-    ),
+    (ADD_POLL, icons::POLL, "Start a poll", |view, window, cx| {
+        view.open_poll("", window, cx)
+    }),
     (
         "add-location",
         icons::MAP_MARKER,
@@ -73,9 +71,9 @@ impl ChatView {
             .filter(|_| room.is_direct && room.joined_members == PAIR)
     }
 
-    fn send_directly(&mut self, cx: &mut Context<Self>) {
+    fn pick_to_send_directly(&mut self, cx: &mut Context<Self>) {
         if let Some(user_id) = self.direct_person() {
-            transfers::send(self.client.clone(), user_id, cx);
+            self.pick_to_send(user_id, cx);
         }
     }
 
@@ -88,6 +86,14 @@ impl ChatView {
     }
 
     pub fn render_composer(&self, active: bool, cx: &mut Context<Self>) -> AnyElement {
+        if !self.may_write() {
+            return div()
+                .flex_none()
+                .px(px(MARGIN))
+                .child(self.render_read_only())
+                .child(self.render_activity())
+                .into_any_element();
+        }
         let bars = div()
             .flex()
             .flex_col()
@@ -196,7 +202,8 @@ impl ChatView {
                 )),
             )
             .when(menu_open, |this| {
-                this.child(add_menu(self.direct_person().is_some(), cx))
+                let polls = self.may_here(|rights| rights.send_polls);
+                this.child(add_menu(self.direct_person().is_some(), polls, cx))
             })
     }
 
@@ -241,9 +248,10 @@ fn quiet_button(id: &'static str, label: &'static str) -> Stateful<Div> {
         .tooltip(tooltip(label))
 }
 
-fn add_menu(direct: bool, cx: &mut Context<ChatView>) -> AnyElement {
+fn add_menu(direct: bool, polls: bool, cx: &mut Context<ChatView>) -> AnyElement {
     let rows = ADD_ROWS
         .into_iter()
+        .filter(|(id, ..)| polls || *id != ADD_POLL)
         .chain(direct.then_some(SEND_DIRECTLY))
         .map(|(id, icon, label, handler)| {
             menu_row(id, false, theme::TEXT_SECONDARY)

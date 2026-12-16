@@ -56,14 +56,14 @@ struct JoinSheet: View {
                     : listed(members.map { people.name($0.userId, $0.name) }) ?? ""
             )
             MenuRow(
-                Icons.device,
+                Icons.phone,
                 "Move here",
-                detail: "The call moves over from \(there ?? "your other device")."
+                detail: "The call moves over from \(there ?? "the other device")."
             ) {
                 sheet.close { state.withMicrophone { state.client.moveCall(roomId: roomId) } }
             }
             MenuRow(
-                Icons.members,
+                Icons.add,
                 "Use both",
                 detail: "This device starts with microphone and sound off."
             ) {

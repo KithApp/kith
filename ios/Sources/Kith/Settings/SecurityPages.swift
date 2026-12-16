@@ -17,31 +17,34 @@ struct EncryptionPage: View {
         let locked = model.recovery == .incomplete || model.recovery == .unverified
         SettingsPage(
             "Encryption",
-            hint: "Keep your encrypted messages readable on every device you sign in to.",
+            hint: "Keep your encrypted messages readable on every device you log in to.",
             onBack: back
         ) {
             SettingsGroup("Status") { StatusRows(model: model, locked: locked) }
             SettingsGroup("Actions") {
-                RecoveryActions(state: state, place: $place)
-                ActionRow(
-                    "Verify this device",
-                    detail: "Unlock your messages without a key by scanning a code or comparing emoji with another device where you are signed in.",
-                    action: "Verify"
-                ) { client.security(command: .verifyOwnDevice(value: nil)) }
                 let shown = model.recoveryKey != nil && place == .actions
-                if shown { RecoveryKeyField(state: state) }
+                let verifies = model.devices?.first(where: \.current)?.verified == false || locked
+                RecoveryActions(state: state, place: $place)
                 if model.recovery == .enabled, model.keySaved == false, !shown {
                     if adding {
                         UnlockField(state: state, accept: "Add")
                     } else {
                         ActionRow(
                             "Add your recovery key",
-                            detail: "This phone doesn't have it yet. Kith needs it to sync your drafts. Another device shows it in the same place.",
+                            detail: "This device doesn't have it yet. Kith needs it to sync your drafts. Another device shows it in the same place.",
                             action: "Add",
                             primary: true
                         ) { adding = true }
                     }
                 }
+                if verifies {
+                    ActionRow(
+                        "Verify this device",
+                        detail: "Unlock your messages without a key by scanning a code or comparing emoji with another device where you are logged in.",
+                        action: "Verify"
+                    ) { client.security(command: .verifyOwnDevice(value: nil)) }
+                }
+                if shown { RecoveryKeyField(state: state) }
                 if model.keySaved == true, !shown {
                     ActionRow(
                         "Show recovery key",
@@ -173,7 +176,7 @@ private struct RecoveryActions: View {
             if unlocking { UnlockField(state: state) }
             else { ActionRow(
                 "Unlock with your recovery key",
-                detail: "Enter the key you saved when you set up recovery. It is then kept on this phone so it unlocks by itself.",
+                detail: "Enter the key you saved when you set up recovery. It is then kept on this phone so this device unlocks by itself.",
                 action: "Unlock",
                 primary: true
             ) { unlocking = true } }
@@ -265,7 +268,7 @@ private struct MessageKeys: View {
         AskedForm(
             title: "Export your keys",
             hint: "The file can decrypt your messages. The passphrase protects it, and you need it to import the file.",
-            accept: "Export",
+            accept: "Choose where to save",
             inputs: [
                 FormInput(label: "Passphrase", secret: true),
                 FormInput(label: "Passphrase again", secret: true),

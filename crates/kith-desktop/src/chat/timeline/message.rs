@@ -2,14 +2,14 @@ use gpui::{
     AnyElement, Context, FontWeight, MouseButton, MouseDownEvent, SharedString, div, prelude::*,
     px, relative, rgb,
 };
-use kith_core::SendState;
+use kith_core::{AlbumPart, SendState};
 
 use crate::{icons, people, settings::Settings, theme, ui::tooltip};
 
 use super::{
     MessageRow, ROW_PADDING_X,
     actions::{render_reactions, render_toolbar},
-    content, history,
+    album, content, history,
     receipts::{read_label, reader_name},
 };
 use crate::chat::{
@@ -39,6 +39,30 @@ pub enum Start {
     Day,
     Group,
     Same,
+}
+
+impl Start {
+    pub fn gap(self, compact: bool) -> f32 {
+        match (self, compact) {
+            (Self::Day, _) => DAY_GAP,
+            (Self::Group, true) => COMPACT_GROUP_GAP,
+            (Self::Group, false) => GROUP_GAP,
+            (Self::Same, _) => LINE_GAP,
+        }
+    }
+}
+
+pub fn side_time(time: SharedString) -> AnyElement {
+    div()
+        .flex()
+        .flex_none()
+        .justify_end()
+        .w(px(AVATAR_SIZE))
+        .pt(px(SIDE_TIME_TOP))
+        .text_size(px(SIDE_TIME_SIZE))
+        .text_color(rgb(theme::DIM))
+        .child(time)
+        .into_any_element()
 }
 
 fn render_hidden(index: usize, reason: SharedString, cx: &mut Context<ChatView>) -> AnyElement {
@@ -72,6 +96,10 @@ pub fn render(
     start: Start,
     cx: &mut Context<ChatView>,
 ) -> AnyElement {
+    if matches!(row.album, Some(AlbumPart::Middle | AlbumPart::Last)) {
+        return div().into_any_element();
+    }
+    let is_album = row.album.is_some();
     if let Some(reason) = view.hidden_reason(row, cx) {
         return if view.follows_hidden(index, cx) {
             div().into_any_element()
@@ -116,23 +144,9 @@ pub fn render(
                 .child(view.avatars.render(&row.avatar, AVATAR_SIZE))
                 .into_any_element()
         }
-        (true, false) => div()
-            .flex()
-            .flex_none()
-            .justify_end()
-            .w(px(AVATAR_SIZE))
-            .pt(px(SIDE_TIME_TOP))
-            .text_size(px(SIDE_TIME_SIZE))
-            .text_color(rgb(theme::DIM))
-            .child(row.time.clone())
-            .into_any_element(),
+        (true, false) => side_time(row.time.clone()),
     };
-    let gap = match (start, compact) {
-        (Start::Day, _) => DAY_GAP,
-        (Start::Group, true) => COMPACT_GROUP_GAP,
-        (Start::Group, false) => GROUP_GAP,
-        (Start::Same, _) => LINE_GAP,
-    };
+    let gap = start.gap(compact);
     let message = div()
         .id(("message", index))
         .group(GROUP)
@@ -207,19 +221,34 @@ pub fn render(
                         }))
                         .children(content::render_forwarded(row))
                         .children(history::render(view, row, index, cx))
-                        .when(!super::super::embed::hides_text(view, row), |this| {
-                            this.child(content::render(view, row, index, cx))
-                        })
+                        .when(is_album, |this| this.child(album::render(view, index, cx)))
+                        .when(
+                            !is_album && !super::super::embed::hides_text(view, row),
+                            |this| this.child(content::render(view, row, index, cx)),
+                        )
                         .children(super::super::embed::render(view, row, index, cx))
-                        .children(content::render_footer(view, row, index, cx))
-                        .when(!row.reactions.is_empty(), |this| {
-                            this.child(render_reactions(&row.reactions, index, cx))
+                        .children(
+                            (!is_album)
+                                .then(|| content::render_footer(view, row, index, cx))
+                                .flatten(),
+                        )
+                        .when(!is_album && !row.reactions.is_empty(), |this| {
+                            this.child(render_reactions(view, &row.reactions, index, cx))
                         })
-                        .children(thread_summary(view, row, index, cx)),
+                        .children(
+                            (!is_album)
+                                .then(|| thread_summary(view, row, index, cx))
+                                .flatten(),
+                        ),
                 )
-                .children(render_status(view, row, index, cx)),
+                .children(match album::last(view, index).filter(|_| is_album) {
+                    Some((last, row)) => render_status(view, row, last, cx),
+                    None => render_status(view, row, index, cx),
+                }),
         )
-        .child(render_toolbar(view, row, index, cx));
+        .when(!is_album, |this| {
+            this.child(render_toolbar(view, row, index, cx))
+        });
     div().w_full().pt(px(gap)).child(message).into_any_element()
 }
 
@@ -284,7 +313,7 @@ fn render_status(
     Some(status.into_any_element())
 }
 
-fn thread_summary(
+pub(super) fn thread_summary(
     view: &ChatView,
     row: &MessageRow,
     index: usize,

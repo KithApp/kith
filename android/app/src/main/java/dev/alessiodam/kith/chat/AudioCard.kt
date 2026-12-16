@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +22,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.core.Audio
 import dev.alessiodam.kith.device.media.Playback
@@ -39,6 +37,7 @@ import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.IconButton
 import dev.alessiodam.kith.ui.Line
+import dev.alessiodam.kith.ui.position
 
 private val CardWidth = 360.dp
 private val BarWidth = 3.dp
@@ -52,7 +51,7 @@ private val Speeds = listOf(1f, 1.5f, 2f)
 fun AudioCard(audio: Audio, files: MediaFiles) {
     val playback by files.player.playback.collectAsState()
     val current = playback?.takeIf { it.key == audio.media.key }
-    var speed by remember { mutableFloatStateOf(1f) }
+    val progress = files.loading[audio.media.key]
     Row(
         Modifier
             .padding(top = Sizes.Gap / 2)
@@ -64,8 +63,7 @@ fun AudioCard(audio: Audio, files: MediaFiles) {
     ) {
         PlayButton(current) {
             if (current == null) {
-                files.use(audio.media, audio.name, Use.Play)
-                files.player.setSpeed(speed)
+                files.use(audio.media, audio.name, if (audio.voice) Use.Voice else Use.Play)
             } else {
                 files.player.toggle()
             }
@@ -81,18 +79,20 @@ fun AudioCard(audio: Audio, files: MediaFiles) {
                 Seeker(current) { files.player.seek(it) }
             }
             Line(
-                timeText(audio, current),
+                progress?.let(::loadingText) ?: timeText(audio, current),
                 Modifier.padding(bottom = Sizes.Gap / 2),
                 style = LocalType.current.small,
             )
         }
         if (audio.voice) {
+            val speed = files.voiceSpeed
             Box(
                 Modifier
                     .defaultMinSize(Sizes.Row, Sizes.Row)
                     .clickable(onClickLabel = "Change the speed") {
-                        speed = Speeds[(Speeds.indexOf(speed) + 1) % Speeds.size]
-                        files.player.setSpeed(speed)
+                        val next = Speeds[(Speeds.indexOf(speed) + 1) % Speeds.size]
+                        files.voiceSpeed = next
+                        if (current != null) files.player.setSpeed(next)
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -104,7 +104,7 @@ fun AudioCard(audio: Audio, files: MediaFiles) {
         } else {
             IconButton(
                 Icons.Download,
-                "Save ${audio.name}",
+                "Download ${audio.name}",
                 { files.use(audio.media, audio.name, Use.Save) },
             )
         }
@@ -114,12 +114,12 @@ fun AudioCard(audio: Audio, files: MediaFiles) {
 private fun timeText(audio: Audio, playback: Playback?): String {
     val length = playback?.durationMs?.toULong() ?: audio.durationMs
     return when {
-        playback?.failed == true -> "Kith can't play this file."
+        playback?.failed == true -> "Couldn't play this file."
         playback != null ->
             durationLabel(playback.positionMs.coerceAtLeast(0).toULong()) + " / " +
                 durationLabel(length)
         audio.voice -> durationLabel(length)
-        else -> listOf(durationLabel(length), sizeLabel(audio.size))
+        else -> listOfNotNull(length?.let(::durationLabel), sizeLabel(audio.size))
             .filter { it.isNotEmpty() }
             .joinToString()
     }
@@ -134,6 +134,15 @@ private fun Waveform(levels: List<UShort>, playback: Playback?, files: MediaFile
             .padding(top = Sizes.Gap / 2)
             .fillMaxWidth()
             .height(WaveHeight)
+            .then(
+                if (length > 0) {
+                    Modifier.semantics {
+                        position("Position", played) { files.player.seek((it * length).toLong()) }
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .pointerInput(length) {
                 if (length > 0) {
                     detectTapGestures { files.player.seek((it.x / size.width * length).toLong()) }

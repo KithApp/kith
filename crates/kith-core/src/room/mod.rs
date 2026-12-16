@@ -1,7 +1,9 @@
 mod addresses;
 mod answer;
+mod dates;
 mod peek;
 mod places;
+mod policy_server;
 mod preview;
 mod report;
 mod upgrade;
@@ -107,6 +109,16 @@ pub enum RoomCommand {
         room_id: Arc<str>,
         access: ServerAccess,
     },
+    LoadPolicyServer(Arc<str>),
+    SetPolicyServer {
+        room_id: Arc<str>,
+        server: Option<String>,
+    },
+    FindDate {
+        room_id: Arc<str>,
+        from_ms: u64,
+        until_ms: u64,
+    },
     MakeLink {
         room_id: Arc<str>,
         event_id: Option<Arc<str>>,
@@ -143,6 +155,14 @@ pub enum RoomEvent {
     ServerAccess {
         room_id: Arc<str>,
         access: ServerAccess,
+    },
+    PolicyServer {
+        room_id: Arc<str>,
+        server: Option<Arc<str>>,
+    },
+    DateFound {
+        room_id: Arc<str>,
+        found: Result<Option<Arc<str>>, Error>,
     },
     Link(Arc<str>),
     Reported,
@@ -250,6 +270,22 @@ async fn run(
             let access = set_server_access(client, &room_id, access).await?;
             Some(RoomEvent::ServerAccess { room_id, access })
         }
+        RoomCommand::LoadPolicyServer(room_id) => Some(RoomEvent::PolicyServer {
+            server: policy_server::load(client, &room_id).await?,
+            room_id,
+        }),
+        RoomCommand::SetPolicyServer { room_id, server } => {
+            let server = policy_server::set(client, &room_id, server.as_deref()).await?;
+            Some(RoomEvent::PolicyServer { room_id, server })
+        }
+        RoomCommand::FindDate {
+            room_id,
+            from_ms,
+            until_ms,
+        } => Some(RoomEvent::DateFound {
+            found: dates::find(client, &room_id, from_ms, until_ms).await,
+            room_id,
+        }),
         RoomCommand::MakeLink { room_id, event_id } => Some(RoomEvent::Link(
             link(client, &room_id, event_id.as_deref()).await?,
         )),

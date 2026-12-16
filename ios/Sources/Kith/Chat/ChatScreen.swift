@@ -71,15 +71,17 @@ private struct VoiceButton: View {
         let count = (state.rooms.room(id) ?? chat.room).callMembers.count
         let here = state.call.state?.roomId == id
         if count > 0 { Line("\(count)", style: .small, color: Palette.live) }
-        IconButton(
-            Icons.phone,
-            here ? "Open the call"
-                : count == 0 ? "Join voice"
-                : count == 1 ? "Join voice, 1 person is in the call"
-                : "Join voice, \(count) people are in the call",
-            color: count > 0 || here ? Palette.live : Palette.textSecondary
-        ) {
-            state.joinCall(id)
+        if here || chat.room.may(\.call) {
+            IconButton(
+                Icons.phone,
+                here ? "Call view"
+                    : count == 0 ? "Join voice"
+                    : count == 1 ? "Join voice, 1 person is in the call"
+                    : "Join voice, \(count) people are in the call",
+                color: count > 0 || here ? Palette.live : Palette.textSecondary
+            ) {
+                state.joinCall(id)
+            }
         }
     }
 }

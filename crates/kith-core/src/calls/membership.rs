@@ -3,13 +3,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use super::transport::{LIVEKIT_TYPE, Transport};
+
 pub(crate) const MEMBER_EVENT_TYPE: &str = "org.matrix.msc3401.call.member";
 pub(crate) const SLOT_ID: &str = "m.call#ROOM";
 const APPLICATION: &str = "m.call";
 pub(crate) const STICKY_MEMBER_EVENT_TYPE: &str = "m.rtc.member";
 pub(crate) const STATE_EXPIRES_MS: u64 = 14_400_000;
-const LIVEKIT_TYPE: &str = "m.livekit";
-const LEGACY_LIVEKIT_TYPE: &str = "livekit";
 
 #[derive(Deserialize)]
 pub(crate) struct MemberEvent {
@@ -27,6 +27,8 @@ struct MemberContent {
     device_id: Option<String>,
     #[serde(rename = "membershipID")]
     membership_id: Option<String>,
+    #[serde(default)]
+    foci_preferred: Value,
 }
 
 #[derive(Deserialize)]
@@ -41,6 +43,8 @@ pub(crate) struct StickyMemberEvent {
 struct StickyContent {
     slot_id: String,
     member: StickyMember,
+    #[serde(default)]
+    transports: Value,
 }
 
 #[derive(Deserialize)]
@@ -60,9 +64,21 @@ pub(crate) struct Membership {
     pub sticky: bool,
 }
 
+// A membership as it was announced, with what may change while somebody stays in the call.
+pub(crate) struct Announced {
+    pub membership: Membership,
+    pub transport: Option<Transport>,
+    pub expires_ms: Option<u64>,
+}
+
 impl Membership {
     pub fn identity(&self) -> String {
         livekit_identity(&self.user_id, &self.member_id)
+    }
+
+    // Older call servers name people like this instead.
+    pub fn clear_identity(&self) -> String {
+        member_id(&self.user_id, &self.device_id)
     }
 }
 
@@ -77,7 +93,8 @@ pub(crate) fn state_key(user_id: &str, device_id: &str) -> String {
 pub(crate) fn join_content(
     device_id: &str,
     member_id: &str,
-    livekit_url: &str,
+    transport: &Transport,
+    user_id: &str,
     created_ms: u64,
     expires_ms: u64,
 ) -> Value {
@@ -90,8 +107,8 @@ pub(crate) fn join_content(
         "created_ts": created_ms,
         "expires": expires_ms,
         "m.call.intent": "audio",
-        "focus_active": { "type": LEGACY_LIVEKIT_TYPE, "focus_selection": "multi_sfu" },
-        "foci_preferred": [{ "type": LEGACY_LIVEKIT_TYPE, "url": livekit_url }],
+        "focus_active": { "type": "livekit", "focus_selection": "multi_sfu" },
+        "foci_preferred": [transport.old_content(user_id)],
     })
 }
 
@@ -103,7 +120,7 @@ pub(crate) fn sticky_join_content(
     user_id: &str,
     device_id: &str,
     member_id: &str,
-    livekit_url: &str,
+    transport: &Transport,
 ) -> Value {
     json!({
         "slot_id": SLOT_ID,
@@ -115,7 +132,7 @@ pub(crate) fn sticky_join_content(
             "membership": "join",
         },
         "transports": {
-            "published": [{ "type": LIVEKIT_TYPE, "url": livekit_url }],
+            "published": [transport.new_content(user_id)],
             "can_subscribe": [LIVEKIT_TYPE],
         },
         "msc4354_sticky_key": member_id,
@@ -135,44 +152,54 @@ pub(crate) fn livekit_identity(user_id: &str, member_id: &str) -> String {
 }
 
 impl MemberEvent {
-    pub fn into_membership(self, now_ms: u64) -> Option<Membership> {
+    pub fn into_announced(self, now_ms: u64) -> Option<Announced> {
         let content = self.content;
         let since = content.created_ts.unwrap_or(self.origin_server_ts);
-        let expires = content.expires.unwrap_or(STATE_EXPIRES_MS);
-        if content.application.as_deref() != Some(APPLICATION)
-            || since.saturating_add(expires) <= now_ms
-        {
+        let expires_ms = since.saturating_add(content.expires.unwrap_or(STATE_EXPIRES_MS));
+        if content.application.as_deref() != Some(APPLICATION) || expires_ms <= now_ms {
             return None;
         }
         let device_id = content.device_id?;
         let member_id = content
             .membership_id
             .unwrap_or_else(|| member_id(&self.sender, &device_id));
-        Some(Membership {
-            user_id: self.sender,
-            device_id,
-            member_id,
-            since,
-            sticky: false,
+        Some(Announced {
+            transport: Transport::published(&content.foci_preferred, &self.sender),
+            expires_ms: Some(expires_ms),
+            membership: Membership {
+                user_id: self.sender,
+                device_id,
+                member_id,
+                since,
+                sticky: false,
+            },
         })
     }
 }
 
 impl StickyMemberEvent {
-    pub fn into_membership(self) -> Option<Membership> {
-        let StickyContent { slot_id, member } = self.content;
+    pub fn into_announced(self) -> Option<Announced> {
+        let StickyContent {
+            slot_id,
+            member,
+            transports,
+        } = self.content;
         if slot_id != SLOT_ID
             || member.membership != "join"
             || member.user_id.as_ref() != Some(&self.sender)
         {
             return None;
         }
-        Some(Membership {
-            user_id: self.sender,
-            device_id: member.device_id?,
-            member_id: member.id,
-            since: self.origin_server_ts,
-            sticky: true,
+        Some(Announced {
+            transport: Transport::published(&transports["published"], &self.sender),
+            expires_ms: None,
+            membership: Membership {
+                user_id: self.sender,
+                device_id: member.device_id?,
+                member_id: member.id,
+                since: self.origin_server_ts,
+                sticky: true,
+            },
         })
     }
 }
@@ -185,6 +212,15 @@ fn hash_strings(parts: &[&str]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn transport(url: &str) -> Transport {
+        let list = json!([{ "type": "livekit", "url": url }]);
+        Transport::published(&list, "@bob:localhost").unwrap()
+    }
+
+    fn joined(event: MemberEvent, now_ms: u64) -> Option<Membership> {
+        Some(event.into_announced(now_ms)?.membership)
+    }
 
     #[test]
     fn hash_matches_the_room_name_test_vector_of_msc4195() {
@@ -215,7 +251,8 @@ mod tests {
         let content = join_content(
             "ABCDEF",
             "@bob:localhost:ABCDEF",
-            "ws://localhost:7880",
+            &transport("ws://localhost:7880"),
+            "@bob:localhost",
             5,
             STATE_EXPIRES_MS,
         );
@@ -235,7 +272,7 @@ mod tests {
             "content": { "application": "m.call", "device_id": "DEV" },
         }))
         .unwrap();
-        let membership = event.into_membership(6).unwrap();
+        let membership = joined(event, 6).unwrap();
         assert_eq!(membership.since, 5);
         assert_eq!(
             membership.identity(),
@@ -246,7 +283,7 @@ mod tests {
             "content": {},
         }))
         .unwrap();
-        assert_eq!(left.into_membership(6), None);
+        assert_eq!(joined(left, 6), None);
     }
 
     #[test]
@@ -264,13 +301,14 @@ mod tests {
             }))
             .unwrap()
         };
-        assert_eq!(event(800).into_membership(900), None);
-        assert_eq!(event(801).into_membership(900).unwrap().since, 100);
+        assert_eq!(joined(event(800), 900), None);
+        assert_eq!(joined(event(801), 900).unwrap().since, 100);
     }
 
     #[test]
     fn sticky_memberships_round_trip_and_name_only_their_sender() {
-        let content = sticky_join_content("@bob:localhost", "DEV", "member", "ws://localhost");
+        let own = transport("ws://localhost");
+        let content = sticky_join_content("@bob:localhost", "DEV", "member", &own);
         let event = |sender: &str, content: &Value| -> StickyMemberEvent {
             serde_json::from_value(json!({
                 "sender": sender,
@@ -279,15 +317,17 @@ mod tests {
             }))
             .unwrap()
         };
-        let membership = event("@bob:localhost", &content).into_membership().unwrap();
+        let announced = event("@bob:localhost", &content).into_announced().unwrap();
+        assert_eq!(announced.transport, Some(own));
+        let membership = announced.membership;
         assert_eq!(membership.device_id, "DEV");
         assert_eq!(
             membership.identity(),
             livekit_identity("@bob:localhost", "member")
         );
         assert!(membership.sticky);
-        assert_eq!(event("@eve:localhost", &content).into_membership(), None);
+        assert!(event("@eve:localhost", &content).into_announced().is_none());
         let left = sticky_leave_content("member");
-        assert_eq!(event("@bob:localhost", &left).into_membership(), None);
+        assert!(event("@bob:localhost", &left).into_announced().is_none());
     }
 }

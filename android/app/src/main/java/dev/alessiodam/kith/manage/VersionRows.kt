@@ -1,14 +1,14 @@
 package dev.alessiodam.kith.manage
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.core.RoomCommand
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.RoomSettings
 import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.settings.ActionRow
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Overlay
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.ui.ListRow
 
 private const val UPGRADE =
@@ -18,7 +18,7 @@ private const val UPGRADE =
 fun Version(state: AppState, model: ManageModel, settings: RoomSettings) {
     val title = "Version ${settings.version}"
     val newer = settings.newestVersion
-    if (newer == null || !settings.canUpgrade) {
+    if (newer == null || !model.rights.allows(RoomRights::upgrade)) {
         ListRow(title, detail = "This is how the homeserver handles it. Nothing to do here.")
         return
     }
@@ -42,16 +42,16 @@ fun Repairs(state: AppState, model: ManageModel, settings: RoomSettings) {
     val closed = settings.closedCalls
     if (weak.isNotEmpty()) {
         ActionRow(
-            "Permissions are too open",
-            "Moderators can change roles and encryption ${whereOf(weak, model.space)}. Only admins should be able to do that.",
-            "Fix",
+            "Moderators can change roles and encryption ${whereOf(weak, model.space)}.",
+            "Only admins should be able to do that.",
+            "Fix permissions",
             { model.send(ServerCommand.RepairLevels(weak)) },
         )
     }
     if (closed.isNotEmpty()) {
         ActionRow(
-            "Calls are closed",
-            "Members can't join calls ${whereOf(closed, model.space)}. On this homeserver an admin has to allow it.",
+            "Members can't join calls ${whereOf(closed, model.space)}.",
+            "On this homeserver an admin has to allow it.",
             "Allow calls",
             { model.send(ServerCommand.AllowCalls(closed)) },
         )

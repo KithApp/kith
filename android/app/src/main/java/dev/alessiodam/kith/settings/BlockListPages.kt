@@ -50,31 +50,8 @@ private fun BlockLists(state: AppState, back: () -> Unit, onOpen: (String) -> Un
         "Shared lists of people, rooms and homeservers. Messages and invites of blocked people are hidden.",
         back,
     ) {
-        Group("Your lists") {
-            val lists = policies?.lists.orEmpty()
-            if (lists.isEmpty()) {
-                Note("You use no block list. Follow one, or make your own.")
-            }
-            lists.forEach { shown ->
-                val count = policies?.rules.orEmpty().count { it.listId == shown.roomId }
-                ActionRow(
-                    shown.name,
-                    when (count) {
-                        0 -> "No rules"
-                        1 -> "1 rule"
-                        else -> "$count rules"
-                    },
-                    if (shown.canEdit) "Edit" else "Show",
-                    { onOpen(shown.roomId) },
-                )
-                Button(
-                    "Stop using",
-                    { state.client.policy(PolicyCommand.Unsubscribe(shown.roomId)) },
-                    kind = ButtonKind.Quiet,
-                )
-            }
-        }
-        if (policies?.lists.orEmpty().isEmpty()) {
+        val lists = policies?.lists.orEmpty()
+        if (lists.isEmpty()) {
             Group("Suggested") {
                 ActionRow(
                     "Community Moderation Effort",
@@ -82,6 +59,27 @@ private fun BlockLists(state: AppState, back: () -> Unit, onOpen: (String) -> Un
                     "Follow",
                     { state.followList(SUGGESTED) },
                 )
+            }
+        } else {
+            Group("Your lists") {
+                lists.forEach { shown ->
+                    val count = policies?.rules.orEmpty().count { it.listId == shown.roomId }
+                    ActionRow(
+                        shown.name,
+                        when (count) {
+                            0 -> "No rules"
+                            1 -> "1 rule"
+                            else -> "$count rules"
+                        },
+                        if (shown.canEdit) "Edit" else "Show",
+                        { onOpen(shown.roomId) },
+                    )
+                    Button(
+                        "Stop using",
+                        { state.client.policy(PolicyCommand.Unsubscribe(shown.roomId)) },
+                        kind = ButtonKind.Quiet,
+                    )
+                }
             }
         }
         Group("Follow a list") {

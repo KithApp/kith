@@ -31,13 +31,15 @@ import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.ButtonKind
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Keyboards
+import dev.alessiodam.kith.ui.ListRow
 import dev.alessiodam.kith.ui.Note
+import dev.alessiodam.kith.ui.SectionLabel
 import dev.alessiodam.kith.ui.SwitchRow
 import dev.alessiodam.kith.ui.TextLink
 import kotlinx.coroutines.launch
 
 private const val SHARED =
-    "If you agree, Kith signs in there with your Matrix ID. An email address or phone number is only sent when you publish it, or when you invite someone by email."
+    "If you agree, Kith logs in there with your Matrix ID. An email address or phone number is only sent when you publish it, or when you invite someone with it."
 
 @Composable
 fun IdentityPage(state: AppState, back: () -> Unit) {
@@ -71,7 +73,7 @@ fun IdentityPage(state: AppState, back: () -> Unit) {
 private fun EnterServer(state: AppState) {
     val address = rememberTextFieldState()
     Group("Identity server") {
-        Note("Kith uses none until you enter one here. It only reads the terms first. Nothing about you is sent.")
+        Note("Kith uses none until you enter one here. Kith only reads its terms first. Nothing about you is sent.")
         val enter = {
             if (address.trimmed().isNotEmpty()) {
                 state.client.identity(IdentityCommand.Enter(address.trimmed()))
@@ -134,7 +136,7 @@ private fun Published(state: AppState, contacts: List<Contact>) {
                 }
             })
             if (publishing == contact) {
-                Note("Your identity server gets the number itself and sends a code to it by text message.")
+                Note("Your identity server gets the number itself and sends a code to it by text message. Use the two letter code of the country.")
                 SaveField("Country, like BE", {
                     client.identity(IdentityCommand.PublishPhone(contact, it))
                     publishing = null
@@ -150,10 +152,11 @@ private fun Published(state: AppState, contacts: List<Contact>) {
 }
 
 @Composable
-fun AdminGroup(state: AppState) {
+fun HomeserverPage(state: AppState, back: () -> Unit) {
     val user = rememberTextFieldState()
-    Group("Homeserver admin") {
-        Note("Look up an account. Only works when you are an admin of your homeserver.")
+    SettingsPage("Homeserver", "Only admins of your homeserver see this page.", back) {
+        SectionLabel("Accounts")
+        ListRow("Look up an account", detail = "See where it was used last, and lock or suspend it.")
         val load = {
             if (user.trimmed().isNotEmpty()) {
                 state.client.admin(AdminCommand.Load(user.trimmed()))
@@ -188,8 +191,9 @@ private fun AdminRows(state: AppState, user: AdminUser) {
     if (user.locked == null && user.suspended == null) {
         Note("Your homeserver can't lock or suspend accounts.")
     }
-    Note(
-        "Last seen: " + user.connections.joinToString("\n") { connection ->
+    ListRow(
+        "Last seen, ${user.userId}",
+        detail = user.connections.joinToString("\n") { connection ->
             val seen = connection.lastSeenMs?.let(state.clock::moment) ?: "Time unknown"
             seen + connection.ip?.removePrefix("::ffff:")?.let { " from $it" }.orEmpty()
         }.ifEmpty { "Never" },
@@ -212,7 +216,7 @@ fun GifLibraryGroup(state: AppState) {
     Group("Your library") {
         ActionRow(
             "Import from Discord",
-            state.gifs.importing ?: "Reads the favorite GIFs from a settings export.",
+            state.gifs.importing ?: "Takes over your favorite GIFs. You need Discord on a computer with Vencord.",
             "Import",
             { importer.launch(arrayOf("*/*")) },
         )
@@ -221,13 +225,13 @@ fun GifLibraryGroup(state: AppState) {
         })
         ActionRow(
             "Delete all GIFs",
-            "Removes your favorites, tags and recent GIFs.",
+            "Removes all favorites, tags and recent GIFs.",
             "Delete",
             {
                 state.overlay = Overlay.Confirm(
                     "Delete all GIFs?",
-                    "Delete",
-                    "This removes all favorites, tags and recent GIFs from every account on this phone and from your other devices. GIFs you uploaded stay on your homeserver.",
+                    "Delete all",
+                    "This removes all favorites, tags and recent GIFs from every account on this phone and from your other devices. GIFs you uploaded stay on your homeserver, because Matrix can't delete media from a client.",
                     danger = true,
                 ) { state.client.gifs(GifCommand.DeleteAll) }
             },

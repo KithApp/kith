@@ -16,8 +16,9 @@ use crate::{
     input::{Submitted, TextInput},
     settings::Settings,
 };
-pub use panel::ResultRow;
+pub use panel::{ResultRow, marked};
 use query::Query;
+pub use request::day_start;
 
 const PLACEHOLDER: &str = "Search";
 const DEBOUNCE: Duration = Duration::from_millis(400);
@@ -275,7 +276,7 @@ impl ChatView {
         cx.notify();
     }
 
-    fn open_result(
+    pub fn open_result(
         &mut self,
         room_id: Arc<str>,
         event_id: Arc<str>,

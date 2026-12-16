@@ -10,7 +10,7 @@ import dev.alessiodam.kith.core.Gif
 import dev.alessiodam.kith.core.GifCommand
 import dev.alessiodam.kith.core.LinkPreview
 import dev.alessiodam.kith.core.MediaRef
-import dev.alessiodam.kith.core.parseLink
+import dev.alessiodam.kith.core.PreviewLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,27 +40,27 @@ class PreviewsModel(
     private val preferences: Preferences,
     private val roomIsEncrypted: () -> Boolean,
 ) {
-    private val ready = mutableStateMapOf<String, Preview>()
-    private val asked = HashSet<String>()
+    private val ready = mutableStateMapOf<PreviewLink, Preview>()
+    private val asked = HashSet<PreviewLink>()
 
-    fun get(url: String): Preview? = if (preferences.now.linkPreviews) ready[url] else null
+    fun get(link: PreviewLink): Preview? = if (preferences.now.linkPreviews) ready[link] else null
 
-    fun load(url: String) {
-        if (!preferences.now.linkPreviews || url in asked || parseLink(url) != null) {
+    fun load(link: PreviewLink) {
+        if (!preferences.now.linkPreviews || link in asked) {
             return
         }
         if (asked.size > MAX_KEPT) {
             asked.clear()
             ready.clear()
         }
-        asked.add(url)
-        client.gifs(GifCommand.LoadEmbed(url))
+        asked.add(link)
+        client.gifs(GifCommand.LoadEmbed(link))
     }
 
-    fun embedLoaded(url: String, embed: Embed?) {
+    fun embedLoaded(link: PreviewLink, embed: Embed?) {
         if (embed == null) {
             if (!roomIsEncrypted() || preferences.now.encryptedLinkPreviews) {
-                client.previewLink(url)
+                client.previewLink(link)
             }
             return
         }
@@ -69,7 +69,7 @@ class PreviewsModel(
                 embed.image?.let { decode(it, IMAGE_WIDTH) }
             }
             val source = embed.imageUrl
-            ready[url] = Preview(
+            ready[link] = Preview(
                 embed.url,
                 embed.site,
                 embed.title,
@@ -87,10 +87,10 @@ class PreviewsModel(
         }
     }
 
-    fun linkPreviewed(url: String, preview: LinkPreview?) {
+    fun linkPreviewed(link: PreviewLink, preview: LinkPreview?) {
         if (preview != null && (preview.title != null || preview.image != null)) {
-            ready[url] = Preview(
-                url,
+            ready[link] = Preview(
+                link.url,
                 preview.site,
                 preview.title,
                 preview.description,

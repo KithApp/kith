@@ -16,6 +16,7 @@ final class CallDevice {
     }
     let routes: AudioRoutes
     private(set) var front = true
+    var active: Bool { running != nil }
     @ObservationIgnored private var running: CallState?
     @ObservationIgnored private var deafened = false
     @ObservationIgnored private var deafenedHere = false
@@ -104,7 +105,6 @@ final class CallDevice {
 
 @MainActor @Observable
 final class DeviceEvents {
-    private static let unknownRoom = "Call"
     @ObservationIgnored private unowned let state: AppState
     let calls: CallDevice
     private(set) var incoming: IncomingCall?
@@ -126,6 +126,7 @@ final class DeviceEvents {
         self.visible = visible
         switch event {
         case .call(let value):
+            if calls.active != (value != nil) { state.player.pause() }
             calls.update(value)
             state.keepScreenOn()
             calls.activities.call(value, room: value.map { state.placeName($0.roomId) } ?? "", startedAt: state.call.startedAt)
@@ -141,7 +142,7 @@ final class DeviceEvents {
             MessageNotifications.post(
                 direct: direct, roomId: roomId, threadId: threadId,
                 senderName: state.people.name(senderId, senderName), roomName: roomName, body: body,
-                quiet: quiet, invite: invite
+                quiet: quiet, invite: invite, writable: state.rooms.room(roomId)?.writable != false
             )
         case .transfer(let value):
             state.keepScreenOn()

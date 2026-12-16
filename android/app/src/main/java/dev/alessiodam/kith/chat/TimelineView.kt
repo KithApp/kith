@@ -131,21 +131,21 @@ fun TimelineView(
                             HiddenLine(hidden) { blocks?.show(hiddenRun(newestFirst, index, blocks)) }
                         }
                     } else {
-                        if (row is ChatRow.Text && row.unreadStart) {
+                        if (row is ChatRow.Text && row.opensUnread) {
                             NewLine()
                         }
                         when (row) {
                             is ChatRow.Day -> DayLine(row.label)
                             is ChatRow.Change -> ChangeLine(row, row.run?.head in expandedRuns)
-                            is ChatRow.Text -> CompositionLocalProvider(
+                            is ChatRow.Text -> if (row.album != Album.Part) CompositionLocalProvider(
                                 LocalGrowDown provides remember(list, row.key) {
                                     { growth -> list.growDown(row.key, growth) }
                                 },
                             ) {
                                 MessageItem(
                                     row,
-                                    revealed[row.key].orEmpty(),
-                                    mark.takeIf { it.key == row.key },
+                                    revealed,
+                                    mark.takeIf { row.holds(it.key) },
                                     clock,
                                     !inThread,
                                     swipe.takeIf { canReply && row.message.replyable },
@@ -153,8 +153,9 @@ fun TimelineView(
                             }
                         }
                     }
-                    placed.below[row.key]?.forEach { spot ->
-                        key(spot.id) { transfer(spot, (row as? ChatRow.Text)?.message?.timestampMs) }
+                    placed.below[row.key]?.forEachIndexed { number, spot ->
+                        val joined = spot.joined && (hidden == null || number > 0)
+                        key(spot.id) { transfer(spot.copy(joined = joined), (row as? ChatRow.Text)?.message?.timestampMs) }
                     }
                 }
             }
@@ -215,7 +216,7 @@ private fun ToEnd(
     if (away || focused) {
         IconButton(
             Icons.ArrowDown,
-            "Go to the newest message",
+            "Jump to present",
             {
                 if (focused) {
                     onNewest()

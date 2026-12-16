@@ -42,7 +42,7 @@ final class ChatModel {
     private(set) var pinned: [TextRow] = []
     private(set) var threads: [ThreadEntry]?
     private(set) var moreThreads = false
-    @ObservationIgnored private var pinnedItems: [ChatRow?] = []
+    @ObservationIgnored private var pinnedItems: FollowedList<ChatRow?>
     @ObservationIgnored private var reading = Reading.newest
     @ObservationIgnored private var active = true
     @ObservationIgnored private var until: MessageId?
@@ -55,6 +55,7 @@ final class ChatModel {
     ) {
         self.client = client
         self.room = room
+        pinnedItems = FollowedList { client.listBroken(list: .pins) }
         self.builder = builder
         makeComposer = composer
         main = Conversation(
@@ -79,8 +80,8 @@ final class ChatModel {
         case .timelineFocus(_, let eventId): main.focused(eventId)
         case .newerLoaded(_, let end): main.newerLoaded(end)
         case .pinnedTimeline(_, let changes):
-            for change in changes { pinnedItems.apply(change, builder.build) }
-            pinned = pinnedItems.compactMap { $0?.text }.reversed()
+            guard pinnedItems.apply(changes.map { ListChange($0, builder.build) }) else { return }
+            pinned = pinnedItems.items.compactMap { $0?.text }.reversed()
         case .pins(_, let eventIds, let canPin):
             pins = Set(eventIds)
             self.canPin = canPin
@@ -147,6 +148,11 @@ final class ChatModel {
         side?.conversation?.composer.storeDraft()
     }
 
+    func discardVoice() {
+        main.composer.discardVoice()
+        side?.conversation?.composer.discardVoice()
+    }
+
     private func sendReading() {
         let next: Reading = !active ? .paused : until.map { .until(value: $0) } ?? .newest
         if next != reading {
@@ -159,11 +165,12 @@ final class ChatModel {
         switch left {
         case .thread(let conversation, _):
             conversation.composer.storeDraft()
+            conversation.composer.discardVoice()
             client.thread(command: .close)
         case .threads: client.thread(command: .showList(value: false))
         case .pins:
             client.showPins(show: false)
-            pinnedItems.removeAll()
+            pinnedItems.restart()
             pinned = []
         default: break
         }

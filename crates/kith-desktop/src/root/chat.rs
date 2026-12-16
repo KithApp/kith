@@ -148,11 +148,9 @@ fn apply(
             cx.notify();
         }
         Event::Pins {
-            room_id,
-            event_ids,
-            can_pin,
+            room_id, event_ids, ..
         } => {
-            chat.pins_changed(&room_id, event_ids, can_pin);
+            chat.pins_changed(&room_id, event_ids);
             cx.notify();
         }
         Event::PinnedTimeline { room_id, changes } => chat.pinned_timeline(&room_id, changes, cx),
@@ -185,12 +183,12 @@ fn apply(
             .call
             .clone()
             .update(cx, |call, cx| call.share_options_loaded(options, cx)),
-        Event::Gifs(GifEvent::Embed { url, embed }) => chat.embed_loaded(url, embed, cx),
+        Event::Gifs(GifEvent::Embed { link, embed }) => chat.embed_loaded(link, embed, cx),
         Event::Gifs(event) => chat
             .gifs
             .clone()
             .update(cx, |gifs, cx| gifs.handle(event, window, cx)),
-        Event::LinkPreview { url, preview } => chat.link_previewed(url, preview, cx),
+        Event::LinkPreview { link, preview } => chat.link_previewed(link, preview, cx),
         Event::People(people) => chat.people_loaded(people, cx),
         Event::Explore(event) => chat.explore_event(event, cx),
         Event::ThreadMentions(mentions) => chat.thread_mentions_changed(mentions, cx),
@@ -202,6 +200,7 @@ fn apply(
             reached_end,
         } => chat.newer_loaded(&room_id, reached_end),
         Event::Inbox { id, page } => chat.inbox_loaded(id, page, cx),
+        Event::InboxChanged { id, changes } => chat.inbox_changed(id, changes, cx),
         Event::Missed(_)
         | Event::Policies(_)
         | Event::Admin(_)
@@ -235,6 +234,9 @@ fn apply(
         | Event::BrowserLogin(_)
         | Event::OpenLink(_)
         | Event::Notification { .. }
+        | Event::MediaPreviews(_)
+        | Event::ServerFeatures(_)
+        | Event::Emails(_)
         | Event::NotificationRules(_)
         | Event::Nicknames(_)
         | Event::IgnoredUsers(_) => {}

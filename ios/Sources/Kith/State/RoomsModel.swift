@@ -8,6 +8,7 @@ final class RoomsModel {
     @ObservationIgnored private let preferences: Preferences
     private(set) var view = RoomsView(loading: true)
     private(set) var all: [RoomSummary] = []
+    @ObservationIgnored private var followed: FollowedList<RoomSummary>
     private(set) var spaces: [SpaceSummary] = []
     @ObservationIgnored private var channels: [String: [Channel]] = [:]
     @ObservationIgnored private var spaceNames: [String: String?] = [:]
@@ -21,6 +22,7 @@ final class RoomsModel {
         self.client = client
         self.people = people
         self.preferences = preferences
+        followed = FollowedList { client.listBroken(list: .rooms) }
     }
 
     func close() { building?.cancel() }
@@ -52,9 +54,8 @@ final class RoomsModel {
     func room(_ id: String) -> RoomSummary? { all.first { $0.id == id } }
 
     func roomsChanged(_ changes: [RoomChange]) {
-        var rooms = all
-        for change in changes { rooms.apply(change) }
-        all = rooms
+        guard followed.apply(changes.map { ListChange($0) }) else { return }
+        all = followed.items
         refresh()
     }
 

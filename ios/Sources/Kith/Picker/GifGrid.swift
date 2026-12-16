@@ -10,7 +10,7 @@ private let widest: CGFloat = 3
 private struct Wanted: Equatable {
     let view: GifView
     let query: String
-    let tags: Set<String>
+    let tag: String?
     let library: ObjectIdentifier?
     let found: [Gif]
 }
@@ -23,7 +23,7 @@ struct GifGrid: View {
     let onQuery: (String) -> Void
     let onPick: (Gif) -> Void
     let onLongPick: (Gif) -> Void
-    @State private var tags: Set<String> = []
+    @State private var tag: String?
     @State private var gifs: [Gif] = []
 
     var body: some View {
@@ -36,13 +36,11 @@ struct GifGrid: View {
                 let words = query.trimmed.isEmpty
                     ? model.categories.map { ($0.name, $0.query) }
                     : model.suggestions.map { ($0, $0) }
-                Chips(names: words.map(\.0), chosen: []) { name in
+                Chips(names: words.map(\.0), chosen: nil) { name in
                     if let word = words.first(where: { $0.0 == name }) { onQuery(word.1) }
                 }
             } else {
-                Chips(names: names, chosen: tags) { name in
-                    if tags.contains(name) { tags.remove(name) } else { tags.insert(name) }
-                }
+                Chips(names: names, chosen: tag) { tag = $0 == tag ? nil : $0 }
             }
             if !gifs.isEmpty {
                 Tiles(model: model, view: view, gifs: gifs, onPick: onPick, onLongPick: onLongPick)
@@ -60,26 +58,26 @@ struct GifGrid: View {
         .task(id: Wanted(
             view: view,
             query: query,
-            tags: tags,
+            tag: tag,
             library: model.library.map(ObjectIdentifier.init),
             found: model.found
         )) {
-            let chosen = tags.compactMap { names.firstIndex(of: $0).map { UInt16(clamping: $0) } }
+            let chosen = tag.flatMap { names.firstIndex(of: $0) }.map { UInt16(clamping: $0) }
             gifs = model.shown(view, query, chosen)
         }
     }
 
     private var emptyText: String {
-        if view == .search { return model.error ?? "No GIFs match." }
+        if view == .search { return model.error ?? "No GIFs found." }
         if !query.trimmed.isEmpty { return "No GIFs match." }
-        if view == .favorites { return "No favorites yet. Hold a GIF here or in a chat to add it." }
+        if view == .favorites { return "No favorite GIFs yet. Hold a GIF here or in a chat to add it." }
         return "GIFs you send show up here."
     }
 }
 
 private struct Chips: View {
     let names: [String]
-    let chosen: Set<String>
+    let chosen: String?
     let onClick: (String) -> Void
 
     var body: some View {
@@ -87,7 +85,7 @@ private struct Chips: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Sizes.gap / 2) {
                     ForEach(names, id: \.self) { name in
-                        let on = chosen.contains(name)
+                        let on = name == chosen
                         Line(name, style: .label, color: on ? Palette.textBright : Palette.textSecondary)
                             .padding(.horizontal, Sizes.fieldPadding)
                             .frame(minHeight: Sizes.row)
@@ -167,7 +165,7 @@ private struct GifTile: View {
 
     var body: some View {
         let animated = preferences?.now.animateGifs != false
-        let media = MediaRef(key: gif.src, encryption: nil)
+        let media = MediaRef(key: gif.src, encryption: nil, hidden: false)
         Palette.field
             .frame(width: width, height: width / ratio(gif))
             .overlay {

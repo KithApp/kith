@@ -54,6 +54,7 @@ final class AppEvents {
         case .storageProtection(let value): settings.protection = value
         case .admin(let value): settings.admin(value)
         case .identity(let value): settings.identity(value)
+        case .emails(let value): settings.emails(value)
         case .policies(let value):
             settings.policies = value
             state.blocks.changed(value)
@@ -114,14 +115,18 @@ final class AppEvents {
             state.packs.handle(value)
         case .gifs(let value):
             state.gifs.handle(value)
-            if case .embed(let url, let embed) = value { state.previews.embedLoaded(url, embed) }
-        case .linkPreview(let url, let preview): state.previews.linkPreviewed(url, preview)
+            if case .embed(let link, let embed) = value { state.previews.embedLoaded(link, embed) }
+        case .mediaPreviews(let value): state.mediaPreviews = value
+        case .serverFeatures(let value): state.features = value
+        case .linkPreview(let link, let preview): state.previews.linkPreviewed(link, preview)
         case .message(let value): messageEvent(value)
         case .search(let id, let page): state.chat?.side?.search?.loaded(id, page)
         case .forwarded(let roomId):
             let name = state.rooms.room(roomId)?.name
             state.toasts.info(name.map { "Forwarded to \($0)." } ?? "Forwarded.")
-        case .media(let value): state.files.handle(value)
+        case .media(let value):
+            state.files.handle(value)
+            state.player.handle(value)
         case .failed(let value): state.failed(value)
         case .nicknames(let value): state.nicknamesChanged(value)
         case .ignoredUsers(let value): state.people.ignored = Set(value)
@@ -164,6 +169,7 @@ final class AppEvents {
             rooms.rulesChanged(value)
         case .people(let value): state.directory.known = value
         case .inbox(let id, let page): state.inbox.loaded(id, page)
+        case .inboxChanged(let id, let changes): state.inbox.changed(id, changes)
         case .profile(let name, let avatar):
             rooms.update { view in
                 if let name { view.own?.name = name }
@@ -227,11 +233,8 @@ final class AppEvents {
     }
 
     private func connectionChanged(_ connection: Connection) {
-        if connection == .online, state.rooms.view.connection != .online {
-            state.avatars.forgetFailed()
-            state.emoji.images.forgetFailed()
-            state.gifs.previews.forgetFailed()
-            state.pictures.forgetFailed()
+        if connection == .online {
+            state.loadFailedPictures()
             if let chat = state.chat { client.loadMembers(roomId: chat.room.id) }
         }
         state.rooms.update { $0.connection = connection }

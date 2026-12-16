@@ -8,7 +8,9 @@ use crate::{
         audio::CallAudio,
         devices::Direction,
         legacy::{
-            peer::{Peer, PeerEvent},
+            address::public_address,
+            peer::{Peer, PeerEvent, hides_address},
+            relay::{Note, Relays, ice_servers},
             signal::{Body, Description, Party, Signal, Streams},
         },
         local_video::CaptureEnded,
@@ -16,10 +18,10 @@ use crate::{
     },
 };
 
-use super::{ACTION, LegacyCall};
+use super::{ACTION, ICE_FAILED, LegacyCall, NO_RELAY};
 
 pub(crate) enum Start {
-    Invite,
+    Invite { instead_of: Option<String> },
     Answer(Box<Signal>),
 }
 
@@ -32,7 +34,9 @@ async fn missed(room: &Room, invite: &Signal) -> Vec<Signal> {
     let mut signals: Vec<Signal> = messages
         .chunk
         .iter()
-        .filter_map(|event| Signal::parse(event.raw().json().get()))
+        .filter_map(|event| {
+            Signal::parse(event.raw().json().get(), event.encryption_info().is_some())
+        })
         .filter(|signal| signal.call_id == invite.call_id && signal.sender == invite.sender)
         .filter(|signal| !matches!(signal.body, Body::Invite { .. }))
         .collect();
@@ -44,6 +48,7 @@ impl LegacyCall {
     pub(super) async fn open(
         room: Room,
         party: Party,
+        (muted, deafened): (bool, bool),
         mut audio: CallAudio,
         flush: UnboundedSender<()>,
         captures_ended: UnboundedSender<CaptureEnded>,
@@ -54,14 +59,33 @@ impl LegacyCall {
         let other_id = other_member(&room)
             .await
             .ok_or_else(|| Error::text(ACTION, "there is nobody else in this room"))?;
+        let encrypted = room
+            .latest_encryption_state()
+            .await
+            .is_ok_and(|state| state.is_encrypted());
+        let relays = Relays::new(ice_servers(&client).await, encrypted, hides_address());
+        if !relays.can_hide() {
+            return Err(Error::Refused {
+                action: ACTION,
+                reason: NO_RELAY,
+            });
+        }
+        audio.set_muted(muted || deafened);
+        audio.set_deafened(deafened);
         for direction in [Direction::Output, Direction::Input] {
             if let Err(error) = audio.open(direction).await {
                 let _ = events.send(Event::Failed(error));
             }
         }
-        let (peer, peer_events) = Peer::new(&client, audio.source()).await?;
+        let public_address = if relays.hides() || !relays.servers().is_empty() {
+            None
+        } else {
+            public_address(&client).await
+        };
+        let (peer, peer_events) = Peer::new(relays.servers(), relays.hides(), audio.source())?;
         let mut state = CallState::connecting(room.room_id().as_str().into());
-        state.muted = !audio.has_input();
+        state.muted = muted || !audio.has_input();
+        state.deafened = deafened;
         Ok((
             Self {
                 own: live_member(&room, &own_id).await,
@@ -74,6 +98,9 @@ impl LegacyCall {
                 remote_ended: false,
                 offering: false,
                 offer_again: false,
+                restarts: false,
+                relays,
+                public_address,
                 audio,
                 peer,
                 state,
@@ -97,22 +124,30 @@ impl LegacyCall {
 
     pub(super) async fn begin(&mut self, start: Start) -> Result<(), Error> {
         match start {
-            Start::Invite => {
+            Start::Invite { instead_of } => {
                 self.calling = true;
-                let offer = self.peer.offer().await?;
-                let invite = self
-                    .party
-                    .invite(&offer, Some(&self.other.user_id), &self.streams());
+                let offer = self.peer.offer(false).await?;
+                let invite = self.party.invite(
+                    &offer,
+                    Some(&self.other.user_id),
+                    &self.streams(),
+                    &self.relays.note(&Note::default()),
+                    instead_of.as_deref(),
+                );
                 self.send(invite).await
             }
             Start::Answer(invite) => {
                 let Body::Invite { offer, .. } = &invite.body else {
                     return Ok(());
                 };
+                if invite.sender != *self.other.user_id {
+                    return Ok(());
+                }
                 self.remote_party = Some(invite.party_id.clone());
                 self.remote_streams = invite.streams.clone().unwrap_or_default();
                 let answer = self.peer.answer(offer).await?;
-                self.send(self.party.answer(&answer, &self.streams()))
+                let note = self.relays.note(&invite.relay);
+                self.send(self.party.answer(&answer, &self.streams(), &note))
                     .await?;
                 for signal in missed(&self.room, &invite).await {
                     self.receive(signal).await;
@@ -123,6 +158,9 @@ impl LegacyCall {
     }
 
     pub(super) async fn receive(&mut self, signal: Signal) {
+        if signal.sender != *self.other.user_id {
+            return;
+        }
         if self
             .remote_party
             .as_ref()
@@ -141,16 +179,23 @@ impl LegacyCall {
                     return;
                 }
                 if let Some(party_id) = &signal.party_id {
-                    let selected = self.party.select_answer(party_id);
+                    let note = self.relays.note(&signal.relay);
+                    let selected = self.party.select_answer(party_id, &note);
                     self.report(selected).await;
                 }
                 self.remote_party = Some(signal.party_id);
+                self.borrow(signal.relay);
                 self.offer_if_needed().await;
             }
             Body::Candidates(candidates) => self.peer.add_candidates(candidates).await,
             Body::Negotiate(description) => self.negotiate(&description).await,
             Body::SelectAnswer(party_id) if !self.calling => {
-                self.remote_ended |= party_id != self.party.party_id;
+                if party_id == self.party.party_id {
+                    self.borrow(signal.relay);
+                    self.offer_if_needed().await;
+                } else {
+                    self.remote_ended = true;
+                }
             }
             Body::Reject => {
                 let _ = self.events.send(Event::CallDeclined {
@@ -159,8 +204,24 @@ impl LegacyCall {
                 });
                 self.remote_ended = true;
             }
-            Body::Hangup => self.remote_ended = true,
+            Body::Hangup(reason) => {
+                self.remote_ended = true;
+                if reason.as_deref() == Some(ICE_FAILED) && self.state.connected_at.is_none() {
+                    self.connection_failed();
+                }
+            }
             _ => {}
+        }
+    }
+
+    fn borrow(&mut self, relay: Note) {
+        if self.relays.borrow(relay) {
+            match self.peer.use_servers(self.relays.servers()) {
+                Ok(()) => (self.restarts, self.offer_again) = (true, true),
+                Err(error) => {
+                    let _ = self.events.send(Event::Failed(error));
+                }
+            }
         }
     }
 
@@ -183,7 +244,7 @@ impl LegacyCall {
                 let answer = self.party.negotiate(&answer, &self.streams());
                 self.report(answer).await;
             }
-            Ok(None) => {}
+            Ok(None) => self.restarts = false,
             Err(error) => {
                 let _ = self.events.send(Event::Failed(error));
             }
@@ -202,7 +263,7 @@ impl LegacyCall {
             self.offer_again = true;
             return;
         }
-        match self.peer.offer().await {
+        match self.peer.offer(self.restarts).await {
             Ok(offer) => {
                 self.offering = true;
                 let offer = self.party.negotiate(&offer, &self.streams());

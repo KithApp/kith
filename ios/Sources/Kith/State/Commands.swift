@@ -10,6 +10,7 @@ extension AppState {
         rootId: String?,
         composer: ComposerModel
     ) -> String? {
+        if let right = action.right, !may(right, in: room.id) { return notAllowedHere }
         switch action {
         case .emote(let body):
             if rootId != nil { return notInThreads }

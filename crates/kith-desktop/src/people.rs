@@ -25,6 +25,27 @@ pub fn accounts(cx: &App) -> Accounts {
     cx.try_global::<Accounts>().cloned().unwrap_or_default()
 }
 
+pub fn account_name(account: &AccountInfo) -> SharedString {
+    account
+        .name
+        .clone()
+        .map_or_else(|| local_part(&account.user_id), SharedString::from)
+}
+
+#[derive(Default)]
+pub struct HomeserverAdmin(bool);
+
+impl Global for HomeserverAdmin {}
+
+pub fn set_homeserver_admin(admin: bool, cx: &mut App) {
+    cx.set_global(HomeserverAdmin(admin));
+}
+
+pub fn is_homeserver_admin(cx: &App) -> bool {
+    cx.try_global::<HomeserverAdmin>()
+        .is_some_and(|admin| admin.0)
+}
+
 pub fn own_id(cx: &App) -> Option<Arc<str>> {
     let accounts = cx.try_global::<Accounts>()?;
     let active = accounts.active.as_ref()?;

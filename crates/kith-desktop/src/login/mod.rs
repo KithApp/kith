@@ -94,7 +94,7 @@ impl LoginView {
             (input, subscription)
         };
         let (homeserver, on_homeserver) = input("matrix.org", false);
-        let (user, on_user) = input("Your username, like alice", false);
+        let (user, on_user) = input("Like alice", false);
         let (password, on_password) = input("Your password", true);
         let (repeat, on_repeat) = input("The same password again", true);
         let (email, on_email) = input("The email address of your account", false);
@@ -135,7 +135,7 @@ impl LoginView {
             view.client.discover_login(homeserver.to_string());
         } else if !again {
             view.notice = Some(
-                format!("You are signed out of {user_id}. The homeserver ended this session.")
+                format!("You are logged out of {user_id}. The homeserver ended this session.")
                     .into(),
             );
         }
@@ -338,7 +338,7 @@ impl LoginView {
         }
         let user = self.user.read(cx).text().trim().to_owned();
         if user.is_empty() || password.is_empty() {
-            return Err("Fill in the username and password.");
+            return Err("Fill in the username or email address, and the password.");
         }
         self.client.login(homeserver, user, password);
         Ok(())

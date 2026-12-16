@@ -64,14 +64,12 @@ private struct BlockLists: View {
                     }
                 }
             }
-            SettingsGroup("Follow a list") {
-                Note("Joins the room of the list, so its rules stay up to date.")
+            SettingsGroup("Add a list") {
+                ListRow("Follow a list", detail: "Joins the room of the list, so its rules stay up to date.")
                 Field(text: $address, "#list:example.org", keyboard: .url, onDone: follow) {
                     KithButton("Follow", onClick: follow)
                 }
-            }
-            SettingsGroup("Make your own") {
-                Note("Only you can change it, until you invite others to its room.")
+                ListRow("Make your own", detail: "Only you can change it, until you invite others to its room.")
                 Field(text: $name, "Name of the list", onDone: create) {
                     KithButton("Create", onClick: create)
                 }
@@ -113,8 +111,8 @@ private struct BlockListPage: View {
         SettingsPage(list.name, hint: nil, onBack: back) {
             if list.canEdit {
                 SettingsGroup("Add a rule") {
+                    ListRow("What to block", detail: "Use * for any text, like *.example.org.")
                     ChoiceBar(labels: kinds.map { label($0.0) }, selected: kind) { kind = $0 }
-                    Note("Use * for any text, like *.example.org.")
                     Field(text: $entity, kinds[kind].1, keyboard: .url)
                     Field(text: $reason, "Reason").padding(.vertical, Sizes.gap)
                     KithButton("Add", kind: .primary, onClick: add)

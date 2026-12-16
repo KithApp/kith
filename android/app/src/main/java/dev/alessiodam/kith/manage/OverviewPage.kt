@@ -19,12 +19,16 @@ import dev.alessiodam.kith.compose.rememberPicturePicker
 import dev.alessiodam.kith.core.Access
 import dev.alessiodam.kith.core.AvatarChange
 import dev.alessiodam.kith.core.History
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.RoomSettings
 import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.core.SettingsUpdate
+import dev.alessiodam.kith.settings.Fact
 import dev.alessiodam.kith.settings.Group
 import dev.alessiodam.kith.settings.SettingsPage
 import dev.alessiodam.kith.state.AppState
+import dev.alessiodam.kith.state.allows
+import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
 import dev.alessiodam.kith.ui.Button
@@ -33,13 +37,17 @@ import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.RadioRow
 import dev.alessiodam.kith.ui.SwitchRow
+import dev.alessiodam.kith.ui.avatarShape
 
+private const val GUESTS = "Guests can join without an account"
+private const val ENCRYPTION = "End-to-end encryption"
 private val Histories = listOf(
     History.ANYONE to "Anyone",
     History.MEMBERS to "Members",
     History.SINCE_INVITED to "Since invited",
     History.SINCE_JOINED to "Since joined",
 )
+
 @Composable
 fun OverviewPage(state: AppState, model: ManageModel, back: () -> Unit) {
     val what = if (model.space) "space" else "room"
@@ -53,10 +61,13 @@ fun OverviewPage(state: AppState, model: ManageModel, back: () -> Unit) {
             Note("Loading the settings.")
         } else {
             Repairs(state, model, settings)
-            key(settings) { Overview(state, model, settings) }
+            key(settings.withoutRights()) { Overview(state, model, settings) }
         }
     }
 }
+
+private fun RoomSettings.withoutRights() =
+    copy(canEdit = false, canManageChannels = false, canInvite = false, canUpgrade = false)
 
 @Composable
 private fun Overview(state: AppState, model: ManageModel, settings: RoomSettings) {
@@ -64,24 +75,26 @@ private fun Overview(state: AppState, model: ManageModel, settings: RoomSettings
     val topic = rememberTextFieldState(settings.topic)
     val before = remember { draftOf(settings) }
     var draft by remember { mutableStateOf(before) }
-    val editable = settings.canEdit
-    if (!editable) {
-        Note("You need a higher role to change this.")
-    }
-    val changed = draft != before || name.text.toString() != settings.name ||
-        topic.text.toString() != settings.topic
+    val rights = model.rights
+    val names = rights.allows(RoomRights::setName)
+    val topics = rights.allows(RoomRights::setTopic)
+    val wanted = draft.within(rights, before)
+    val wantedName = if (names) name.text.toString() else settings.name
+    val wantedTopic = if (topics) topic.text.toString() else settings.topic
+    val changed = wanted != before || wantedName != settings.name || wantedTopic != settings.topic
     val save = {
-        model.send(ServerCommand.SaveSettings(
+        model.send(
+            ServerCommand.SaveSettings(
                 model.id,
                 SettingsUpdate(
-                    name.text.toString().trim(),
-                    topic.text.toString().trim(),
-                    draft.picture,
-                    draft.access,
-                    draft.allowed,
-                    draft.encrypted,
-                    draft.history,
-                    draft.guests.takeIf { it != settings.guests },
+                    wantedName.trim(),
+                    wantedTopic.trim(),
+                    wanted.picture,
+                    wanted.access,
+                    wanted.allowed,
+                    wanted.encrypted,
+                    wanted.history,
+                    wanted.guests.takeIf { it != settings.guests },
                 ),
             ),
         )
@@ -91,65 +104,89 @@ private fun Overview(state: AppState, model: ManageModel, settings: RoomSettings
         name.setTextAndPlaceCursorAtEnd(settings.name)
         topic.setTextAndPlaceCursorAtEnd(settings.topic)
     }
-    if (changed && editable) {
+    if (changed) {
         SaveRow(save, reset)
     }
     Group("Image") {
-        Picture(state, model, settings, draft.picture, editable) { draft = draft.copy(picture = it) }
+        Picture(state, model, settings, wanted.picture, rights.allows(RoomRights::setAvatar)) {
+            draft = draft.copy(picture = it)
+        }
     }
     Group(if (settings.isSpace) "Space name" else "Room name") {
-        Field(name, "Name", enabled = editable)
+        if (names) Field(name, "Name") else Fact(settings.name.ifEmpty { "No name" })
     }
     Group("Topic") {
-        Field(
-            topic,
-            "What is it about?",
-            lines = TextFieldLineLimits.MultiLine(1, 6),
-            enabled = editable,
-        )
-    }
-    Group("Who can join") {
-        Accesses.forEach { (access, title, detail) ->
-            val selected = draft.access == access ||
-                access == Access.SERVER_MEMBERS && draft.bySpace
-            RadioRow(title, selected, { draft = draft.copy(access = access) }, detail, editable)
-        }
-        if (draft.bySpace) {
-            AllowedSpaces(state, model, draft, editable) { draft = it }
+        if (topics) {
+            Field(topic, "What is it about?", lines = TextFieldLineLimits.MultiLine(1, 6))
+        } else {
+            Fact(settings.topic.ifEmpty { "No topic" })
         }
     }
-    Group("Who can read old messages") {
-        Histories.forEach { (history, title) ->
-            RadioRow(
-                title,
-                draft.history == history,
-                { draft = draft.copy(history = history) },
-                enabled = editable,
-            )
-        }
-    }
+    Joining(state, model, draft, before) { draft = it }
+    Reading(rights, draft, before) { draft = it }
     Group("More") {
-        SwitchRow(
-            "Guests can join without an account",
-            draft.guests,
-            { draft = draft.copy(guests = it) },
-            enabled = editable,
-        )
+        if (rights.allows(RoomRights::setGuests)) {
+            SwitchRow(GUESTS, draft.guests, { draft = draft.copy(guests = it) })
+        } else {
+            Fact("Guests without an account", if (settings.guests) "Can join" else "Can't join")
+        }
         if (!settings.isSpace) {
-            SwitchRow(
-                "End-to-end encryption",
-                draft.encrypted,
-                { draft = draft.copy(encrypted = it) },
-                detail = "It can't be turned off once it is on.",
-                enabled = editable && !settings.encrypted,
-            )
+            if (settings.encrypted || !rights.allows(RoomRights::setEncryption)) {
+                Fact(ENCRYPTION, if (settings.encrypted) "On" else "Off")
+            } else {
+                SwitchRow(
+                    ENCRYPTION,
+                    draft.encrypted,
+                    { draft = draft.copy(encrypted = it) },
+                    detail = "It can't be turned off once it is on.",
+                )
+            }
         }
         Version(state, model, settings)
     }
-    if (changed && editable) {
+    if (changed) {
         SaveRow(save, reset)
     }
 }
+
+@Composable
+private fun Joining(
+    state: AppState,
+    model: ManageModel,
+    draft: Draft,
+    before: Draft,
+    onChange: (Draft) -> Unit,
+) = Group("Who can join") {
+    val chosen = { from: Draft, access: Access ->
+        from.access == access || access == Access.SERVER_MEMBERS && from.bySpace
+    }
+    if (!model.rights.allows(RoomRights::setAccess)) {
+        val title = Accesses.firstOrNull { (access) -> chosen(before, access) }?.second.orEmpty()
+        val spaces = state.rooms.spaces.filter { before.bySpace && it.id in before.allowed }
+        val named = if (spaces.isEmpty()) title else "$title: ${spaces.joinToString { it.name }}"
+        val asks = before.access == Access.KNOCK_OR_SERVER_MEMBERS
+        Fact(if (asks) "$named. Other people can ask to join." else named)
+        return@Group
+    }
+    Accesses.forEach { (access, title, detail) ->
+        RadioRow(title, chosen(draft, access), { onChange(draft.copy(access = access)) }, detail)
+    }
+    if (draft.bySpace) {
+        AllowedSpaces(state, model, draft, onChange)
+    }
+}
+
+@Composable
+private fun Reading(rights: RoomRights?, draft: Draft, before: Draft, onChange: (Draft) -> Unit) =
+    Group("Who can read old messages") {
+        if (rights.allows(RoomRights::setHistory)) {
+            Histories.forEach { (history, title) ->
+                RadioRow(title, draft.history == history, { onChange(draft.copy(history = history)) })
+            }
+        } else {
+            Histories.filter { it.first == before.history }.forEach { Fact(it.second) }
+        }
+    }
 
 @Composable
 private fun SaveRow(onSave: () -> Unit, onReset: () -> Unit) {
@@ -162,7 +199,7 @@ private fun SaveRow(onSave: () -> Unit, onReset: () -> Unit) {
     ) {
         Note("You have unsaved changes", Modifier.weight(1f))
         Button("Reset", onReset, kind = ButtonKind.Quiet)
-        Button("Save", onSave, kind = ButtonKind.Primary)
+        Button("Save changes", onSave, kind = ButtonKind.Primary)
     }
 }
 
@@ -185,11 +222,12 @@ private fun Picture(
             model.id,
             settings.avatar.takeIf { change == AvatarChange.Keep },
             Sizes.AvatarCard,
+            shape = if (model.space) Shapes.Small else avatarShape(),
         )
         if (editable) {
             Button("Upload image", pick)
             if (settings.avatar != null && change == AvatarChange.Keep) {
-                Button("Remove", { onChange(AvatarChange.Remove) }, kind = ButtonKind.Quiet)
+                Button("Remove image", { onChange(AvatarChange.Remove) }, kind = ButtonKind.Quiet)
             }
         }
     }

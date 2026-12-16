@@ -19,6 +19,7 @@ use crate::{
 const ACCOUNTS_DIRECTORY: &str = "accounts";
 const ACCOUNTS_FILE: &str = "accounts.json";
 const SESSION_FILE: &str = "session.json";
+const PICTURE_FILE: &str = "picture";
 const STORE_DIRECTORY: &str = "store";
 const PASSPHRASE_BYTES: usize = 32;
 const ACCOUNT_ID_BYTES: usize = 8;
@@ -77,6 +78,10 @@ pub(crate) struct AccountRecord {
     pub id: String,
     pub user_id: String,
     pub homeserver: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -94,7 +99,7 @@ impl AccountList {
             .map(|account| account.id.clone())
             .collect();
         self.accounts
-            .retain(|account| !replaced.contains(&account.id));
+            .retain(|account| account.id != record.id && !replaced.contains(&account.id));
         self.active = Some(record.id.clone());
         self.accounts.push(record);
         replaced
@@ -102,6 +107,12 @@ impl AccountList {
 
     pub fn contains(&self, id: &str) -> bool {
         self.accounts.iter().any(|account| account.id == id)
+    }
+
+    pub fn with_avatar(&self, url: &str) -> Option<&AccountRecord> {
+        self.accounts
+            .iter()
+            .find(|account| account.avatar.as_deref() == Some(url))
     }
 
     pub fn remove(&mut self, id: &str) {
@@ -245,6 +256,8 @@ impl Storage {
             id: account.id.clone(),
             user_id: saved.session.user_id(),
             homeserver: saved.homeserver.clone(),
+            name: None,
+            avatar: None,
         };
         account.save(&saved).await?;
         secrets::delete(SecretKind::Session, LEGACY_ACCOUNT).await;
@@ -311,6 +324,18 @@ impl AccountStorage {
         remove(fs::remove_dir_all(&self.root))
     }
 
+    pub fn picture(&self) -> Option<Vec<u8>> {
+        fs::read(self.root.join(PICTURE_FILE)).ok()
+    }
+
+    pub fn save_picture(&self, bytes: Option<&[u8]>) -> Result<(), Error> {
+        let path = self.root.join(PICTURE_FILE);
+        match bytes {
+            Some(bytes) => write_private(&path, bytes).map_err(Error::Storage),
+            None => remove(fs::remove_file(path)),
+        }
+    }
+
     fn session_file(&self) -> PathBuf {
         self.root.join(SESSION_FILE)
     }
@@ -360,6 +385,8 @@ mod tests {
             id: id.into(),
             user_id: user_id.into(),
             homeserver: "http://localhost:8008".into(),
+            name: None,
+            avatar: None,
         }
     }
 
@@ -373,6 +400,8 @@ mod tests {
         let ids: Vec<&str> = list.accounts.iter().map(|account| &*account.id).collect();
         assert_eq!(ids, vec!["b", "c"]);
         assert_eq!(list.active.as_deref(), Some("c"));
+        assert!(list.add(record("c", "@alice:localhost")).is_empty());
+        assert_eq!(list.accounts.len(), 2);
     }
 
     #[test]

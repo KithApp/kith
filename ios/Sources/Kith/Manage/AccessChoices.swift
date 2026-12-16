@@ -24,6 +24,23 @@ struct SettingsDraft: Equatable {
         guests = settings.guests
     }
 
+    func update(_ name: String, _ topic: String) -> SettingsUpdate {
+        SettingsUpdate(
+            name: name, topic: topic, avatar: picture, access: access, allowedSpaces: allowed,
+            encrypted: encrypted, history: history, guests: guests
+        )
+    }
+
+    func limited(to settings: RoomSettings, _ may: (Right) -> Bool) -> SettingsDraft {
+        var next = SettingsDraft(settings)
+        if may(\.setAccess) { (next.access, next.allowed) = (access, allowed) }
+        if may(\.setEncryption) { next.encrypted = encrypted }
+        if may(\.setHistory) { next.history = history }
+        if may(\.setGuests) { next.guests = guests }
+        if may(\.setAvatar) { next.picture = picture }
+        return next
+    }
+
     var bySpace: Bool { access == .serverMembers || access == .knockOrServerMembers }
 }
 
@@ -34,24 +51,30 @@ struct AllowedSpaces: View {
     let editable: Bool
 
     var body: some View {
-        let spaces = state.rooms.spaces.filter { $0.id != model.id }
+        let spaces = state.rooms.spaces.filter {
+            $0.id != model.id && (editable || draft.allowed.contains($0.id))
+        }
         if spaces.isEmpty {
-            Note("You are in no other space yet.")
+            if editable { Note("You are in no other space yet.") }
         } else {
             Note("Spaces whose members can join")
             ForEach(spaces, id: \.id) { space in
-                CheckRow(space.name, checked: draft.allowed.contains(space.id), enabled: editable) { picked in
-                    if picked {
-                        draft.allowed.append(space.id)
-                    } else {
-                        draft.allowed.removeAll { $0 == space.id }
+                if editable {
+                    CheckRow(space.name, checked: draft.allowed.contains(space.id)) { picked in
+                        if picked {
+                            draft.allowed.append(space.id)
+                        } else {
+                            draft.allowed.removeAll { $0 == space.id }
+                        }
                     }
+                } else {
+                    ListRow(space.name)
                 }
             }
             SwitchRow(
                 "Other people can ask to join",
                 on: draft.access == .knockOrServerMembers,
-                enabled: editable
+                allowed: editable
             ) { asks in
                 draft.access = asks ? .knockOrServerMembers : .serverMembers
             }

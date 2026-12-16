@@ -47,7 +47,7 @@ struct CallBar: View {
         .background(Palette.field.ignoresSafeArea(edges: .top))
         .contentShape(Rectangle())
         .onTapGesture { model.show(true) }
-        .accessibilityAction(named: "Open the call") { model.show(true) }
+        .accessibilityAction(named: "Call view") { model.show(true) }
     }
 }
 

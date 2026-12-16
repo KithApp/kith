@@ -51,6 +51,7 @@ impl ChatView {
             ..Focus::default()
         };
         self.rows.clear();
+        self.rows_follow.restart();
         self.receipts = Receipts::default();
         self.list_state.reset(0);
         self.loading_history = true;

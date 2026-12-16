@@ -17,7 +17,6 @@ private let handleGap: CGFloat = 12
 private let brightness: CGFloat = 0.86
 private let fadeStart: CGFloat = 0.56
 private let quoteSizes: [CGFloat] = [40, 32, 26]
-private let portraitPixels = 512
 
 @MainActor
 func quote(_ row: TextRow, _ state: AppState, _ conversation: Conversation) {

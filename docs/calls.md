@@ -5,7 +5,7 @@
 - **Voice rooms** are always open. Click one to join, and leave whenever you want.
 - In any other room or direct message, use the call button at the top.
 
-Kith can call people who use Element and other apps with Matrix calls. Group calls need a homeserver that offers them. If yours doesn't, Kith says that it offers no LiveKit server. Calls between two people in a direct message can still work.
+Kith can call people who use Element and other apps with Matrix calls. Group calls need a homeserver that offers them. If yours doesn't, you can still join calls that somebody from another homeserver started, if that homeserver lets you in. Calls between two people in a direct message work without it: both devices then connect directly.
 
 In an encrypted room, calls are end-to-end encrypted too.
 

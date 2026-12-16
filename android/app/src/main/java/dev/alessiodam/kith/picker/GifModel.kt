@@ -82,10 +82,10 @@ class GifModel(
         }
     }
 
-    fun shown(view: GifView, query: String, tags: List<UShort>): List<Gif> = when (view) {
+    fun shown(view: GifView, query: String, tag: UShort?): List<Gif> = when (view) {
         GifView.Favorites ->
-            library?.filter(Collection.FAVORITES, query, tags, false).orEmpty()
-        GifView.Recent -> library?.filter(Collection.RECENT, query, tags, false).orEmpty()
+            library?.filter(Collection.FAVORITES, query, tag, false).orEmpty()
+        GifView.Recent -> library?.filter(Collection.RECENT, query, tag, false).orEmpty()
         GifView.Klipy -> found
     }
 
@@ -118,12 +118,11 @@ class GifModel(
     fun random(tag: String): Gif? {
         val known = library ?: return null
         val index = known.tags().indexOfFirst { it.equals(tag.trim(), ignoreCase = true) }
-        val tags = when {
-            tag.isBlank() -> emptyList()
-            index < 0 -> return null
-            else -> listOf(index.toUShort())
+        if (index < 0 && tag.isNotBlank()) {
+            return null
         }
-        return known.filter(Collection.FAVORITES, "", tags, false).randomOrNull()
+        val wanted = index.takeIf { it >= 0 }?.toUShort()
+        return known.filter(Collection.FAVORITES, "", wanted, false).randomOrNull()
     }
 
     fun command(command: GifCommand) = client.gifs(command)
@@ -146,11 +145,11 @@ class GifModel(
         val favorite = added?.let(library::favorite) ?: return
         added = null
         if (favorite.gif.encrypted?.synced == false) {
-            toasts.info("Added to favorites on this phone only. It is gone when you log out.")
+            toasts.info("Favorite on this phone only. It is gone when you log out.")
         }
     }
 
-    fun load(gif: Gif, width: Int) = previews.load(MediaRef(gif.src, null), false, width)
+    fun load(gif: Gif, width: Int) = previews.load(MediaRef(gif.src, null, false), false, width)
 
     private fun fetch(wanted: UInt) {
         request = nextRequestId()

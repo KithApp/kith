@@ -14,7 +14,7 @@ struct Overlays: View {
     @ViewBuilder
     private func shown(_ kind: Overlay.Kind, close: @escaping () -> Void) -> some View {
         switch kind {
-        case .menu, .selectText, .endPoll, .reason, .add, .newPoll, .picker, .reactions,
+        case .menu, .selectText, .endPoll, .reason, .add, .newPoll, .picker, .personalData, .reactions,
              .readers, .copyEmoji, .source, .forward, .chatMenu, .transferMenu:
             messages(kind, close)
         case .room, .space, .category, .addMenu, .create, .delete, .leaveSpace, .leave, .roomCard, .peek:
@@ -49,13 +49,14 @@ struct Overlays: View {
         case .newPoll(let composer, let question, let edited):
             PollSheet(composer: composer, question: question, edited: edited, onClosed: close)
         case .picker(let target): PickerSheet(state: state, target: target, onClosed: close)
+        case .personalData(let question): PersonalSheet(state: state, question: question, onClosed: close)
         case .reactions(let message): ReactionsSheet(state: state, message: message, onClosed: close)
         case .readers(let users): ReadersSheet(state: state, users: users, onClosed: close)
         case .copyEmoji(let sources): CopyEmojiSheet(state: state, sources: sources, onClosed: close)
         case .source: SourceSheet(state: state, onClosed: close)
         case .forward(let id):
             RoomPickerSheet(
-                state: state, title: "Forward to", onPick: { state.forward(id, to: $0) }, onClosed: close
+                state: state, title: "Forward to which room?", onPick: { state.forward(id, to: $0) }, onClosed: close
             )
         case .transferMenu(let transfer): TransferMenu(state: state, transfer: transfer, onClosed: close)
         case .chatMenu(let chat): ChatMenu(state: state, chat: chat, onClosed: close)
@@ -102,15 +103,14 @@ struct Overlays: View {
                 },
                 onClose: close
             )
-        case .video(let media, let name):
-            VideoScreen(state: state, media: media, name: name, onClosed: close)
-        case .viewer(let image, let spot):
-            PictureViewer(state: state, image: image, spot: spot, onClosed: close)
+        case .jumpToDate(let jump): DatePrompt(state: state, jump: jump, onClosed: close)
+        case .viewer(let slides, let index, let spot):
+            MediaViewer(state: state, slides: slides, at: index, spot: spot, onClosed: close)
         case .status: StatusSheet(state: state, onClosed: close)
         case .unlock: UnlockPrompt(state: state, onClosed: close)
         case .scanToLink:
             QrScanPrompt(
-                hint: "Choose to sign in with a QR code on the new device, then scan the code it shows.",
+                hint: "Choose to log in with a QR code on the new device, then scan the code it shows.",
                 onCode: { state.client.qrLogin(command: .scan(value: $0)) },
                 onClosed: close
             )

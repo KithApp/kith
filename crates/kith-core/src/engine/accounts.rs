@@ -4,9 +4,10 @@ use matrix_sdk::Client;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::{
-    AccountInfo, Error, Event,
+    AccountInfo, Error, Event, avatar,
     client::Command,
     login::Login,
+    own_account::OwnPicture,
     session::Session,
     storage::{AccountStorage, SavedSession, Storage},
 };
@@ -117,6 +118,37 @@ impl Engine {
         self.restore().await;
     }
 
+    pub(super) fn own_profile(
+        &mut self,
+        id: &str,
+        name: Option<Arc<str>>,
+        picture: Option<OwnPicture>,
+    ) {
+        let Some(record) = self
+            .accounts
+            .accounts
+            .iter_mut()
+            .find(|record| record.id == id)
+        else {
+            return;
+        };
+        let name = name.as_deref().map(str::to_owned);
+        let avatar = picture.as_ref().map(|picture| picture.url.to_string());
+        let bytes = picture.and_then(|picture| picture.bytes);
+        let same_picture = record.avatar == avatar;
+        let changed = !same_picture || record.name != name;
+        record.name = name;
+        record.avatar = avatar;
+        if (bytes.is_some() || !same_picture)
+            && let Err(error) = self.storage.account(id).save_picture(bytes.as_deref())
+        {
+            self.send(Event::Failed(error));
+        }
+        if changed {
+            self.save_accounts();
+        }
+    }
+
     pub(super) fn save_accounts(&self) {
         if let Err(error) = self.storage.save_accounts(&self.accounts) {
             self.send(Event::Failed(error));
@@ -134,6 +166,11 @@ impl Engine {
                     id: account.id.as_str().into(),
                     user_id: account.user_id.as_str().into(),
                     homeserver: account.homeserver.as_str().into(),
+                    name: account.name.as_deref().map(Arc::from),
+                    avatar: account
+                        .avatar
+                        .as_deref()
+                        .and_then(|url| avatar::media_ref(Some(url.into()))),
                 })
                 .collect(),
             active: self.accounts.active.as_deref().map(Arc::from),

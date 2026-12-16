@@ -97,12 +97,12 @@ async fn joined(client: &Client, room: &Room) -> Result<MemberListing, Error> {
         .await
         .map_err(|error| Error::matrix("load the members")(&error))?
         .into_iter()
-        .filter(|member| all || level(member.normalized_power_level()) > 0)
+        .filter(|member| all || level(member.power_level()) > 0)
         .map(|member| Member {
             user_id: member.user_id().as_str().into(),
             name: member_name(&member),
             avatar: avatar::media_ref(member.avatar_url()),
-            power_level: level(member.normalized_power_level()),
+            power_level: level(member.power_level()),
             can_kick: member.user_id() != own_user
                 && allowed(&|levels| levels.user_can_kick_user(own_user, member.user_id())),
             can_ban: member.user_id() != own_user

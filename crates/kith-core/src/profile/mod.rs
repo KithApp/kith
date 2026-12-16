@@ -11,7 +11,7 @@ use matrix_sdk::{Client, Room, ruma::RoomId};
 use matrix_sdk_ui::spaces::SpaceService;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
-use crate::{Error, Event, MediaRef, working};
+use crate::{Error, Event, MediaRef, own_account::OwnAccount, working};
 
 pub(crate) use presence::PresenceWatcher;
 pub(crate) use status::{OwnStatus, StatusTask};
@@ -55,6 +55,14 @@ pub struct UserCard {
     pub member_since_ms: Option<u64>,
     pub mutual_servers: Vec<Arc<str>>,
     pub mutual_direct: Vec<Arc<str>>,
+    pub mutual_rooms: Option<Vec<MutualRoom>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct MutualRoom {
+    pub id: Arc<str>,
+    pub name: Arc<str>,
+    pub avatar: Option<MediaRef>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -120,14 +128,13 @@ pub(crate) struct Profiles {
 
 impl Profiles {
     pub fn start(
-        client: Client,
+        own: OwnAccount,
         spaces: Arc<SpaceService>,
         status: OwnStatus,
         watcher: PresenceWatcher,
-        events: UnboundedSender<Event>,
     ) -> Self {
         let (commands, receiver) = mpsc::unbounded_channel();
-        tokio::spawn(run(client, spaces, status, watcher, receiver, events));
+        tokio::spawn(run(own, spaces, status, watcher, receiver));
         Self { commands }
     }
 
@@ -145,13 +152,13 @@ fn send(events: &UnboundedSender<Event>, event: ProfileEvent) {
 }
 
 async fn run(
-    client: Client,
+    account: OwnAccount,
     spaces: Arc<SpaceService>,
     status: OwnStatus,
     watcher: PresenceWatcher,
     mut commands: UnboundedReceiver<ProfileCommand>,
-    events: UnboundedSender<Event>,
 ) {
+    let (client, events) = (account.client.clone(), account.events.clone());
     let mut support: Option<ProfileSupport> = None;
     let mut detecting = pin!(announce_support(&client, &status, &events));
     loop {
@@ -216,12 +223,11 @@ async fn run(
             command => {
                 let working = working::start(&command, &events);
                 let applied = edit::apply(
-                    client.clone(),
+                    account.clone(),
                     spaces.clone(),
                     command,
                     support,
                     status.clone(),
-                    events.clone(),
                 );
                 tokio::spawn(async move {
                     let _working = working;

@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import dev.alessiodam.kith.core.MediaDetails
+import dev.alessiodam.kith.core.PersonalData
+import dev.alessiodam.kith.core.PickedFile
 import dev.alessiodam.kith.core.UploadSource
 import dev.alessiodam.kith.core.VideoThumbnail
 import dev.alessiodam.kith.device.media.safeName
@@ -37,6 +39,7 @@ data class Pending(
     val preview: ImageBitmap? = null,
     val file: File? = null,
     val details: MediaDetails? = null,
+    val personal: PersonalData? = null,
 )
 
 @Stable
@@ -47,6 +50,7 @@ class PendingFiles(
 ) {
     val files = mutableStateListOf<Pending>()
     val ready get() = files.all { it.file != null }
+    val personal get() = personalFiles(files.map { it.personal })
     private var next = System.nanoTime()
 
     fun add(addresses: List<Uri>) = addresses.forEach(::add)
@@ -56,6 +60,7 @@ class PendingFiles(
         files.add(Pending(id, "Reading the file"))
         scope.launch {
             val read = withContext(Dispatchers.IO) { read(id, address) }
+                ?.let { found -> found.copy(personal = found.file?.let { examine(it) }) }
             val index = files.indexOfFirst { it.id == id }
             when {
                 index < 0 -> read?.file?.delete()
@@ -73,9 +78,9 @@ class PendingFiles(
         pending.file?.delete()
     }
 
-    fun take(): List<Pair<UploadSource, MediaDetails?>> {
+    fun take(): List<PickedFile> {
         val taken = files.mapNotNull { pending ->
-            pending.file?.let { UploadSource.Path(it.path) to pending.details }
+            pending.file?.let { PickedFile(UploadSource.Path(it.path), pending.details) }
         }
         files.clear()
         return taken

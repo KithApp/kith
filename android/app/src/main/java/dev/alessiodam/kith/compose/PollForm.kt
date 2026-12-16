@@ -50,7 +50,7 @@ fun PollForm(
     }
     val filled = answers.map { it.trimmed() }.filter { it.isNotEmpty() }
     SheetForm(
-        if (edited == null) "Start a poll" else "Edit the poll",
+        if (edited == null) "New poll" else "Editing poll",
         if (edited == null) "Create poll" else "Save",
         { sheet ->
             val text = asked.trimmed()
@@ -63,11 +63,7 @@ fun PollForm(
             sheet.close { onSend(command) }
         },
         onClosed,
-        hint = if (edited == null) {
-            "Everyone in the room can vote and change their vote until you end the poll."
-        } else {
-            "Votes that are already in can get lost when you change the answers."
-        },
+        hint = "Votes that are already in can get lost when you change the answers.".takeIf { edited != null },
         enabled = asked.trimmed().isNotEmpty() && filled.size >= MIN_ANSWERS,
         back = back,
     ) {
@@ -75,11 +71,11 @@ fun PollForm(
         Column(verticalArrangement = Arrangement.spacedBy(Sizes.Gap)) {
             answers.forEachIndexed { index, answer ->
                 key(answer) {
-                    Field(answer, "Answer ${index + 1}") {
+                    Field(answer, if (index < MIN_ANSWERS) "An answer" else "Another answer, if you want one") {
                         if (answers.size > MIN_ANSWERS && answer.text.isNotEmpty()) {
                             IconButton(
                                 Icons.Close,
-                                "Remove answer ${index + 1}",
+                                "Remove this answer",
                                 { answers.remove(answer) },
                             )
                         }

@@ -20,7 +20,7 @@ impl GifLibrary {
         &self,
         collection: Collection,
         query: &str,
-        tags: &[u16],
+        tag: Option<u16>,
         untagged: bool,
     ) -> Vec<Gif> {
         let query = normalize(query);
@@ -43,11 +43,11 @@ impl GifLibrary {
                 }
                 if gif_tags
                     .iter()
-                    .any(|tag| self.hidden.contains(tag) && !tags.contains(tag))
+                    .any(|other| self.hidden.contains(other) && Some(*other) != tag)
                 {
                     return false;
                 }
-                if !tags.iter().all(|tag| gif_tags.contains(tag)) {
+                if tag.is_some_and(|tag| !gif_tags.contains(&tag)) {
                     return false;
                 }
                 query.is_empty()
@@ -69,7 +69,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn filter_matches_links_and_tags_and_requires_every_selected_tag() {
+    fn filter_matches_links_and_tags_and_shows_only_the_selected_tag() {
         let mut library = GifLibrary::default();
         let cats = library
             .create_tag("Funny-Cats")
@@ -82,23 +82,23 @@ mod tests {
         );
         library.set_tag(loud, &[gif("https://x/two.gif")], true);
         library.set_favorite(&gif("https://x/three.gif"), true);
-        let found = |query: &str, tags: &[u16], untagged: bool| {
+        let found = |query: &str, tag: Option<u16>, untagged: bool| {
             library
-                .filter(Collection::Favorites, query, tags, untagged)
+                .filter(Collection::Favorites, query, tag, untagged)
                 .into_iter()
                 .map(|gif| gif.url)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(found("funny cats", &[], false).len(), 2);
+        assert_eq!(found("funny cats", None, false).len(), 2);
         assert_eq!(
-            found("THREE", &[], false),
+            found("THREE", None, false),
             [Arc::from("https://x/three.gif")]
         );
         assert_eq!(
-            found("", &[cats, loud], false),
+            found("", Some(loud), false),
             [Arc::from("https://x/two.gif")]
         );
-        assert_eq!(found("", &[], true), [Arc::from("https://x/three.gif")]);
+        assert_eq!(found("", None, true), [Arc::from("https://x/three.gif")]);
         assert_eq!(library.tag_counts(), (vec![2, 1], 1));
     }
 }

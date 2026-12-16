@@ -47,7 +47,7 @@ pub use text::{expand_shortcodes, is_jumbo};
 pub use unicode::{EmojiCategory, SKIN_TONES, search, tone_sample, unicode_shortcode};
 
 pub(crate) use batch::object_entry;
-pub(crate) use packs::PackLoader;
+pub(crate) use packs::{PackLoader, WRITTEN_EVENT as PACK_EVENT};
 pub(crate) use text::{has_custom_candidates, mark_emoticons, message};
 
 const MXC_PREFIX: &str = "mxc://";
@@ -238,6 +238,8 @@ impl Emojis {
                     settings.animated = true;
                     let bytes = avatar::picture(&client, &media, settings)
                         .await
+                        .ok()
+                        .flatten()
                         .map(Arc::from);
                     send(
                         &events,

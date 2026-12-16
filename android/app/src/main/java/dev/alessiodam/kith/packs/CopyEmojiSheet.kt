@@ -35,6 +35,8 @@ import dev.alessiodam.kith.ui.SectionLabel
 import dev.alessiodam.kith.ui.Sheet
 
 private val Cell = 56.dp
+private const val SENT_ENCRYPTED =
+    "This was sent encrypted. Everybody who sees a pack can open its images, so it can't go into one."
 
 class CopySource(val emoji: Emoji, val image: ExistingImage)
 
@@ -55,7 +57,7 @@ fun sourceOf(sticker: Sticker) = CopySource(
 
 fun customEmoji(message: Message): List<CopySource> = buildList {
     when (val body = message.body) {
-        is MessageBody.Image -> if (body.value.sticker) {
+        is MessageBody.Image -> if (body.value.sticker && !body.value.media.hidden) {
             val image = body.value
             val name = shortcodeFromFileName(image.name)
             add(
@@ -72,13 +74,13 @@ fun customEmoji(message: Message): List<CopySource> = buildList {
                 ),
             )
         }
-        is MessageBody.Text -> body.rich?.blocks.orEmpty().flatMap { it.spans }
+        is MessageBody.Text -> body.rich.blocks.flatMap { it.spans }
             .mapNotNull { span -> span.emoticon?.let { it to span.text } }
             .forEach { (media, text) -> add(sourceOf(Emoji(media.key, text.trim(':'), media))) }
         else -> Unit
     }
     message.reactions.forEach { reaction ->
-        reaction.media?.let { add(sourceOf(Emoji(it.key, null, it))) }
+        reaction.media?.takeIf { !it.hidden }?.let { add(sourceOf(Emoji(it.key, null, it))) }
     }
 }.distinctBy { it.emoji.key }
 
@@ -88,7 +90,9 @@ fun CopyEmojiSheet(state: AppState, sources: List<CopySource>, onClosed: () -> U
     val code = rememberTextFieldState(codeOf(source))
     var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { state.packs.load(null) }
-    Sheet(onClosed, title = "Save emoji or sticker") { sheet ->
+    val sticker = source.image.usage == PackUsage.STICKER
+    val title = if (sticker) "Copy this sticker to a pack" else "Copy this emoji to a pack"
+    Sheet(onClosed, title = title) { sheet ->
         if (sources.size > 1) {
             Row {
                 sources.take(6).forEach { option ->
@@ -100,6 +104,10 @@ fun CopyEmojiSheet(state: AppState, sources: List<CopySource>, onClosed: () -> U
                     }
                 }
             }
+        }
+        if (source.emoji.media?.encryption != null) {
+            Note(SENT_ENCRYPTED)
+            return@Sheet
         }
         if (source.image.usage == PackUsage.EMOTICON) {
             val favorite = state.emoji.isFavorite(source.emoji)

@@ -10,6 +10,7 @@ use crate::chat::{
 pub struct Spot {
     message: MessageId,
     in_thread: bool,
+    item: usize,
 }
 
 #[derive(Clone)]
@@ -25,7 +26,13 @@ impl Spot {
         Self {
             message: message.clone(),
             in_thread: index >= THREAD_ROWS,
+            item: 0,
         }
+    }
+
+    pub fn item(mut self, item: usize) -> Self {
+        self.item = item;
+        self
     }
 
     pub fn message(&self) -> &MessageId {
@@ -37,8 +44,9 @@ impl Spot {
     }
 }
 
-fn media_key(content: &Content) -> Option<&str> {
+fn media_key(content: &Content, item: usize) -> Option<&str> {
     match content {
+        Content::Gallery(gallery) => gallery.media_key(item),
         Content::Video(video) => Some(&video.media.key),
         Content::Audio(audio) => Some(&audio.media.key),
         _ => None,
@@ -66,12 +74,13 @@ impl ChatView {
             })
         };
         if let Some(message) = messages().find(|message| message.id == player.spot.message) {
-            if media_key(&message.content).is_none() {
+            if media_key(&message.content, player.spot.item).is_none() {
                 self.stop_player();
             }
         } else if player.spot.message.event_id().is_none()
-            && let Some(sent) = messages()
-                .find(|message| message.own && media_key(&message.content) == Some(&*player.key))
+            && let Some(sent) = messages().find(|message| {
+                message.own && media_key(&message.content, player.spot.item) == Some(&*player.key)
+            })
         {
             player.spot.message = sent.id.clone();
         }

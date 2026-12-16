@@ -8,6 +8,15 @@ private let presences: [(Presence, String)] = [
     (.offline, "Invisible"),
 ]
 
+private func meaning(_ presence: Presence) -> String? {
+    switch presence {
+    case .online: nil
+    case .idle: "After 10 min"
+    case .doNotDisturb: "Mutes alerts"
+    case .offline: "Appear offline"
+    }
+}
+
 private let pictureSize: CGFloat = 88
 private let badgeIcon: CGFloat = 16
 private let dotSize: CGFloat = 10
@@ -98,7 +107,7 @@ private struct ProfileForm: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Change your picture")
+                    .accessibilityLabel("Change picture")
                     if own.avatar != nil {
                         TextLink("Remove") { send(.setAvatar(value: .remove)) }
                     }
@@ -189,8 +198,22 @@ struct StatusSheet: View {
 
     var body: some View {
         if let own = state.rooms.view.own {
-            Sheet(title: "Your status", onClosed: onClosed) { sheet in
+            Sheet(title: own.name, onClosed: onClosed) { sheet in
+                MenuRow(Icons.accountEdit, "Edit profile", opens: true) {
+                    sheet.close { state.openSettings(.profile) }
+                }
                 StatusForm(state: state, own: own) { sheet.close() }
+                MenuDivider()
+                let others = state.settings.accounts.filter { $0.id != state.settings.active }
+                if !others.isEmpty { SectionLabel("Switch account") }
+                ForEach(others, id: \.id) { account in
+                    ListRow(account.name ?? account.userId, detail: account.userId, onClick: {
+                        sheet.close { state.switchAccount(account.id) }
+                    }, leading: {
+                        Avatar(account.userId, account.avatar, size: Sizes.avatarList)
+                    })
+                }
+                MenuRow(Icons.add, "Add account") { sheet.close { state.addAccount() } }
             }
         }
     }
@@ -214,7 +237,6 @@ private struct StatusForm: View {
     var body: some View {
         SheetForm(
             "Save",
-            hint: "Invisible looks offline to everyone else.",
             onAccept: {
                 let text = status.trimmed
                 state.client.profile(
@@ -223,13 +245,13 @@ private struct StatusForm: View {
                 onDone()
             }
         ) {
-            Field(text: $status, "What are you up to?", trailing: {
+            Field(text: $status, "Set a status", trailing: {
                 if !status.isEmpty {
-                    IconButton(Icons.close, "Clear the message") { status = "" }
+                    IconButton(Icons.close, "Clear") { status = "" }
                 }
             })
             ForEach(presences, id: \.1) { choice, label in
-                RadioRow(label, selected: presence == choice) { presence = choice }
+                RadioRow(label, selected: presence == choice, detail: meaning(choice)) { presence = choice }
             }
         }
     }

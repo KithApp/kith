@@ -33,11 +33,6 @@ struct RolesPage: View {
     }
 }
 
-func manages(_ roles: Roles?) -> Bool {
-    guard let roles else { return false }
-    return roles.ownLevel >= roles.changeLevels
-}
-
 private struct RoleList: View {
     let state: AppState
     let model: ManageModel
@@ -61,7 +56,7 @@ private struct RoleList: View {
                         trailing: { Line("\(count(option.level))", style: .label, color: Palette.muted) }
                     )
                 }
-                if manages(roles) {
+                if state.may(\.setCustomRoles, in: model.id) {
                     KithButton("Create role") { onOpen(.new) }.padding(.vertical, Sizes.gap)
                 }
                 SettingsGroup("Advanced") {

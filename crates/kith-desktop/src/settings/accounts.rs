@@ -52,8 +52,12 @@ impl SettingsView {
                     .filter(|own| own.user_id == account.user_id && active);
                 let name: SharedString = own
                     .and_then(|own| own.name.clone())
+                    .or_else(|| account.name.clone())
                     .map_or_else(|| account.user_id.clone().into(), SharedString::from);
-                let avatar = Avatar::new(&account.user_id, own.and_then(|own| own.avatar.clone()));
+                let avatar = Avatar::new(
+                    &account.user_id,
+                    own.map_or_else(|| account.avatar.clone(), |own| own.avatar.clone()),
+                );
                 div()
                     .flex()
                     .items_center()
@@ -104,12 +108,12 @@ impl SettingsView {
             })
             .collect();
         let mut content = vec![
-            group("Signed in", rows),
+            group("Logged in", rows),
             group(
                 "Add another",
                 vec![row(
                     "Add an account",
-                    "Sign in to another Matrix account, on any homeserver.",
+                    "Log in to another Matrix account, on any homeserver.",
                     button(
                         "add-account",
                         "Add",
@@ -123,7 +127,7 @@ impl SettingsView {
         content.extend(self.render_app_password(cx));
         page(
             "Accounts",
-            "The Matrix accounts signed in on this computer. Switching keeps every account signed in.",
+            "The Matrix accounts logged in on this computer. Switching keeps every account logged in.",
             content,
         )
     }

@@ -8,6 +8,7 @@ struct Header<Actions: View>: View {
     var backIcon = Icons.chevronLeft
     var backLabel = "Back"
     var onTitle: (() -> Void)?
+    var titleFills = true
     let actions: Actions
 
     init(
@@ -18,6 +19,7 @@ struct Header<Actions: View>: View {
         backIcon: Icon = Icons.chevronLeft,
         backLabel: String = "Back",
         onTitle: (() -> Void)? = nil,
+        titleFills: Bool = true,
         @ViewBuilder actions: () -> Actions = { EmptyView() }
     ) {
         self.title = title
@@ -27,6 +29,7 @@ struct Header<Actions: View>: View {
         self.backIcon = backIcon
         self.backLabel = backLabel
         self.onTitle = onTitle
+        self.titleFills = titleFills
         self.actions = actions()
     }
 
@@ -54,7 +57,7 @@ struct Header<Actions: View>: View {
             if let detail, !detail.isEmpty { Line(detail, style: .small) }
         }
         .padding(.horizontal, Sizes.gap)
-        .frame(maxWidth: .infinity, minHeight: Sizes.header, alignment: .leading)
+        .frame(maxWidth: titleFills ? .infinity : nil, minHeight: Sizes.header, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)

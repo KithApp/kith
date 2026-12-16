@@ -46,7 +46,7 @@ impl SettingsView {
             (
                 "mute-sounds",
                 "Mute and deafen",
-                "When you mute or deafen yourself in a call. Only you hear it.",
+                "When you mute or deafen yourself. Only you hear it.",
             ),
             Chime::Mute,
             settings.mute_sounds,

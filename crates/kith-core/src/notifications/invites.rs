@@ -5,7 +5,7 @@ use tokio::sync::Mutex;
 
 use super::{Notifier, load_avatar};
 use crate::{
-    Event,
+    Event, media_previews,
     one_line::{member_name, name_or, room_name},
 };
 
@@ -28,7 +28,8 @@ pub(super) async fn post(notifier: Notifier, client: Client, room: Room) {
     let picture = room
         .avatar_url()
         .filter(|_| !direct)
-        .or_else(|| inviter.and_then(|member| member.avatar_url().map(ToOwned::to_owned)));
+        .or_else(|| inviter.and_then(|member| member.avatar_url().map(ToOwned::to_owned)))
+        .filter(|_| media_previews::shows_invite_pictures());
     let quiet = notifier.is_quiet().await;
     let _ = notifier.events.send(Event::Notification {
         direct,

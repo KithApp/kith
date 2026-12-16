@@ -145,12 +145,16 @@ struct RoomStart: View {
                 KithText(
                     room.replacedBy != nil
                         ? "Nothing was written here before the room was replaced."
+                        : alone && !room.may(\.invite)
+                        ? "You are the only one here."
+                        : !room.may(\.sendMessages)
+                        ? "This is the beginning of the room. Nothing was written here yet."
                         : alone
                         ? "You are the only one here, so nobody else sees new messages. Invite someone or leave the room."
                         : "This is the beginning of the room. Send the first message below.",
                     color: Palette.muted
                 )
-                if alone && !room.isDirect {
+                if alone, !room.isDirect, room.may(\.invite) {
                     KithButton("Invite people", icon: Icons.accountPlus) { state.page = .invite(id: room.id) }
                 }
             }
@@ -170,7 +174,7 @@ struct ReplacedBanner: View {
         HStack(spacing: Sizes.fieldPadding) {
             KithText("This room has been replaced. The conversation goes on in the new one.", style: .label)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            KithButton("Go there", kind: .primary) {
+            KithButton("Go to the new room", kind: .primary) {
                 state.client.changeMembership(change: .followUpgrade(value: room.id))
             }
         }

@@ -35,7 +35,7 @@ class ChatRowsTest {
             else -> null
         }
     }
-    private val builder = RowBuilder(clock, texts, { null }, { _, _ -> }, words = words)
+    private val builder = RowBuilder(clock, texts, { _, _ -> }, words = words)
 
     private fun rows(vararg items: TimelineItem, readUntil: ULong? = null) =
         arrange(items.map(builder::build), readUntil)

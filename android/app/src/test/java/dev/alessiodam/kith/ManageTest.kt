@@ -1,10 +1,14 @@
 package dev.alessiodam.kith
 
+import dev.alessiodam.kith.core.Access
 import dev.alessiodam.kith.core.CustomRole
+import dev.alessiodam.kith.core.History
 import dev.alessiodam.kith.core.ServerAccess
+import dev.alessiodam.kith.manage.Draft
 import dev.alessiodam.kith.manage.emailIn
 import dev.alessiodam.kith.manage.roleProblem
 import dev.alessiodam.kith.manage.with
+import dev.alessiodam.kith.manage.within
 import dev.alessiodam.kith.manage.without
 import dev.alessiodam.kith.packs.freeCode
 import dev.alessiodam.kith.spaces.isUserId
@@ -22,6 +26,14 @@ class ManageTest {
         assertEquals(listOf("localhost", "matrix.org"), one.allowed)
         assertNull(one.with("@bob:evil", false, "localhost"))
         assertEquals(listOf("*"), one.without("localhost", true).without("matrix.org", true).allowed)
+    }
+
+    @Test
+    fun aSettingYouMayNoLongerChangeKeepsItsValue() {
+        val before = Draft(Access.INVITE_ONLY, emptyList(), false, History.MEMBERS, false)
+        val draft = before.copy(access = Access.PUBLIC, guests = true)
+        val rights = sampleRights(false).copy(setGuests = true)
+        assertEquals(before.copy(guests = true), draft.within(rights, before))
     }
 
     @Test

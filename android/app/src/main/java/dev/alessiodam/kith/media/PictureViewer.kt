@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +36,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import dev.alessiodam.kith.chat.DrawnPicture
 import dev.alessiodam.kith.core.MediaRef
+import dev.alessiodam.kith.picker.GifModel
+import dev.alessiodam.kith.picker.gifOf
 import dev.alessiodam.kith.state.LocalPictures
 import dev.alessiodam.kith.state.Picture
 import dev.alessiodam.kith.theme.Icons
@@ -54,21 +58,23 @@ private const val DETAIL = 2
 private const val CLOSE_AFTER = 0.18f
 
 @Composable
-fun PictureViewer(
-    media: MediaRef,
-    name: String,
-    from: Thumbnail?,
-    favorite: Boolean,
-    onFavorite: () -> Unit,
-    onSave: () -> Unit,
+fun SlideViewer(
+    gifs: GifModel,
+    files: MediaFiles,
+    slides: List<Shown>,
+    at: Int,
     onClose: () -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { keyboard?.hide() }
     var bars by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
-    val flight = remember {
-        val flies = scope.coroutineContext.moves && from?.drawable != null && from.bounds != null
+    val pager = rememberPagerState(at) { slides.size }
+    val page = pager.currentPage
+    val flight = remember(page) {
+        val from = slides[page].from
+        val flies = page == at && !pager.isScrollInProgress && scope.coroutineContext.moves &&
+            from?.drawable != null && from.bounds != null
         Flight(from, flies)
     }
     DisposableEffect(flight) {
@@ -89,8 +95,25 @@ fun PictureViewer(
             .fillMaxSize()
             .drawBehind { drawRect(Palette.Background, alpha = flight.share) },
     ) {
-        Zoomable(media, from?.drawable, flight, onTap = { bars = !bars }, close)
-        if (bars) {
+        val place = if (slides.size > 1) "${page + 1} / ${slides.size}" else null
+        HorizontalPager(pager, userScrollEnabled = slides.size > 1, key = { slides[it].slide.key }) {
+            val own = if (it == page) flight else remember { Flight(null, flies = false) }
+            when (val slide = slides[it].slide) {
+                is Slide.Picture -> Zoomable(
+                    slide.image.media,
+                    slides[it].from?.drawable,
+                    own,
+                    onTap = { bars = !bars },
+                    close,
+                )
+                is Slide.Film -> if (it == pager.settledPage) {
+                    VideoScreen(slide.video.media, slide.video.name, place, files, close)
+                }
+            }
+        }
+        val image = (slides[page].slide as? Slide.Picture)?.image
+        if (bars && image != null) {
+            val favorite = gifs.isFavorite(image.media.key)
             Row(
                 Modifier
                     .graphicsLayer { alpha = flight.share }
@@ -102,23 +125,37 @@ fun PictureViewer(
             ) {
                 IconButton(Icons.Close, "Close", close, color = Palette.TextBright)
                 Line(
-                    name,
+                    image.name,
                     Modifier
                         .weight(1f)
                         .padding(horizontal = Sizes.Gap),
                     style = LocalType.current.title,
                 )
+                place?.let { PlaceLabel(it) }
                 IconButton(
                     if (favorite) Icons.Star else Icons.StarOutline,
                     if (favorite) "Remove from favorites" else "Add to favorites",
-                    onFavorite,
+                    { gifs.toggleFavorite(gifOf(image)) },
                     color = Palette.TextBright,
                 )
-                IconButton(Icons.Download, "Save", onSave, color = Palette.TextBright)
+                IconButton(
+                    Icons.Download,
+                    "Save",
+                    { files.use(image.media, image.name, Use.Save) },
+                    color = Palette.TextBright,
+                )
             }
         }
     }
 }
+
+@Composable
+fun PlaceLabel(place: String) = Line(
+    place,
+    Modifier.padding(horizontal = Sizes.Gap),
+    style = LocalType.current.label,
+    color = Palette.TextBright,
+)
 
 @Composable
 private fun Zoomable(
@@ -141,7 +178,7 @@ private fun Zoomable(
             val room = size * ((zoom - 1f) / 2f)
             return Offset(wanted.x.coerceIn(-room.x, room.x), wanted.y.coerceIn(-room.y, room.y))
         }
-        val gesture = rememberTransformableState { change, pan, _ ->
+        val gesture = rememberTransformableState { _, change, pan, _ ->
             zoom = (zoom * change).coerceIn(1f, MAX_ZOOM)
             shift = if (zoom > 1f) limit(shift + pan) else Offset(0f, shift.y + pan.y)
         }
@@ -168,7 +205,7 @@ private fun Zoomable(
                         },
                     )
                 }
-                .transformable(gesture),
+                .transformable(gesture, { zoom > 1f || abs(it.y) > abs(it.x) }),
             contentAlignment = Alignment.Center,
         ) {
             val place = remember(flight, media) { Modifier.flying(flight, { zoom }, { shift }) }
@@ -182,7 +219,7 @@ private fun Zoomable(
             if (picture == Picture.Loading && landed) {
                 Dots()
             } else if (picture == Picture.Failed) {
-                Text("Couldn't load this picture.")
+                Text("Couldn't load this image.")
             }
         }
     }

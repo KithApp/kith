@@ -3,7 +3,7 @@ import SwiftUI
 
 private let presenceSize: CGFloat = 12
 private let presenceBorder: CGFloat = 2
-private let presenceOffset: CGFloat = 3
+private let cornerOffset: CGFloat = 3
 private let tagSize: CGFloat = 14
 private let tagLetters = 2
 
@@ -23,15 +23,16 @@ struct Avatar: View {
     let seed: String
     let media: MediaRef?
     let size: CGFloat
-    var shape = AvatarShape.small
+    var shape: AvatarShape?
     var presence: Color?
     var around = Palette.background
+    @Environment(\.preferences) private var preferences
 
     init(
         _ seed: String,
         _ media: MediaRef?,
         size: CGFloat,
-        shape: AvatarShape = .small,
+        shape: AvatarShape? = nil,
         presence: Color? = nil,
         around: Color = Palette.background
     ) {
@@ -44,8 +45,10 @@ struct Avatar: View {
     }
 
     var body: some View {
+        let shown = shape ?? (preferences?.now.roundAvatars == true ? .circle : .small)
+        let presenceOffset = shown == .circle ? 0 : cornerOffset
         AvatarPicture(media: media, size: size) { Palette.sender(seed) }
-            .clipShape(shape.shape)
+            .clipShape(shown.shape)
             .overlay(alignment: .bottomTrailing) {
                 if let presence {
                     Circle()

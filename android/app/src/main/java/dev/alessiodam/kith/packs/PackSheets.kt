@@ -60,7 +60,7 @@ fun PackMenu(state: AppState, pack: ManagedPack, back: () -> Unit, onClosed: () 
     Sheet(onClosed) { sheet ->
         if (naming) {
             val name = rememberTextFieldState(pack.name.orEmpty())
-            SheetTitle("Rename the pack") { naming = false }
+            SheetTitle("Rename") { naming = false }
             FormBody(
                 "Save",
                 { sheet.close { model.edit(ref, PackEdit.Rename(name.trimmed())) } },
@@ -79,9 +79,9 @@ fun PackMenu(state: AppState, pack: ManagedPack, back: () -> Unit, onClosed: () 
             MenuRow(Icons.Delete, "Delete pack", {
                 sheet.close {
                     state.overlay = Overlay.Confirm(
-                        "Delete ${packName(pack)}?",
+                        "Delete this pack and all its emoji for everyone?",
                         "Delete",
-                        "The pack and all its emoji are gone for everyone.",
+                        "This can't be undone.",
                         danger = true,
                     ) {
                         model.edit(ref, PackEdit.Delete)
@@ -147,7 +147,7 @@ fun EntrySheet(
             }
             MenuRow(Icons.Image, "Replace image", replace)
         }
-        MenuRow(Icons.Copy, "Copy to another pack", { copying = true }, opens = true)
+        MenuRow(Icons.ImagePlus, "Copy to pack", { copying = true }, opens = true)
         if (pack.editable) {
             MenuRow(Icons.Delete, "Delete", {
                 sheet.close {

@@ -56,7 +56,7 @@ fun Rail(view: RoomsView, actions: RoomsActions, modifier: Modifier = Modifier) 
         }
         if (view.navigation.rail.isNotEmpty()) {
             item("add") {
-                IconTile(Icons.Add, "Add a space", open = false, actions.addSpace)
+                IconTile(Icons.Add, "Create or join a space", open = false, actions.addSpace)
             }
         }
     }

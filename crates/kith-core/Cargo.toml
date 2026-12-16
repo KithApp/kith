@@ -12,6 +12,7 @@ matrix-sdk.workspace = true
 matrix-sdk-base.workspace = true
 matrix-sdk-ui.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "fs", "macros", "time", "net", "io-util"] }
+async-trait.workspace = true
 rustc-hash.workspace = true
 mime.workspace = true
 imagesize.workspace = true
@@ -34,6 +35,8 @@ serde_json.workspace = true
 getrandom.workspace = true
 livekit.workspace = true
 rustls.workspace = true
+flate2.workspace = true
+jiff.workspace = true
 sha2.workspace = true
 symphonia.workspace = true
 opus-decoder.workspace = true

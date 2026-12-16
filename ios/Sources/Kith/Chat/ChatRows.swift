@@ -22,11 +22,12 @@ struct TextRow: Equatable {
     var key: String
     let time: String
     let text: PreparedText?
-    let link: String?
+    let link: PreviewLink?
     var start = Start.group
     var unreadStart = false
     var readByOthers = false
     var lastOwn = false
+    var album: [TextRow] = []
 }
 
 struct ChangeRow: Equatable {
@@ -138,17 +139,13 @@ struct RowBuilder {
     }
 
     private func textRow(_ message: Message) -> ChatRow {
-        let rich = richText(message.body)
-        let plain: String? = rich.map { rich in
-            if case .text(let plain, _) = message.body { plain } else { plainText(rich) }
-        }
-        return .text(
+        .text(
             TextRow(
                 message: message,
                 key: message.id.value,
                 time: clock.time(message.timestampMs),
-                text: rich.map(preparer.prepare),
-                link: plain.flatMap { firstLink(text: $0) }
+                text: richText(message.body).map(preparer.prepare),
+                link: message.link
             )
         )
     }
@@ -177,6 +174,7 @@ func richText(_ body: MessageBody) -> RichText? {
     case .video(let value): value.caption
     case .audio(let value): value.caption
     case .file(let value): value.caption
+    case .gallery(let value): value.caption
     default: nil
     }
 }
@@ -206,15 +204,25 @@ func arrange(_ rows: [ChatRow?], readUntilMs: UInt64?) -> [ChatRow] {
     return foldRuns(arranged)
 }
 
+struct Author {
+    let id: String
+    let atMs: UInt64
+
+    func continues(_ above: Author?) -> Bool {
+        guard let above, above.id == id else { return false }
+        return atMs <= above.atMs || atMs - above.atMs <= groupWindowMs
+    }
+}
+
+extension Author {
+    init(_ message: Message) { self.init(id: message.senderId, atMs: message.timestampMs) }
+}
+
 private func start(_ rows: [ChatRow], _ index: Int, _ row: TextRow, unread: Bool) -> Start {
     let before = index > 0 ? rows[index - 1] : nil
     let message = row.message
-    if let previous = before?.text?.message, !unread, message.reply == nil,
-       previous.senderId == message.senderId,
-       message.timestampMs <= previous.timestampMs
-        || message.timestampMs - previous.timestampMs <= groupWindowMs {
-        return .same
-    }
+    let above = before?.text.map { Author($0.message) }
+    if !unread, message.reply == nil, Author(message).continues(above) { return .same }
     if case .day = before { return .day }
     return .group
 }

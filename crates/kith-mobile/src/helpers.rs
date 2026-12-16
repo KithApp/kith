@@ -24,6 +24,11 @@ fn first_link(text: String) -> Option<String> {
 }
 
 #[uniffi::export]
+fn personal_data(source: UploadSource) -> Option<PersonalData> {
+    FromCore::from_core(kith_core::personal_data(&source.into_core()))
+}
+
+#[uniffi::export]
 fn decode_blurhash(hash: String, width: u32, height: u32) -> Option<Vec<u8>> {
     kith_core::decode_blurhash(&hash, width, height)
 }
@@ -157,4 +162,9 @@ impl BlockLists {
         let rule = self.0.blocked_room(&room_id)?;
         Some(self.0.describe(rule))
     }
+}
+
+#[uniffi::export]
+fn phone_number(text: String) -> Option<String> {
+    kith_core::phone_number(&text)
 }

@@ -33,12 +33,20 @@ record! {
     }
 }
 
+record! {
+    out LoginCode {
+        code: String,
+        expires_in_ms: u64,
+    }
+}
+
 choice! {
     in SecurityCommand {
         ShowRecoveryKey,
         ChangeRecoveryKey,
         ResetEncryption { password: Option<String> },
         LoadDevices,
+        MakeLoginCode,
         RenameDevice { device_id: String, name: String },
         SignOut { device_id: String, password: Option<String> },
         VerifyOwnDevice(value: Option<String>),
@@ -64,6 +72,7 @@ choice! {
         Devices(value: Vec<Device>),
         Keys { saved: bool, backup: bool },
         QrLoginOffered(value: bool),
+        LoginCode(value: LoginCode),
         ScanFrame(value: ScanFrame),
         KeysExported,
         KeysImported { imported: u32, total: u32 },

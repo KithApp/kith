@@ -20,7 +20,8 @@ const SHORTCUTS: [(&str, &[(&str, &str)]); 5] = [
             ("Alt+Up / Alt+Down", "Previous or next room"),
             ("Alt+Shift+Up / Alt+Shift+Down", "Previous or next space"),
             ("Ctrl+U", "Show who is in the room"),
-            ("Shift+Escape", "Mark the open space as read"),
+            ("Ctrl+J", "Jump to a date in the room"),
+            ("Shift+Escape", "Mark all rooms of the open space as read"),
         ],
     ),
     (
@@ -82,7 +83,8 @@ impl SettingsView {
 
     pub(super) fn render_section(&self, cx: &mut Context<Self>) -> Page {
         let settings = cx.global::<Settings>().clone();
-        match self.section {
+        match self.shown_section(cx) {
+            Section::Homeserver => self.render_homeserver(cx),
             Section::Accounts => self.render_accounts(cx),
             Section::Profile => page(
                 "Profile",
@@ -123,6 +125,18 @@ impl SettingsView {
                         ],
                     ),
                     self.render_ignored(cx),
+                    group(
+                        "Files you send",
+                        vec![toggle(
+                            "remove-location-data",
+                            "Always remove location data",
+                            "Kith removes it from pictures and videos before they are sent, with names and serial numbers. Otherwise it asks.",
+                            settings.always_remove_location_data,
+                            |s| &mut s.always_remove_location_data,
+                            cx,
+                        )],
+                    ),
+                    super::media_previews::render(cx),
                     group(
                         "Hide my IP address",
                         vec![
@@ -235,7 +249,6 @@ impl SettingsView {
                             cx,
                         )],
                     ),
-                    self.render_admin(cx),
                     group(
                         "Files",
                         vec![row(

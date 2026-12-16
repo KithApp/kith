@@ -1,13 +1,13 @@
 package dev.alessiodam.kith.manage
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.core.Access
 import dev.alessiodam.kith.core.AvatarChange
 import dev.alessiodam.kith.core.History
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.RoomSettings
 import dev.alessiodam.kith.state.AppState
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.ui.CheckRow
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.SwitchRow
@@ -45,6 +45,18 @@ data class Draft(
     val bySpace get() = access == Access.SERVER_MEMBERS || access == Access.KNOCK_OR_SERVER_MEMBERS
 }
 
+fun Draft.within(rights: RoomRights?, before: Draft): Draft {
+    val access = rights.allows(RoomRights::setAccess)
+    return Draft(
+        if (access) this.access else before.access,
+        if (access) allowed else before.allowed,
+        if (rights.allows(RoomRights::setEncryption)) encrypted else before.encrypted,
+        if (rights.allows(RoomRights::setHistory)) history else before.history,
+        if (rights.allows(RoomRights::setGuests)) guests else before.guests,
+        if (rights.allows(RoomRights::setAvatar)) picture else before.picture,
+    )
+}
+
 fun draftOf(settings: RoomSettings) = Draft(
     settings.access,
     settings.allowedSpaces,
@@ -58,7 +70,6 @@ fun AllowedSpaces(
     state: AppState,
     model: ManageModel,
     draft: Draft,
-    editable: Boolean,
     onChange: (Draft) -> Unit,
 ) {
     val spaces = state.rooms.spaces.filter { it.id != model.id }
@@ -75,7 +86,6 @@ fun AllowedSpaces(
                 val allowed = if (picked) draft.allowed + space.id else draft.allowed - space.id
                 onChange(draft.copy(allowed = allowed))
             },
-            enabled = editable,
         )
     }
     SwitchRow(
@@ -85,6 +95,5 @@ fun AllowedSpaces(
             val access = if (asks) Access.KNOCK_OR_SERVER_MEMBERS else Access.SERVER_MEMBERS
             onChange(draft.copy(access = access))
         },
-        enabled = editable,
     )
 }

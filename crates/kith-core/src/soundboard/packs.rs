@@ -19,6 +19,7 @@ use super::{LOAD_ACTION, Sound, SoundPack};
 pub(super) const ROOM_TYPES: [&str; 2] = ["m.room.soundboard", "moe.crafty.room_soundboard"];
 pub(super) const ENABLED_TYPES: [&str; 2] = ["m.soundboard.rooms", "moe.crafty.soundboard_rooms"];
 pub(super) const WRITTEN: usize = 1;
+pub(crate) const WRITTEN_EVENT: &str = ROOM_TYPES[WRITTEN];
 const MAX_SHORTCODE_BYTES: usize = 100;
 
 #[derive(Deserialize)]
@@ -155,7 +156,7 @@ pub(super) async fn can_edit(room: &Room) -> bool {
     };
     room.power_levels_or_default()
         .await
-        .user_can_send_state(&own_id, StateEventType::from(ROOM_TYPES[WRITTEN]))
+        .user_can_send_state(&own_id, StateEventType::from(WRITTEN_EVENT))
 }
 
 #[cfg(test)]

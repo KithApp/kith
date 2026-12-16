@@ -37,6 +37,8 @@ import dev.alessiodam.kith.core.Image
 import dev.alessiodam.kith.core.MediaRef
 import dev.alessiodam.kith.core.Video
 import dev.alessiodam.kith.core.decodeBlurhash
+import dev.alessiodam.kith.media.Shown
+import dev.alessiodam.kith.media.Slide
 import dev.alessiodam.kith.media.Thumbnail
 import dev.alessiodam.kith.media.flownFrom
 import dev.alessiodam.kith.media.rememberThumbnail
@@ -53,14 +55,16 @@ import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.Text
 import java.nio.ByteBuffer
 
-private val MaxWidth = 400.dp
-private val MaxHeight = 320.dp
+internal val MaxWidth = 400.dp
+internal val MaxHeight = 320.dp
 private val MinSide = 48.dp
-private val StickerSide = 180.dp
+internal val StickerSide = 180.dp
 private val FallbackWidth = 280.dp
 private const val FALLBACK_RATIO = 4f / 3f
 private val SmallestText = 160.dp
 private val PlaySize = 56.dp
+
+enum class Filling { Stretched, Whole, Covering }
 private const val BLUR_SIZE = 32
 
 fun fit(width: UInt?, height: UInt?, maxWidth: Dp, maxHeight: Dp = MaxHeight): Pair<Dp, Float> {
@@ -86,8 +90,11 @@ fun PictureAttachment(image: Image) {
             thumbnail = !image.animated,
             width,
             ratio,
-            if (image.sticker) "Sticker, ${image.name}" else "Picture, ${image.name}",
-            { if (!image.sticker) actions.openPicture(image, thumbnail) },
+            if (image.sticker) "Sticker, ${image.name}" else "Image, ${image.name}",
+            {
+                val slide = Slide.Picture(image.media.key, image)
+                if (!image.sticker) actions.openSlides(listOf(Shown(slide, thumbnail)), 0)
+            },
             image.blurhash,
             thumbnail,
         )
@@ -104,12 +111,13 @@ fun RemotePicture(
     onClick: () -> Unit,
     blurhash: String? = null,
     flies: Thumbnail? = null,
+    covers: Float? = null,
 ) {
     val pictures = LocalPictures.current
-    val pixels = with(LocalDensity.current) { width.roundToPx() }
+    val pixels = with(LocalDensity.current) { (width * (covers ?: 1f)).roundToPx() }
     val picture = pictures?.get(media, thumbnail, pixels) ?: Picture.Loading
     if (picture == Picture.Loading) {
-        LaunchedEffect(media) { pictures?.load(media, thumbnail, pixels) }
+        LaunchedEffect(media, pixels) { pictures?.load(media, thumbnail, pixels) }
     }
     flies?.drawable = (picture as? Picture.Ready)?.drawable
     val failed = picture == Picture.Failed
@@ -127,12 +135,13 @@ fun RemotePicture(
         contentAlignment = Alignment.Center,
     ) {
         when (picture) {
-            is Picture.Ready -> DrawnPicture(picture)
+            is Picture.Ready ->
+                DrawnPicture(picture, filling = if (covers == null) Filling.Stretched else Filling.Covering)
             Picture.Loading -> blurhash?.let { Blur(it) }
             Picture.Failed -> if (width < SmallestText) {
                 Glyph(Icons.AlertCircle, color = Palette.Muted)
             } else Text(
-                "Couldn't load this picture. Tap to try again.",
+                "Couldn't load this image. Tap to try again.",
                 Modifier.padding(Sizes.Gap),
                 style = LocalType.current.label,
             )
@@ -161,7 +170,7 @@ private fun Blur(hash: String) {
 fun DrawnPicture(
     picture: Picture.Ready,
     modifier: Modifier = Modifier,
-    fits: Boolean = false,
+    filling: Filling = Filling.Stretched,
     still: Boolean = false,
 ) {
     val drawable = picture.drawable
@@ -182,25 +191,36 @@ fun DrawnPicture(
             .fillMaxSize()
             .drawBehind {
                 frame
-                drawable.bounds = boundsOf(drawable, size, fits)
+                drawable.bounds = boundsOf(drawable, size, filling)
                 drawIntoCanvas { drawable.draw(it.nativeCanvas) }
             },
     )
 }
 
-private fun boundsOf(drawable: Drawable, size: Size, fits: Boolean): Rect {
+private fun boundsOf(drawable: Drawable, size: Size, filling: Filling): Rect {
     val width = size.width.toInt()
     val height = size.height.toInt()
-    if (!fits || drawable.intrinsicWidth <= 0 || drawable.intrinsicHeight <= 0) {
+    if (filling == Filling.Stretched || drawable.intrinsicWidth <= 0 || drawable.intrinsicHeight <= 0) {
         return Rect(0, 0, width, height)
     }
-    val scale = minOf(
-        size.width / drawable.intrinsicWidth,
-        size.height / drawable.intrinsicHeight,
-    )
+    val across = size.width / drawable.intrinsicWidth
+    val down = size.height / drawable.intrinsicHeight
+    val scale = if (filling == Filling.Whole) minOf(across, down) else maxOf(across, down)
     val left = (width - drawable.intrinsicWidth * scale).toInt() / 2
     val top = (height - drawable.intrinsicHeight * scale).toInt() / 2
     return Rect(left, top, width - left, height - top)
+}
+
+@Composable
+fun PlayMark(size: Dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(size)
+            .background(Palette.Scrim, Shapes.Panel),
+        contentAlignment = Alignment.Center,
+    ) {
+        Glyph(Icons.Play, color = Palette.TextBright)
+    }
 }
 
 @Composable
@@ -208,7 +228,7 @@ fun VideoAttachment(video: Video) {
     val actions = LocalChatActions.current
     BoxWithConstraints(Modifier.padding(top = Sizes.Gap / 2)) {
         val (width, ratio) = fit(video.width, video.height, minOf(maxWidth, MaxWidth))
-        val open = { actions.playVideo(video.media, video.name) }
+        val open = { actions.openSlides(listOf(Shown(Slide.Film(video.media.key, video))), 0) }
         val label = "Video, ${video.name}"
         val poster = video.poster
         if (poster == null) {
@@ -223,15 +243,7 @@ fun VideoAttachment(video: Video) {
         } else {
             RemotePicture(poster, true, width, ratio, label, open)
         }
-        Box(
-            Modifier
-                .align(Alignment.Center)
-                .size(PlaySize)
-                .background(Palette.Scrim, Shapes.Panel),
-            contentAlignment = Alignment.Center,
-        ) {
-            Glyph(Icons.Play, color = Palette.TextBright)
-        }
+        PlayMark(PlaySize, Modifier.align(Alignment.Center))
         video.durationMs?.let {
             Line(
                 durationLabel(it),

@@ -3,6 +3,7 @@ package dev.alessiodam.kith
 import dev.alessiodam.kith.core.Channel
 import dev.alessiodam.kith.core.ChannelKind
 import dev.alessiodam.kith.core.RoomPlace
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.RoomSummary
 
 fun sampleRoom(id: String, direct: Boolean = false, unread: Int = 0) = RoomSummary(
@@ -12,6 +13,7 @@ fun sampleRoom(id: String, direct: Boolean = false, unread: Int = 0) = RoomSumma
     isSpace = false,
     isVoice = false,
     encrypted = false,
+    newcomersReadHistory = false,
     unreadMessages = unread.toUInt(),
     unreadMentions = 0u,
     unreadIsEstimate = false,
@@ -30,6 +32,41 @@ fun sampleRoom(id: String, direct: Boolean = false, unread: Int = 0) = RoomSumma
     address = null,
     joinedMembers = 2uL,
     parentSpace = null,
+    rights = null,
+)
+
+fun sampleRights(all: Boolean) = RoomRights(
+    sendMessages = all,
+    sendStickers = all,
+    sendPolls = all,
+    vote = all,
+    endPolls = all,
+    react = all,
+    redactOwn = all,
+    redactOthers = all,
+    pin = all,
+    mentionRoom = all,
+    call = all,
+    invite = all,
+    kick = all,
+    ban = all,
+    unban = all,
+    setName = all,
+    setTopic = all,
+    setAvatar = all,
+    setEncryption = all,
+    setAccess = all,
+    setGuests = all,
+    setHistory = all,
+    setAddresses = all,
+    setServerAccess = all,
+    setPolicyServer = all,
+    setPowerLevels = all,
+    setCustomRoles = all,
+    upgrade = all,
+    manageRooms = all,
+    editEmoji = all,
+    editSounds = all,
 )
 
 fun sampleChannel(

@@ -6,10 +6,13 @@ mod appearance;
 mod block_lists;
 pub mod controls;
 mod customization;
+mod emails;
 mod emoji;
 mod encryption;
 mod gifs;
 mod identity;
+mod login_code;
+mod media_previews;
 mod notifications;
 mod pages;
 mod prompt;
@@ -58,6 +61,7 @@ pub struct Settings {
     pub notification_sounds: bool,
     pub read_receipts: bool,
     pub typing_notices: bool,
+    pub always_remove_location_data: bool,
     pub hide_address: bool,
     pub hide_address_in_calls: bool,
     pub integrated_gpu: bool,
@@ -65,6 +69,7 @@ pub struct Settings {
     pub clock_24h: bool,
     pub compact: bool,
     pub show_avatars: bool,
+    pub round_avatars: bool,
     pub animate_gifs: bool,
     pub animations: bool,
     pub smooth_scrolling: bool,
@@ -102,6 +107,7 @@ impl Default for Settings {
             notification_sounds: true,
             read_receipts: true,
             typing_notices: true,
+            always_remove_location_data: false,
             hide_address: false,
             hide_address_in_calls: false,
             integrated_gpu: true,
@@ -109,6 +115,7 @@ impl Default for Settings {
             clock_24h: true,
             compact: false,
             show_avatars: true,
+            round_avatars: false,
             animate_gifs: true,
             animations: true,
             smooth_scrolling: true,
@@ -205,8 +212,13 @@ pub fn change(change: impl FnOnce(&mut Settings), cx: &mut App) -> Result<(), St
     let mut settings = cx.global::<Settings>().clone();
     change(&mut settings);
     let saved = settings.save();
-    cx.set_global(settings);
+    install(settings, cx);
     saved
+}
+
+pub fn install(settings: Settings, cx: &mut App) {
+    crate::avatar::set_round(settings.round_avatars);
+    cx.set_global(settings);
 }
 
 pub fn path() -> Option<PathBuf> {

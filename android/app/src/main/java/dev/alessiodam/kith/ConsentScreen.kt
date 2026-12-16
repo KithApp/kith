@@ -62,7 +62,7 @@ fun ConsentScreen(onOpen: (String) -> Unit, onAnswer: (share: Boolean) -> Unit) 
                     style = LocalType.current.page,
                 )
                 Text("When Kith crashes, freezes or can't do something, it can send an anonymous report. That helps the development of Kith by a LOT, because without it nobody knows what went wrong.")
-                Fact("Sent", "What went wrong and where in the code, the version of Kith, the version of your system, and the model of your phone.")
+                Fact("Sent", "What went wrong and where in the code, the version of Kith, and details of your system, like its version and the model of your phone.")
                 Fact("Never sent", "Your messages, names, rooms, files and account.")
                 Text("Reports go to our own server, not to an analytics company. You can change your mind in the settings under Privacy.")
                 TextLink("Read exactly what is sent", { onOpen(DETAILS) })

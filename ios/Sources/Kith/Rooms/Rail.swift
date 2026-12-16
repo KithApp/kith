@@ -17,7 +17,7 @@ struct Rail: View {
                     RailTile(item: item, open: item.place == view.place, actions: actions)
                 }
                 if !view.navigation.rail.isEmpty {
-                    IconTile(icon: Icons.add, label: "Add a space", onClick: actions.addSpace)
+                    IconTile(icon: Icons.add, label: "Create or join a space", onClick: actions.addSpace)
                 }
             }
             .padding(.vertical, Sizes.gap / 2)

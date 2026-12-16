@@ -9,7 +9,7 @@ use matrix_sdk_ui::{
     eyeball_im::Vector,
     spaces::{SpaceFilter, SpaceService},
 };
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use serde_json::Value;
 use tokio::sync::{
     broadcast::error::RecvError,
@@ -20,7 +20,7 @@ use crate::{Error, Event, account_data, clock, working};
 
 use super::{
     ACTION, NotificationCommand, NotificationMode, NotificationRules, apply, default_rules,
-    from_sdk,
+    from_sdk, keywords,
     ledger::{Ledger, ModeChange},
     set_mode,
 };
@@ -59,12 +59,14 @@ pub(super) async fn run(
         spaces: space_rooms(&filters),
         events,
     };
-    let mut sent = NotificationRules::default();
+    let mut marked = FxHashSet::default();
+    let mut sent = None;
     let mut retry_at = 0;
     loop {
+        keywords::mark(&actor.client, &actor.settings, &mut marked).await;
         let rules = actor.snapshot().await;
-        if rules != sent {
-            sent = rules.clone();
+        if sent.as_ref() != Some(&rules) {
+            sent = Some(rules.clone());
             let event = Event::NotificationRules(Arc::new(rules));
             if actor.events.send(event).is_err() {
                 return;

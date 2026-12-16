@@ -78,9 +78,17 @@ impl ServerPanel {
             return form::help("Loading the roles.");
         };
         let manage = !self.status.busy && roles.own_level >= roles.change_levels;
+        let names = self.server_id.as_ref().unwrap_or(&self.room_id);
+        let manage_names = roles.own_level >= roles.change_levels
+            && view
+                .rights_in(names)
+                .allow(|rights| rights.set_custom_roles);
         let detail = match self.role_page.shown {
-            Shown::Role(level) => self.render_role(level, roles, manage, view, cx),
-            Shown::New => self.render_new_role(roles, manage, cx),
+            Shown::New if !manage_names => {
+                self.render_role(Role::Admin.level(), roles, manage, false, view, cx)
+            }
+            Shown::Role(level) => self.render_role(level, roles, manage, manage_names, view, cx),
+            Shown::New => self.render_new_role(roles, !self.status.busy, cx),
             Shown::Events => self.render_event_levels(cx),
         };
         div()
@@ -95,7 +103,7 @@ impl ServerPanel {
                     .when(view.is_compact(), |this| this.flex_col())
                     .gap(px(COLUMN_GAP))
                     .pb(px(BOTTOM))
-                    .child(self.render_role_list(roles, manage, cx))
+                    .child(self.render_role_list(roles, manage_names, cx))
                     .child(
                         div()
                             .flex()
@@ -221,11 +229,12 @@ impl ServerPanel {
         level: i64,
         roles: &Roles,
         manage: bool,
+        manage_names: bool,
         view: &ChatView,
         cx: &mut Context<ChatView>,
     ) -> AnyElement {
         let custom = roles.custom.iter().position(|role| role.level == level);
-        let editable = custom.filter(|_| manage && level < roles.own_level);
+        let editable = custom.filter(|_| manage_names && level < roles.own_level);
         let name = role_name(level, Some(roles));
         let typed = self.role_page.name.read(cx).text().trim().to_owned();
         let renamed = !typed.is_empty() && typed != name.as_ref();
@@ -305,8 +314,17 @@ impl ServerPanel {
         } else {
             Some(level)
         };
-        let allowed =
-            next.filter(|next| !self.status.busy && roles.can_set_permission(needed, *next));
+        let next = next.filter(|next| roles.can_set_permission(needed, *next));
+        let control = match next {
+            None => form::label(if on { "Allowed" } else { "Not allowed" }),
+            Some(level) => form::enable(
+                ui::switch(("permission", permission as usize), on),
+                !self.status.busy,
+                Box::new(move |this, _, _| this.set_permission(permission, level)),
+                cx,
+            )
+            .into_any_element(),
+        };
         let (title, help) = permission_text(permission, self.is_space());
         div()
             .flex()
@@ -323,16 +341,7 @@ impl ServerPanel {
                         this.child(form::help("Differs between rooms."))
                     }),
             )
-            .child(form::enable(
-                ui::switch(("permission", permission as usize), on),
-                allowed.is_some(),
-                Box::new(move |this, _, _| {
-                    if let Some(level) = allowed {
-                        this.set_permission(permission, level);
-                    }
-                }),
-                cx,
-            ))
+            .child(div().flex_none().child(control))
             .into_any_element()
     }
 }
@@ -377,10 +386,7 @@ pub(super) fn fixed_field(title: &'static str, value: SharedString) -> Div {
                 .flex()
                 .items_center()
                 .h(px(FIELD_HEIGHT))
-                .px(px(CHIP_GAP))
-                .rounded(px(theme::RADIUS))
-                .bg(rgb(theme::FIELD))
-                .text_color(rgb(theme::TEXT_SECONDARY))
+                .text_color(rgb(theme::TEXT))
                 .child(value),
         )
 }

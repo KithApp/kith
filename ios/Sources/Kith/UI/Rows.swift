@@ -84,6 +84,7 @@ struct MenuRow: View {
     var enabled = true
     var detail: String?
     var opens = false
+    var checked = false
     let onClick: () -> Void
 
     init(
@@ -93,6 +94,7 @@ struct MenuRow: View {
         enabled: Bool = true,
         detail: String? = nil,
         opens: Bool = false,
+        checked: Bool = false,
         onClick: @escaping () -> Void
     ) {
         self.icon = icon
@@ -101,6 +103,7 @@ struct MenuRow: View {
         self.enabled = enabled
         self.detail = detail
         self.opens = opens
+        self.checked = checked
         self.onClick = onClick
     }
 
@@ -115,7 +118,9 @@ struct MenuRow: View {
             if let icon { Glyph(icon, color: danger ? Palette.error : Palette.textSecondary) }
         } trailing: {
             if opens { Glyph(Icons.chevronRight, color: Palette.muted) }
+            if checked { Glyph(Icons.check) }
         }
+        .accessibilityAddTraits(checked ? .isSelected : [])
     }
 }
 
@@ -124,6 +129,8 @@ struct SwitchRow: View {
     let on: Bool
     var detail: String?
     var enabled = true
+    var allowed = true
+    var states = (on: "On", off: "Off")
     let onChange: (Bool) -> Void
 
     init(
@@ -131,23 +138,35 @@ struct SwitchRow: View {
         on: Bool,
         detail: String? = nil,
         enabled: Bool = true,
+        allowed: Bool = true,
+        states: (on: String, off: String) = ("On", "Off"),
         onChange: @escaping (Bool) -> Void
     ) {
         self.title = title
         self.on = on
         self.detail = detail
         self.enabled = enabled
+        self.allowed = allowed
+        self.states = states
         self.onChange = onChange
     }
 
     var body: some View {
-        RowFrame(enabled: enabled, onClick: { onChange(!on) }) {
-            RowText(title: title, detail: detail)
-            SwitchMark(on: on)
+        if allowed {
+            RowFrame(enabled: enabled, onClick: { onChange(!on) }) {
+                RowText(title: title, detail: detail)
+                SwitchMark(on: on)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isToggle)
+            .accessibilityValue(on ? "On" : "Off")
+        } else {
+            RowFrame {
+                RowText(title: title, detail: detail)
+                Line(on ? states.on : states.off, style: .label, color: Palette.muted)
+            }
+            .accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(on ? "On" : "Off")
     }
 }
 

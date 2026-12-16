@@ -19,6 +19,7 @@ record! {
 
 choice! {
     out AdminEvent {
+        Status(value: bool),
         User(value: AdminUser),
         Failed(value: Problem),
     }

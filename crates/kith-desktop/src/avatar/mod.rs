@@ -3,7 +3,10 @@ pub mod cache;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use gpui::{
@@ -17,6 +20,28 @@ use cache::{Cache, State};
 const SPACE_TAG_LENGTH: usize = 2;
 const TAG_SCALE: f32 = 0.35;
 const PANEL_SIZE: f32 = 40.0;
+
+static ROUND: AtomicBool = AtomicBool::new(false);
+
+pub fn set_round(round: bool) {
+    ROUND.store(round, Ordering::Relaxed);
+}
+
+pub fn radius(size: f32) -> f32 {
+    if ROUND.load(Ordering::Relaxed) {
+        size / 2.0
+    } else {
+        square_radius(size)
+    }
+}
+
+fn square_radius(size: f32) -> f32 {
+    if size < PANEL_SIZE {
+        theme::RADIUS
+    } else {
+        theme::PANEL_RADIUS
+    }
+}
 
 #[derive(Clone)]
 pub struct Avatar {
@@ -76,10 +101,9 @@ impl Avatars {
     }
 
     pub fn render(&self, avatar: &Avatar, size: f32) -> AnyElement {
-        let radius = if size < PANEL_SIZE {
-            theme::RADIUS
-        } else {
-            theme::PANEL_RADIUS
+        let radius = match avatar.tag {
+            Some(_) => square_radius(size),
+            None => radius(size),
         };
         self.render_tile(avatar, size, radius, None)
     }

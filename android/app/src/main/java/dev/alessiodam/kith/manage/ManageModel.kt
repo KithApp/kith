@@ -13,6 +13,7 @@ import dev.alessiodam.kith.core.Permission
 import dev.alessiodam.kith.core.RoomCommand
 import dev.alessiodam.kith.core.RoomEvent
 import dev.alessiodam.kith.core.RoomOutcome
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.RoomSettings
 import dev.alessiodam.kith.core.ServerAccess
 import dev.alessiodam.kith.core.ServerCommand
@@ -22,15 +23,20 @@ import dev.alessiodam.kith.core.SpacePermission
 import dev.alessiodam.kith.core.SpaceReport
 import dev.alessiodam.kith.members.MembersModel
 
+class PolicyServer(val server: String?)
+
 @Stable
 class ManageModel(
     private val client: ClientInterface,
     val id: String,
     val space: Boolean,
     private val spaceId: String?,
+    given: RoomRights?,
     private val later: (() -> Unit) -> Unit,
 ) {
     val members = MembersModel(client, id)
+    var rights by mutableStateOf(given)
+        private set
     var part by mutableStateOf<Part?>(null)
     var settings by mutableStateOf<RoomSettings?>(null)
         private set
@@ -42,6 +48,8 @@ class ManageModel(
     var addresses by mutableStateOf<Addresses?>(null)
         private set
     var access by mutableStateOf<ServerAccess?>(null)
+        private set
+    var policy by mutableStateOf<PolicyServer?>(null)
         private set
     var ranked by mutableStateOf(emptyList<ServerMember>())
         private set
@@ -63,6 +71,7 @@ class ManageModel(
         client.server(ServerCommand.LoadMemberList(id))
         client.room(RoomCommand.LoadAddresses(id))
         client.room(RoomCommand.LoadServerAccess(id))
+        client.room(RoomCommand.LoadPolicyServer(id))
         loadPeople()
     }
 
@@ -91,7 +100,13 @@ class ManageModel(
 
     fun setLevel(userId: String, level: Long) = send(ServerCommand.SetLevel(id, userId, level))
 
-    fun roomChanged() = client.server(ServerCommand.LoadSettings(id))
+    fun roomChanged(next: RoomRights?) {
+        if (next != rights) {
+            rights = next
+            reloadRoles()
+        }
+        client.server(ServerCommand.LoadSettings(id))
+    }
 
     private fun applied(command: ServerCommand?): Boolean {
         when (command) {
@@ -182,6 +197,7 @@ class ManageModel(
     fun handle(event: RoomEvent) {
         when (event) {
             is RoomEvent.Addresses -> if (event.roomId == id) addresses = event.addresses
+            is RoomEvent.PolicyServer -> if (event.roomId == id) policy = PolicyServer(event.server)
             is RoomEvent.ServerAccess -> if (event.roomId == id) access = event.access
             else -> Unit
         }

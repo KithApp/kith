@@ -174,9 +174,10 @@ fn room_avatar(room: &RoomSummary) -> Option<Avatar> {
             room.avatar.clone(),
         ))
     } else {
-        room.avatar
-            .as_ref()
-            .map(|media| Avatar::new(&room.id, Some(media.clone())))
+        room.avatar.as_ref().map(|media| match room.is_space {
+            true => Avatar::space(&room.name, Some(media.clone())),
+            false => Avatar::new(&room.id, Some(media.clone())),
+        })
     }
 }
 

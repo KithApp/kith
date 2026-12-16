@@ -29,13 +29,15 @@ struct MembersPane: View {
                 background: Palette.surface,
                 back: { chat.closeSide() },
                 actions: {
-                    IconButton(Icons.accountPlus, "Invite people") { state.page = .invite(id: chat.room.id) }
+                    if chat.room.may(\.invite) {
+                        IconButton(Icons.accountPlus, "Invite people") { state.page = .invite(id: chat.room.id) }
+                    }
                 }
             )
             Field(text: $search, "Find a member", keyboard: .search, icon: Icons.search)
                 .padding(Sizes.fieldPadding)
             if rows.isEmpty && model.others == 0 && model.listing != nil {
-                Note("Nobody here has that name.")
+                Note("Nobody here matches.")
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {

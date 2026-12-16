@@ -1,11 +1,14 @@
 use std::{borrow::Cow, sync::Arc};
 
 use gpui::{Context, SharedString, Window};
-use kith_core::{Channel, ExploreCommand, ListChange, RoomSummary, SpaceSummary};
+use kith_core::{
+    Applied, Channel, ExploreCommand, ListChange, ListKind, RoomSummary, SpaceSummary,
+};
 use rustc_hash::FxHashMap;
 
 use super::{
     ChatView,
+    invites::Page,
     navigation::{self, Navigation, RailPlace, SidebarRow},
 };
 
@@ -16,8 +19,11 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let rights = self.watched_rights();
         for change in changes {
-            change.apply(&mut self.rooms);
+            if self.rooms_follow.apply(change, &mut self.rooms) == Applied::Broken {
+                self.client.list_broken(ListKind::Rooms);
+            }
         }
         self.adopt_category_rooms(false);
         self.rebuild_navigation();
@@ -34,6 +40,7 @@ impl ChatView {
             }
             *open = fresh.clone();
         }
+        self.rights_followed(rights, window, cx);
         if let Some(pending) = self.pending_open.clone()
             && self
                 .rooms
@@ -131,6 +138,9 @@ impl ChatView {
             self.client.load_channels(space.clone());
         }
         self.place = place;
+        if self.page == Some(Page::Inbox) {
+            self.show_page(None);
+        }
         self.rebuild_navigation();
         self.watch_presence(cx);
         self.open_on_load = open_last;

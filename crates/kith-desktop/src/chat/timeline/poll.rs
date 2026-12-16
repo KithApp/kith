@@ -19,6 +19,7 @@ pub struct PollRow {
     question: SharedString,
     answers: Vec<AnswerRow>,
     footer: SharedString,
+    votes: SharedString,
     ended: bool,
     results: bool,
     max_choices: usize,
@@ -92,6 +93,7 @@ impl PollRow {
                 })
                 .collect(),
             footer: footer.into(),
+            votes: format!("{votes}.").into(),
             ended: poll.ended,
         }
     }
@@ -116,7 +118,20 @@ impl PollRow {
     }
 }
 
-pub fn render(poll: &PollRow, id: &MessageId, own: bool, cx: &mut Context<ChatView>) -> AnyElement {
+pub fn render(
+    view: &ChatView,
+    poll: &PollRow,
+    id: &MessageId,
+    own: bool,
+    cx: &mut Context<ChatView>,
+) -> AnyElement {
+    let may_vote = view.may_here(|rights| rights.vote);
+    let may_end = own && !poll.ended && view.may_here(|rights| rights.end_polls);
+    let footer = if may_vote || poll.ended {
+        &poll.footer
+    } else {
+        &poll.votes
+    };
     div()
         .flex()
         .flex_col()
@@ -152,7 +167,7 @@ pub fn render(poll: &PollRow, id: &MessageId, own: bool, cx: &mut Context<ChatVi
             poll.answers
                 .iter()
                 .enumerate()
-                .map(|(index, answer)| render_answer(poll, answer, index, id, cx)),
+                .map(|(index, answer)| render_answer(poll, answer, index, id, may_vote, cx)),
         )
         .child(
             div()
@@ -166,9 +181,9 @@ pub fn render(poll: &PollRow, id: &MessageId, own: bool, cx: &mut Context<ChatVi
                         .flex_1()
                         .min_w_0()
                         .whitespace_normal()
-                        .child(poll.footer.clone()),
+                        .child(footer.clone()),
                 )
-                .when(own && !poll.ended, |this| {
+                .when(may_end, |this| {
                     let id = id.clone();
                     this.child(
                         div()
@@ -194,6 +209,7 @@ fn render_answer(
     answer: &AnswerRow,
     index: usize,
     id: &MessageId,
+    may_vote: bool,
     cx: &mut Context<ChatView>,
 ) -> AnyElement {
     let bar = if answer.mine || answer.leading {
@@ -201,7 +217,7 @@ fn render_answer(
     } else {
         theme::LINE
     };
-    let vote = poll.chosen_after(index).filter(|_| !poll.ended);
+    let vote = poll.chosen_after(index).filter(|_| !poll.ended && may_vote);
     let id = id.clone();
     div()
         .id(("poll-answer", index))

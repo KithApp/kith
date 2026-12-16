@@ -49,7 +49,7 @@ class Pictures(
 
     fun load(media: MediaRef, thumbnail: Boolean, width: Int) {
         val key = media.key to thumbnail
-        if (ready[Shown(media.key, thumbnail, width)] != null || key in failed) {
+        if (media.hidden || ready[Shown(media.key, thumbnail, width)] != null || key in failed) {
             return
         }
         val waiting = wanted[key]

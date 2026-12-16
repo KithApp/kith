@@ -85,13 +85,18 @@ impl SettingsView {
     }
 
     pub(super) fn render_sessions_page(&self, cx: &mut Context<Self>) -> Page {
+        let another: Vec<AnyElement> = self
+            .qr_login_offered
+            .then(|| render_qr_login(cx))
+            .into_iter()
+            .chain(self.render_login_code(cx))
+            .collect();
         page(
             "Sessions",
-            "The devices and apps where you are signed in. Sign out the ones you don't know.",
+            "The devices and apps where you are logged in. Log out the ones you don't know.",
             [
-                self.qr_login_offered
-                    .then(|| group("Another device", vec![render_qr_login(cx)])),
-                Some(group("Signed in", self.render_sessions(cx))),
+                (!another.is_empty()).then(|| group("Another device", another)),
+                Some(group("Logged in", self.render_sessions(cx))),
             ]
             .into_iter()
             .flatten()
@@ -149,7 +154,7 @@ impl SettingsView {
                     .when(!device.current, |this| {
                         this.child(danger_button(
                             ("sign-out", index),
-                            "Sign out",
+                            "Log out",
                             Box::new(move |this, _, window, cx| {
                                 this.ask(
                                     Ask::SignOutSession {

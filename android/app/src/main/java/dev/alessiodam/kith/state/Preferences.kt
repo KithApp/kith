@@ -22,13 +22,16 @@ data class Choices(
     val quietBesideComputer: Boolean = true,
     val readReceipts: Boolean = true,
     val typingNotices: Boolean = true,
+    val alwaysRemovesLocation: Boolean = false,
     val hidesAddress: Boolean = false,
     val hidesAddressInCalls: Boolean = false,
     val clock24h: Boolean = true,
     val compact: Boolean = false,
     val showAvatars: Boolean = true,
+    val roundAvatars: Boolean = false,
     val animateGifs: Boolean = true,
     val animations: Boolean = true,
+    val muteSounds: Boolean = true,
     val showUnjoinedRooms: Boolean = true,
     val hideMutedRooms: Boolean = false,
     val linkPreviews: Boolean = true,
@@ -83,13 +86,16 @@ class Preferences(context: Context) {
             putBoolean("quiet_beside_computer", now.quietBesideComputer)
             putBoolean("read_receipts", now.readReceipts)
             putBoolean("typing_notices", now.typingNotices)
+            putBoolean("always_removes_location", now.alwaysRemovesLocation)
             putBoolean("hides_address", now.hidesAddress)
             putBoolean("hides_address_in_calls", now.hidesAddressInCalls)
             putBoolean("clock_24h", now.clock24h)
             putBoolean("compact", now.compact)
             putBoolean("show_avatars", now.showAvatars)
+            putBoolean("round_avatars", now.roundAvatars)
             putBoolean("animate_gifs", now.animateGifs)
             putBoolean("animations", now.animations)
+            putBoolean("mute_sounds", now.muteSounds)
             putBoolean("show_unjoined_rooms", now.showUnjoinedRooms)
             putBoolean("hide_muted_rooms", now.hideMutedRooms)
             putBoolean("link_previews", now.linkPreviews)
@@ -108,13 +114,17 @@ class Preferences(context: Context) {
             file.getBoolean("quiet_beside_computer", given.quietBesideComputer),
         readReceipts = file.getBoolean("read_receipts", given.readReceipts),
         typingNotices = file.getBoolean("typing_notices", given.typingNotices),
+        alwaysRemovesLocation =
+            file.getBoolean("always_removes_location", given.alwaysRemovesLocation),
         hidesAddress = file.getBoolean("hides_address", given.hidesAddress),
         hidesAddressInCalls = file.getBoolean("hides_address_in_calls", given.hidesAddressInCalls),
         clock24h = file.getBoolean("clock_24h", given.clock24h),
         compact = file.getBoolean("compact", given.compact),
         showAvatars = file.getBoolean("show_avatars", given.showAvatars),
+        roundAvatars = file.getBoolean("round_avatars", given.roundAvatars),
         animateGifs = file.getBoolean("animate_gifs", given.animateGifs),
         animations = file.getBoolean("animations", given.animations),
+        muteSounds = file.getBoolean("mute_sounds", given.muteSounds),
         showUnjoinedRooms = file.getBoolean("show_unjoined_rooms", given.showUnjoinedRooms),
         hideMutedRooms = file.getBoolean("hide_muted_rooms", given.hideMutedRooms),
         linkPreviews = file.getBoolean("link_previews", given.linkPreviews),

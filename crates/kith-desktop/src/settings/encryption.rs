@@ -124,7 +124,7 @@ impl SettingsView {
         if verified == Some(false) || locked {
             actions.push(row(
                 "Verify this device",
-                "Unlock your messages without a key by scanning a code or comparing emoji with another device where you are signed in.",
+                "Unlock your messages without a key by scanning a code or comparing emoji with another device where you are logged in.",
                 button("verify-device", "Verify", recovery == RecoveryStatus::Unverified || !locked, Box::new(|this, _, _, cx| {
                     this.client.security(SecurityCommand::VerifyOwnDevice(None));
                     cx.emit(SettingsEvent::Close);
@@ -228,7 +228,7 @@ impl SettingsView {
         keys.extend(self.render_key(KeyPlace::MessageKeys, cx));
         page(
             "Encryption",
-            "Keep your encrypted messages readable on every device you sign in to.",
+            "Keep your encrypted messages readable on every device you log in to.",
             vec![
                 group("Status", summary),
                 group("Actions", actions),

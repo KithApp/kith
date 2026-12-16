@@ -12,6 +12,14 @@ extension RoomSettings {
         next.guests = update.guests ?? guests
         return next
     }
+
+    // Only what the form edits. The rest may change while someone is typing.
+    var content: RoomSettings {
+        var next = self
+        (next.canEdit, next.canManageChannels, next.canInvite, next.canUpgrade) = (false, false, false, false)
+        (next.weakLevels, next.closedCalls, next.newestVersion) = ([], [], nil)
+        return next
+    }
 }
 
 extension Roles {

@@ -6,9 +6,11 @@ private let descriptionLines = 3
 
 struct LinkCard: View {
     let preview: Preview
+    let onShow: () -> Void
     @Environment(\.chatActions) private var actions
 
     var body: some View {
+        let hidden = preview.media?.hidden == true
         if preview.gif != nil {
             PreviewPicture(preview: preview)
         } else {
@@ -18,7 +20,11 @@ struct LinkCard: View {
                 if let description = preview.description {
                     KithText(description, style: .label, lines: descriptionLines)
                 }
-                if preview.picture != nil || preview.media != nil { PreviewPicture(preview: preview) }
+                if hidden {
+                    KithButton("Show picture", onClick: onShow)
+                } else if preview.picture != nil || preview.media != nil {
+                    PreviewPicture(preview: preview)
+                }
             }
             .padding(Sizes.fieldPadding)
             .frame(maxWidth: cardWidth, alignment: .leading)

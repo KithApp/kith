@@ -75,6 +75,22 @@ pub fn field(title: &'static str, input: &Entity<TextInput>) -> AnyElement {
         .into_any_element()
 }
 
+pub fn fixed(title: impl Into<SharedString>, text: impl Into<SharedString>) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(FIELD_GAP))
+        .child(label(title))
+        .child(
+            div()
+                .w_full()
+                .whitespace_normal()
+                .text_color(rgb(theme::TEXT))
+                .child(text.into()),
+        )
+        .into_any_element()
+}
+
 pub fn choices<T: Copy + PartialEq + 'static, L: Clone + Into<SharedString>>(
     id: impl Into<ElementId>,
     title: &'static str,

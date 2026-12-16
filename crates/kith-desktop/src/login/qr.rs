@@ -123,7 +123,7 @@ impl QrDialog {
             ),
             Step::Code(_) => (
                 "Log in on another device",
-                "Open Kith or Element X on the new device, choose to sign in with a QR code and scan this code.".into(),
+                "Open Kith or Element X on the new device, choose to log in with a QR code and scan this code.".into(),
             ),
             Step::EnterCheckCode => (
                 "Enter the number",

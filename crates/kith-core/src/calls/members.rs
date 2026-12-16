@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use matrix_sdk::{
     Room, RoomMemberships,
@@ -7,11 +7,12 @@ use matrix_sdk::{
 };
 use matrix_sdk_ui::room_list_service::RoomListItem;
 use rustc_hash::FxHashMap;
+use tokio::time::Instant;
 
 use super::{
     membership::{
-        MemberEvent, Membership, STICKY_MEMBER_EVENT_TYPE, StickyMemberEvent, livekit_identity,
-        member_id,
+        Announced, MemberEvent, Membership, STICKY_MEMBER_EVENT_TYPE, StickyMemberEvent,
+        livekit_identity, member_id,
     },
     state::{CallMember, LiveMember},
 };
@@ -31,10 +32,41 @@ pub(crate) async fn members_by_room(
     members
 }
 
+// Nothing changes in a room when the membership of somebody who vanished runs out.
+pub(crate) struct Expiries(FxHashMap<OwnedRoomId, Instant>);
+
+impl Expiries {
+    pub fn new() -> Self {
+        Self(FxHashMap::default())
+    }
+
+    pub async fn follow(&mut self, rooms: &[&RoomListItem]) {
+        for room in rooms {
+            match next_expiry(&announced(room).await) {
+                Some(left) => {
+                    let expiry = Instant::now() + left;
+                    self.0.insert(room.room_id().to_owned(), expiry);
+                }
+                None => {
+                    self.0.remove(room.room_id());
+                }
+            }
+        }
+    }
+
+    pub async fn next(&mut self) {
+        let Some(next) = self.0.values().min().copied() else {
+            return std::future::pending().await;
+        };
+        tokio::time::sleep_until(next).await;
+        self.0.retain(|_, expiry| *expiry > next);
+    }
+}
+
 async fn call_members(room: &Room) -> Vec<CallMember> {
     let mut members: Vec<CallMember> = Vec::new();
-    let sticky = sticky_memberships(room)
-        .filter_map(|membership| OwnedUserId::try_from(membership.user_id).ok());
+    let sticky = announced_sticky(room)
+        .filter_map(|member| OwnedUserId::try_from(member.membership.user_id).ok());
     for user_id in room
         .active_room_call_participants()
         .into_iter()
@@ -53,8 +85,19 @@ async fn call_members(room: &Room) -> Vec<CallMember> {
 }
 
 pub(crate) async fn memberships(room: &Room) -> Vec<Membership> {
+    memberships_of(&announced(room).await)
+}
+
+pub(crate) fn memberships_of(announced: &[Announced]) -> Vec<Membership> {
+    announced
+        .iter()
+        .map(|member| member.membership.clone())
+        .collect()
+}
+
+pub(crate) async fn announced(room: &Room) -> Vec<Announced> {
     let now = now_ms();
-    let mut memberships: Vec<Membership> = room
+    let mut announced: Vec<Announced> = room
         .get_state_events(StateEventType::CallMember)
         .await
         .unwrap_or_default()
@@ -63,16 +106,25 @@ pub(crate) async fn memberships(room: &Room) -> Vec<Membership> {
             RawAnySyncOrStrippedState::Sync(raw) => raw
                 .deserialize_as_unchecked::<MemberEvent>()
                 .ok()
-                .and_then(|event| event.into_membership(now)),
+                .and_then(|event| event.into_announced(now)),
             RawAnySyncOrStrippedState::Stripped(_) => None,
         })
-        .chain(sticky_memberships(room))
+        .chain(announced_sticky(room))
         .collect();
-    memberships.sort_unstable();
-    memberships
+    announced.sort_unstable_by(|one, other| one.membership.cmp(&other.membership));
+    announced
 }
 
-fn sticky_memberships(room: &Room) -> impl Iterator<Item = Membership> {
+// When the next member disappears because nothing renewed the membership.
+pub(crate) fn next_expiry(announced: &[Announced]) -> Option<Duration> {
+    let expiry = announced
+        .iter()
+        .filter_map(|member| member.expires_ms)
+        .min()?;
+    Some(Duration::from_millis(expiry.saturating_sub(now_ms())))
+}
+
+fn announced_sticky(room: &Room) -> impl Iterator<Item = Announced> {
     room.sticky_events()
         .live()
         .into_iter()
@@ -82,7 +134,7 @@ fn sticky_memberships(room: &Room) -> impl Iterator<Item = Membership> {
                 .raw()
                 .deserialize_as_unchecked::<StickyMemberEvent>()
                 .ok()?
-                .into_membership()
+                .into_announced()
         })
 }
 

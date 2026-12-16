@@ -14,6 +14,7 @@ struct ConversationView: View {
 
     var body: some View {
         let composer = conversation.composer
+        let allowed = chat.room.may(\.sendMessages)
         VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
                 timeline
@@ -26,10 +27,10 @@ struct ConversationView: View {
                     .padding(.vertical, Sizes.gap / 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let completion = composer.completion {
+            if allowed, let completion = composer.completion {
                 CompletionList(completion: completion) { composer.accept($0) }
             }
-            if let error = composer.error {
+            if allowed, let error = composer.error {
                 KithText(error, style: .label, color: Palette.error)
                     .padding(.horizontal, Sizes.padding)
                     .padding(.vertical, Sizes.gap / 2)
@@ -37,6 +38,9 @@ struct ConversationView: View {
             }
             if conversation.rootId == nil, chat.room.replacedBy != nil {
                 ReplacedBanner(state: state, room: chat.room)
+            } else if !allowed {
+                Note("You don't have permission to send messages in this room.")
+                    .frame(maxWidth: .infinity, minHeight: Sizes.row)
             } else if let recorder = composer.recorder {
                 VoiceBar(recorder: recorder, onDiscard: { composer.discardVoice() }, onSend: { composer.sendVoice() })
             } else {
@@ -46,7 +50,7 @@ struct ConversationView: View {
                     task: task,
                     onAdd: { state.show(.add(composer)) },
                     onEmoji: openPicker,
-                    onRecord: { startRecording(composer, state.toasts) }
+                    onRecord: { startRecording(composer, state) }
                 )
             }
         }
@@ -54,6 +58,7 @@ struct ConversationView: View {
             conversation.focus == nil && scroll.atNewest ? Motion.move(Motion.Time.bar) : nil,
             value: composer.taskChanges
         )
+        .onChange(of: allowed) { _, now in if !now { composer.recorder?.pause() } }
         .onAppear { if actions == nil { actions = ChatActions(state, chat, conversation) } }
         .onChange(of: conversation.target) { _, _ in land() }
         .onChange(of: conversation.rows) { _, rows in
@@ -63,8 +68,23 @@ struct ConversationView: View {
         .onChange(of: composer.sent) { _, _ in scroll.toNewest() }
     }
 
+    private var transfers: [Transfer] {
+        conversation.rootId == nil ? chat.room.partner.map { state.transfers.with($0) } ?? [] : []
+    }
+
+    private var placed: PlacedRows {
+        let transfers = transfers
+        guard !transfers.isEmpty else { return PlacedRows(rows: conversation.folded) }
+        return placeTransfers(
+            transfers,
+            in: conversation.rows,
+            own: state.people.userId,
+            reachedStart: conversation.reachedStart,
+            atNewest: conversation.focus == nil
+        )
+    }
+
     @ViewBuilder private var timeline: some View {
-        let transfers = conversation.rootId == nil ? chat.room.partner.map { state.transfers.with($0) } ?? [] : []
         let empty = conversation.rootId == nil && conversation.reachedStart && transfers.isEmpty
             && !conversation.rows.contains { $0.text != nil }
         if empty {
@@ -73,12 +93,7 @@ struct ConversationView: View {
             TimelineTable(
                 state: state,
                 actions: actions,
-                placed: placeTransfers(
-                    transfers,
-                    in: conversation.rows,
-                    reachedStart: conversation.reachedStart,
-                    atNewest: conversation.focus == nil
-                ),
+                placed: placed,
                 opened: conversation.opened,
                 expandedRuns: conversation.expandedRuns,
                 histories: chat.histories,
@@ -101,7 +116,7 @@ struct ConversationView: View {
     }
 
     @ViewBuilder private var overlays: some View {
-        let newestFirst = Array(conversation.rows.reversed())
+        let newestFirst = Array(placed.rows.reversed())
         let unread = newestFirst.firstIndex { $0.text?.unreadStart == true }
         VStack(spacing: 0) {
             if let unread, let row = newestFirst[unread].text, unreadSeen != row.key {
@@ -115,7 +130,7 @@ struct ConversationView: View {
             if scroll.firstVisible > 3 || conversation.focus != nil {
                 HStack {
                     Spacer()
-                    IconButton(Icons.arrowDown, "Go to the newest message", selected: true) {
+                    IconButton(Icons.arrowDown, "Jump to present", selected: true) {
                         if conversation.focus != nil { conversation.toNewest() } else { scroll.toNewest(moving: true) }
                     }
                     .background(Palette.selected, in: Shapes.small)
@@ -128,11 +143,11 @@ struct ConversationView: View {
     private var task: ComposerTask? {
         switch conversation.composer.target {
         case .new: return nil
-        case .edit: return ComposerTask(icon: Icons.edit, title: "Edit message", text: "")
+        case .edit: return ComposerTask(icon: Icons.edit, title: "Editing message", text: "")
         case .reply(let id):
             let message = conversation.message(id.value)?.message
             let text = message.map(previewText) ?? ""
-            return ComposerTask(icon: Icons.reply, title: "Reply to \(message?.senderName ?? "a message")", text: text)
+            return ComposerTask(icon: Icons.reply, title: "Replying to \(message?.senderName ?? "a message")", text: text)
         }
     }
 
@@ -141,9 +156,12 @@ struct ConversationView: View {
         state.show(
             .picker(
                 PickerTarget(
-                    emoji: { composer.insert(insertedText($0)) },
+                    emoji: {
+                        composer.insert(insertedText($0))
+                        composer.focus()
+                    },
                     gif: { gif, view in state.sendGif(gif, view, chat.room, conversation) },
-                    sticker: { composer.sticker($0) }
+                    sticker: chat.room.may(\.sendStickers) ? { composer.sticker($0) } : nil
                 )
             )
         )

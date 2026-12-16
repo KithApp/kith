@@ -106,6 +106,7 @@ impl ChatView {
             | SecurityEvent::Devices(_)
             | SecurityEvent::Keys { .. }
             | SecurityEvent::QrLoginOffered(_)
+            | SecurityEvent::LoginCode(_)
             | SecurityEvent::KeysExported
             | SecurityEvent::KeysImported { .. } => {}
         }
@@ -154,7 +155,11 @@ impl ChatView {
     }
 
     pub fn close_dialogs(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.reason.take().is_some() || self.confirm.take().is_some() {
+        if self.personal_question.take().is_some()
+            || self.reason.take().is_some()
+            || self.date.take().is_some()
+            || self.confirm.take().is_some()
+        {
             self.refocus_composer = self.server.dialog.is_none();
             cx.notify();
             return true;
@@ -252,7 +257,7 @@ impl ChatView {
                     .flex_col()
                     .gap(px(PADDING * 2.0))
                     .child(dialog::with_status(input.clone().into_any_element(), status))
-                    .child(div().text_color(rgb(theme::TEXT_SECONDARY)).child("Lost your key? You can also confirm this device from another device where you are signed in, or reset encryption as a last resort."))
+                    .child(div().text_color(rgb(theme::TEXT_SECONDARY)).child("Lost your key? You can also confirm this device from another device where you are logged in, or reset encryption as a last resort."))
                     .child(self.render_recovery_options(cx))
                     .into_any_element(),
                 "Enter the recovery key you saved when you set up encryption, then press Enter."

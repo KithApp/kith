@@ -61,6 +61,8 @@ impl ChatView {
     pub fn close_room(&mut self) {
         self.park_attachments();
         if self.open_room.take().is_some() {
+            self.client.close_room();
+            self.rows_follow.restart();
             self.rows.clear();
             self.receipts = Receipts::default();
             self.list_state.reset(0);
@@ -80,8 +82,14 @@ impl ChatView {
                 .into_any_element();
         }
         let in_space = self.place.space().is_some();
+        let may_create = self
+            .place
+            .space()
+            .is_none_or(|space| self.may_manage(space));
         let hint = if self.navigation.sidebar.is_empty() {
-            if in_space {
+            if in_space && !may_create {
+                "This space has no rooms yet."
+            } else if in_space {
                 "This space has no rooms yet. Create one to get started."
             } else {
                 "You are not in any rooms yet. Join one, message someone, or create a space."
@@ -159,7 +167,9 @@ impl ChatView {
                             |this, window, cx| this.open_join(window, cx),
                             cx,
                         ))
-                        .child(action("create", create.0, create.1, "", create.2, cx)),
+                        .when(may_create, |this| {
+                            this.child(action("create", create.0, create.1, "", create.2, cx))
+                        }),
                 )
                 .into_any_element(),
         )
@@ -175,6 +185,10 @@ impl ChatView {
         };
         let hint = if room.replaced_by.is_some() {
             "Nothing was written here before the room was replaced."
+        } else if alone && !self.may_here(|rights| rights.invite) {
+            "You are the only one here."
+        } else if !self.may_write() {
+            "This is the beginning of the room. Nothing was written here yet."
         } else if alone {
             "You are the only one here, so nobody else sees new messages. Invite someone or leave the room."
         } else {
@@ -190,7 +204,7 @@ impl ChatView {
                 icons::CHANNEL
             }),
         };
-        let can_invite = alone && !room.is_direct;
+        let can_invite = alone && !room.is_direct && self.may_here(|rights| rights.invite);
         centered(
             div()
                 .flex()

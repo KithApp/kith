@@ -45,11 +45,13 @@ fun CreateForm(
     val pick = rememberPicturePicker(state) { picture = it }
     val advanced = state.advanced
     DisposableEffect(Unit) { onDispose { state.advanced = null } }
+    val place = target?.let { state.placeName(it.spaceId) }
     val (title, hint) = when (target?.kind) {
         null -> "Create a space" to
             "A space groups rooms together. It starts with a general room."
-        ChannelKind.CATEGORY -> "Create a category" to "A category groups rooms in the sidebar."
-        ChannelKind.ROOM -> "Create a room" to null
+        ChannelKind.CATEGORY -> "Create a category in $place" to "Categories group rooms in the sidebar."
+        ChannelKind.ROOM -> "Create a room in $place" to
+            "Encryption can be turned on later, but never turned off."
     }
     SheetForm(
         title,
@@ -83,33 +85,17 @@ fun CreateForm(
                     horizontalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val label = if (picture == null) "Choose a picture" else "Change the picture"
-                    PictureTile(picture, label, pick)
+                    PictureTile(picture, "Choose a picture", pick)
                     Field(name, "Space name", Modifier.weight(1f))
                 }
-                SwitchRow(
-                    "Public",
-                    public,
-                    { public = it },
-                    detail = if (public) "Anyone can join." else "Only people you invite can join.",
-                )
+                SwitchRow("Public, anyone can join", public, { public = it })
             }
             ChannelKind.CATEGORY -> Field(name, "Category name")
             ChannelKind.ROOM -> {
                 Field(name, "Room name")
-                Field(topic, "Topic, if you want one")
-                SwitchRow(
-                    "Voice room",
-                    voice,
-                    { voice = it },
-                    detail = "Always open, people drop in to talk.",
-                )
-                SwitchRow(
-                    "Encrypt messages",
-                    encrypted,
-                    { encrypted = it },
-                    detail = "Can't be turned off once it is on.",
-                )
+                Field(topic, "What this room is about")
+                SwitchRow("Voice room", voice, { voice = it })
+                SwitchRow("Encrypt messages", encrypted, { encrypted = it })
                 if (advanced == null) {
                     ListRow(
                         "Advanced",

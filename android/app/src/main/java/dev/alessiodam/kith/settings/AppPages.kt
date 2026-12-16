@@ -63,6 +63,31 @@ fun PrivacyPage(state: AppState, back: () -> Unit) = SettingsPage(
             { now, on -> now.copy(typingNotices = on) },
         )
     }
+    Group("Ignored people") {
+        val ignored = state.people.ignored
+        if (ignored.isEmpty()) {
+            Note("You aren't ignoring anyone. Open the profile of a person to ignore them, and their messages and invites are hidden.")
+        }
+        ignored.forEach { userId ->
+            val known = state.directory.ignored.firstOrNull { it.userId == userId }
+            ActionRow(
+                state.people.name(userId, known?.name ?: userId),
+                userId,
+                "Stop ignoring",
+                { state.client.setIgnored(userId, false) },
+            )
+        }
+    }
+    Group("Files you send") {
+        Toggle(
+            state,
+            "Always remove location data",
+            "Kith removes it from pictures and videos before they are sent, with names and serial numbers. Otherwise it asks.",
+            { it.alwaysRemovesLocation },
+            { now, on -> now.copy(alwaysRemovesLocation = on) },
+        )
+    }
+    Group("Pictures and videos") { MediaPreviewRows(state) }
     Group("Hide my IP address") {
         Toggle(
             state,
@@ -87,36 +112,21 @@ fun PrivacyPage(state: AppState, back: () -> Unit) = SettingsPage(
                 state.preferences.shareCrashReports(share)
                 state.applyCrashReports()
             },
-            detail = "Sent when Kith crashes, freezes or can't do something. They help the development of Kith by a LOT. A report has the place in the code and the model and system version of your phone, never your messages, names or account.",
+            detail = "Sent when Kith crashes, freezes or can't do something. They help the development of Kith by a LOT. A report has the place in the code and details of your system, like its version and the model of your phone, never your messages, names or account.",
         )
-    }
-    Group("Ignored people") {
-        val ignored = state.people.ignored
-        if (ignored.isEmpty()) {
-            Note("You aren't ignoring anyone. Open the profile of a person to ignore them, and their messages and invites disappear.")
-        }
-        ignored.forEach { userId ->
-            val known = state.directory.ignored.firstOrNull { it.userId == userId }
-            ActionRow(
-                state.people.name(userId, known?.name ?: userId),
-                userId,
-                "Stop ignoring",
-                { state.client.setIgnored(userId, false) },
-            )
-        }
     }
     Group("Links") {
         Toggle(
             state,
             "Show link previews and GIFs",
-            "GIF links load from the GIF site. Other previews come from your homeserver, so the site does not see you.",
+            "GIF links load from the GIF site. Other previews come from your homeserver, so the linked site never sees you.",
             { it.linkPreviews },
             { now, on -> now.copy(linkPreviews = on) },
         )
         Toggle(
             state,
             "Preview links in encrypted rooms",
-            "Your homeserver sees the link when it makes the preview. The rest of the message stays encrypted.",
+            "Your homeserver sees the link when it makes the preview. The rest of the message stays private.",
             { it.encryptedLinkPreviews },
             { now, on -> now.copy(encryptedLinkPreviews = on) },
         )
@@ -153,17 +163,17 @@ fun AppearancePage(state: AppState, back: () -> Unit) = SettingsPage(
         )
         Toggle(
             state,
+            "Round profile pictures",
+            "Show people and rooms as circles instead of rounded squares.",
+            { it.roundAvatars },
+            { now, on -> now.copy(roundAvatars = on) },
+        )
+        Toggle(
+            state,
             "Animate GIFs",
             "Play GIFs in the chat. When off they show their first frame.",
             { it.animateGifs },
             { now, on -> now.copy(animateGifs = on) },
-        )
-        Toggle(
-            state,
-            "Animations",
-            "Pictures, messages and call tiles move to their new place.",
-            { it.animations },
-            { now, on -> now.copy(animations = on) },
         )
     }
     Group("Spaces") {
@@ -185,12 +195,40 @@ fun AppearancePage(state: AppState, back: () -> Unit) = SettingsPage(
 }
 
 @Composable
+fun CustomizationPage(state: AppState, back: () -> Unit) = SettingsPage(
+    "Customization",
+    "Fine-tune how Kith moves and sounds. Only on this phone.",
+    back,
+) {
+    Group("Motion") {
+        Toggle(
+            state,
+            "Animations",
+            "Pictures, messages and call tiles move to their new place.",
+            { it.animations },
+            { now, on -> now.copy(animations = on) },
+        )
+    }
+    Group("Sounds") {
+        Toggle(
+            state,
+            "Mute and deafen",
+            "When you mute or deafen yourself. Only you hear it.",
+            { it.muteSounds },
+            { now, on -> now.copy(muteSounds = on) },
+        )
+    }
+}
+
+@Composable
 fun GifsPage(state: AppState, back: () -> Unit) {
     SettingsPage(
         "GIFs",
         "Search and send GIFs from Klipy, and keep your own library.",
         back,
     ) {
+        GifLibraryGroup(state)
+        TagGroup(state)
         Group("Klipy") {
             Note("Needed for Klipy search and trending. Get a free key at partner.klipy.com. It is kept in the key store of your phone.")
             SaveField("API key", {
@@ -208,8 +246,6 @@ fun GifsPage(state: AppState, back: () -> Unit) {
                 danger = true,
             )
         }
-        TagGroup(state)
-        GifLibraryGroup(state)
     }
 }
 
@@ -219,7 +255,6 @@ fun AdvancedPage(state: AppState, back: () -> Unit) = SettingsPage(
     "Settings you rarely need to change.",
     back,
 ) {
-    AdminGroup(state)
     Group("Updates") {
         SwitchRow(
             "Tell me about new versions",

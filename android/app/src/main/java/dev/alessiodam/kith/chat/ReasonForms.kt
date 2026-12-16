@@ -85,11 +85,11 @@ fun NicknameForm(
         "Save",
         { sheet -> sheet.close { onSave(input.trimmed().ifEmpty { null }) } },
         onClosed,
-        hint = "Only you see this nickname. It shows instead of their name everywhere and syncs to your other devices.",
+        hint = "Only you see it, on all your devices.",
     ) { sheet ->
         Field(input, "Nickname")
         if (nickname != null) {
-            MenuRow(Icons.Delete, "Remove nickname", { sheet.close { onSave(null) } }, danger = true)
+            MenuRow(Icons.Close, "Remove nickname", { sheet.close { onSave(null) } }, danger = true)
         }
     }
 }

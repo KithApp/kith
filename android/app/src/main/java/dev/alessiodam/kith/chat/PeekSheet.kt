@@ -65,7 +65,7 @@ class PeekModel(
 fun PeekSheet(state: AppState, name: String, model: PeekModel, onClosed: () -> Unit) {
     LaunchedEffect(model) { model.load() }
     Sheet(onClosed, title = name) {
-        Note("The latest messages. You can read them without joining.")
+        Note("Latest messages")
         if (model.older != null && !model.loading) {
             Button("Older messages", model::load, kind = ButtonKind.Quiet)
         }

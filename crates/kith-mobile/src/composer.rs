@@ -76,6 +76,7 @@ fn command_query(before: String) -> Option<ComposerQuery> {
 #[uniffi::export]
 fn matching_commands(query: String) -> Vec<SlashCommand> {
     kith_core::matching_commands(&query)
+        .take(kith_core::SUGGESTION_LIMIT)
         .map(|command| SlashCommand {
             name: command.name.into(),
             usage: command.usage.into(),

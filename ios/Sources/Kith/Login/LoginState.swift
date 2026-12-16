@@ -42,7 +42,7 @@ final class LoginState {
         self.client = client
         self.ended = ended
         if let ended, !ended.again {
-            notice = "You are signed out of \(ended.userId). The homeserver ended this session."
+            notice = "You are logged out of \(ended.userId). The homeserver ended this session."
         } else if ended != nil, let homeserver {
             busy = .waiting
             client.discoverLogin(homeserver: homeserver)
@@ -50,8 +50,6 @@ final class LoginState {
     }
 
     var again: Bool { ended?.again == true }
-
-    var goesBack: Bool { methods != nil || code != nil || busy == .browser }
 
     func failed(_ message: String) {
         error = message
@@ -171,7 +169,7 @@ final class LoginState {
             client.loginAgain(password: password)
             return nil
         }
-        if name.isEmpty || password.isEmpty { return "Fill in the username and password." }
+        if name.isEmpty || password.isEmpty { return "Fill in the username or email address, and the password." }
         client.login(homeserver: server, user: name, password: password)
         return nil
     }

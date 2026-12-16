@@ -194,7 +194,7 @@ fn render_row(view: &ChatView, index: usize, cx: &mut Context<ChatView>) -> AnyE
                     }),
                 );
             label
-                .when_some(view.place.space().cloned(), |this, space_id| {
+                .when_some(view.arranged_space(id), |this, space_id| {
                     draggable_category(this, space_id, id.clone(), name.clone(), cx)
                 })
                 .when(view.drops_into(id), |this| this.bg(rgb(theme::FIELD)))
@@ -376,7 +376,7 @@ fn render_room(
     };
     let row =
         sidebar_row(("room", index), selected)
-            .when_some(view.place.space().cloned(), |this, space_id| {
+            .when_some(view.arranged_space(&room.id), |this, space_id| {
                 draggable_channel(this, space_id, room.id.clone(), room.name.clone(), cx)
             })
             .text_color(rgb(color))
@@ -459,7 +459,7 @@ impl ChatView {
     }
 
     pub fn connection_changed(&mut self, connection: Connection, cx: &mut Context<Self>) {
-        if connection == Connection::Online && self.connection != Connection::Online {
+        if connection == Connection::Online {
             self.reload_members();
             self.media.forget_failed();
             self.request_media(0..self.rows.len());

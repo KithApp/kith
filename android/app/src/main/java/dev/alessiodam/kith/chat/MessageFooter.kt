@@ -21,8 +21,10 @@ import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.chat.text.Emoticon
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.Reaction
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.SendState
 import dev.alessiodam.kith.core.ThreadSummary
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
@@ -67,7 +69,7 @@ fun Footer(message: Message) {
             style = LocalType.current.label,
             color = if (failed) Palette.Error else Palette.Muted,
         )
-        if (failed) {
+        if (failed && actions.rights.allows(RoomRights::sendMessages)) {
             TextLink("Try again", { actions.retry(message.id) })
         }
         TextLink(if (failed) "Delete" else "Cancel", { actions.cancel(message.id) })
@@ -88,6 +90,8 @@ fun Reactions(message: Message) {
 @Composable
 private fun ReactionChip(reaction: Reaction, message: Message) {
     val actions = LocalChatActions.current
+    val right = if (reaction.mine) RoomRights::redactOwn else RoomRights::react
+    val mayChange = actions.rights.allows(right)
     val color = if (reaction.mine) Palette.TextBright else Palette.TextSecondary
     Row(
         Modifier
@@ -96,7 +100,10 @@ private fun ReactionChip(reaction: Reaction, message: Message) {
             .combinedClickable(
                 onLongClickLabel = "Who reacted",
                 onLongClick = { actions.showReactions(message) },
-                onClick = { actions.react(message.id, reaction) },
+                onClickLabel = if (mayChange) null else "Who reacted",
+                onClick = {
+                    if (mayChange) actions.react(message.id, reaction) else actions.showReactions(message)
+                },
             )
             .defaultMinSize(minHeight = ChipHeight)
             .padding(horizontal = Sizes.Gap)
@@ -114,6 +121,8 @@ private fun ReactionChip(reaction: Reaction, message: Message) {
                 style = LocalType.current.label,
                 color = color,
             )
+        } else if (media.hidden) {
+            Glyph(Icons.Image, size = ChipEmoji, color = color, label = "Hidden picture")
         } else {
             Emoticon(media, reaction.key, Modifier.size(ChipEmoji))
         }

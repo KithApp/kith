@@ -4,9 +4,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
 import dev.alessiodam.kith.chat.ChatRow
 import dev.alessiodam.kith.chat.Start
+import dev.alessiodam.kith.chat.Turn
+import dev.alessiodam.kith.chat.splitAlbums
 
 @Immutable
-data class Spot(val id: String, val atMs: ULong)
+data class Spot(val id: String, val turn: Turn, val joined: Boolean = false) {
+    val atMs get() = turn.atMs
+}
 
 @Immutable
 class Placed(
@@ -38,9 +42,43 @@ fun placeTransfers(
                 below.getOrPut(before.key, ::mutableListOf) += spot
         }
     }
-    val separated = rows.mapIndexed { index, row ->
-        val follows = rows.getOrNull(index - 1)?.key in below
-        if (follows && row is ChatRow.Text && row.start == Start.Same) row.copy(start = Start.Group) else row
+    val parted = rows.toMutableList().also { splitAlbums(it, below.keys) }
+    return grouped(parted, below, above)
+}
+
+private fun grouped(
+    rows: List<ChatRow>,
+    below: Map<String, List<Spot>>,
+    above: List<Spot>,
+): Placed {
+    var card: Turn? = null
+    val join = { spots: List<Spot>, before: Turn? ->
+        card = before
+        spots.map { spot ->
+            val joined = card?.continuesWith(spot.turn) == true
+            card = spot.turn
+            spot.copy(joined = joined)
+        }
     }
-    return Placed(separated, below, above)
+    val first = join(above, null)
+    val cards = HashMap<String, List<Spot>>()
+    val shown = rows.map { row ->
+        val next = (row as? ChatRow.Text)?.let { after(card, it) } ?: row
+        card = null
+        below[row.key]?.let { spots ->
+            cards[row.key] = join(spots, (row as? ChatRow.Text)?.let { Turn(it.message) })
+        }
+        next
+    }
+    return Placed(shown, cards, first)
+}
+
+private fun after(card: Turn?, row: ChatRow.Text): ChatRow.Text {
+    val message = row.message
+    val start = when {
+        card == null -> return row
+        row.unreadStart || message.reply != null || !card.continuesWith(Turn(message)) -> Start.Group
+        else -> Start.Same
+    }
+    return row.copy(start = start)
 }

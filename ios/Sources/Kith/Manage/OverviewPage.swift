@@ -22,7 +22,7 @@ struct OverviewPage: View {
         ) {
             if let settings = model.settings {
                 Repairs(state: state, model: model, settings: settings)
-                Overview(state: state, model: model, settings: settings).id(settings)
+                Overview(state: state, model: model, settings: settings).id(settings.content)
             } else {
                 Note("Loading the settings.")
             }
@@ -49,82 +49,100 @@ private struct Overview: View {
     }
 
     var body: some View {
-        let editable = settings.canEdit
-        let changed = draft != SettingsDraft(settings) || name != settings.name || topic != settings.topic
-        if !editable { Note("You need a higher role to change this.") }
-        if changed && editable { SaveRow(onSave: save, onReset: reset) }
-        SettingsGroup("Image") { picture(editable) }
+        let update = update
+        let changed = update != SettingsDraft(settings).update(settings.name, settings.topic)
+        if changed { SaveRow(onSave: { save(update) }, onReset: reset) }
+        SettingsGroup("Image") { picture }
         SettingsGroup(settings.isSpace ? "Space name" : "Room name") {
-            Field(text: $name, "Name", enabled: editable)
+            if may(\.setName) { Field(text: $name, "Name") } else { ListRow(settings.name.isEmpty ? "No name" : settings.name) }
         }
         SettingsGroup("Topic") {
-            Field(text: $topic, "What is it about?", lines: topicLines, enabled: editable)
-        }
-        SettingsGroup("Who can join") {
-            ForEach(accesses, id: \.title) { choice in
-                RadioRow(
-                    choice.title,
-                    selected: draft.access == choice.access || choice.access == .serverMembers && draft.bySpace,
-                    detail: choice.detail,
-                    enabled: editable
-                ) { draft.access = choice.access }
+            if may(\.setTopic) {
+                Field(text: $topic, "What is it about?", lines: topicLines)
+            } else {
+                ListRow(settings.topic.isEmpty ? "No topic" : settings.topic, titleLines: topicLines.upperBound)
             }
-            if draft.bySpace { AllowedSpaces(state: state, model: model, draft: $draft, editable: editable) }
         }
+        SettingsGroup("Who can join") { access }
         SettingsGroup("Who can read old messages") {
             ForEach(histories, id: \.title) { choice in
-                RadioRow(choice.title, selected: draft.history == choice.history, enabled: editable) {
-                    draft.history = choice.history
+                if may(\.setHistory) {
+                    RadioRow(choice.title, selected: draft.history == choice.history) { draft.history = choice.history }
+                } else if settings.history == choice.history {
+                    ListRow(choice.title)
                 }
             }
         }
         SettingsGroup("More") {
-            SwitchRow("Guests can join without an account", on: draft.guests, enabled: editable) {
-                draft.guests = $0
-            }
+            SwitchRow(
+                may(\.setGuests) ? "Guests can join without an account" : "Guests without an account",
+                on: may(\.setGuests) ? draft.guests : settings.guests,
+                allowed: may(\.setGuests),
+                states: ("Can join", "Can't join")
+            ) { draft.guests = $0 }
             if !settings.isSpace {
+                let open = may(\.setEncryption) && !settings.encrypted
                 SwitchRow(
                     "End-to-end encryption",
-                    on: draft.encrypted,
+                    on: open ? draft.encrypted : settings.encrypted,
                     detail: "It can't be turned off once it is on.",
-                    enabled: editable && !settings.encrypted
+                    allowed: open
                 ) { draft.encrypted = $0 }
             }
             Version(state: state, model: model, settings: settings)
         }
-        if changed && editable { SaveRow(onSave: save, onReset: reset) }
+        if changed { SaveRow(onSave: { save(update) }, onReset: reset) }
     }
 
-    @ViewBuilder private func picture(_ editable: Bool) -> some View {
-        let keep = draft.picture == .keep
+    @ViewBuilder private var access: some View {
+        let editable = may(\.setAccess)
+        let shown = editable ? draft : SettingsDraft(settings)
+        ForEach(accesses, id: \.title) { choice in
+            let selected = shown.access == choice.access || choice.access == .serverMembers && shown.bySpace
+            if editable {
+                RadioRow(choice.title, selected: selected, detail: choice.detail) { draft.access = choice.access }
+            } else if selected {
+                ListRow(choice.title, detail: choice.detail)
+            }
+        }
+        if shown.bySpace {
+            AllowedSpaces(
+                state: state, model: model, draft: editable ? $draft : .constant(shown), editable: editable
+            )
+        }
+    }
+
+    @ViewBuilder private var picture: some View {
+        let editable = may(\.setAvatar)
+        let keep = draft.picture == .keep || !editable
         HStack(spacing: Sizes.gap) {
             Avatar(model.id, keep ? settings.avatar : nil, size: Sizes.avatarCard)
             if editable {
                 KithButton("Upload image") { picking = true }
                 if settings.avatar != nil && keep {
-                    KithButton("Remove", kind: .quiet) { draft.picture = .remove }
+                    KithButton("Remove image", kind: .quiet) { draft.picture = .remove }
                 }
             }
         }
         .padding(.horizontal, Sizes.fieldPadding)
         .picturePicker($picking, toasts: state.toasts) { draft.picture = .set(value: $0) }
-        if case .set = draft.picture { Note("The new image shows after you save.") }
+        if editable, case .set = draft.picture { Note("The new image shows after you save.") }
     }
 
-    private func save() {
-        model.send(.saveSettings(
-            roomId: model.id,
-            update: SettingsUpdate(
-                name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-                topic: topic.trimmingCharacters(in: .whitespacesAndNewlines),
-                avatar: draft.picture,
-                access: draft.access,
-                allowedSpaces: draft.allowed,
-                encrypted: draft.encrypted,
-                history: draft.history,
-                guests: draft.guests == settings.guests ? nil : draft.guests
-            )
-        ))
+    private func may(_ right: Right) -> Bool { state.may(right, in: model.id) }
+
+    // A right can go away while something is typed. The text stays, but only allowed changes are sent.
+    private var update: SettingsUpdate {
+        draft.limited(to: settings, may).update(
+            may(\.setName) && name != settings.name ? name.trimmed : settings.name,
+            may(\.setTopic) && topic != settings.topic ? topic.trimmed : settings.topic
+        )
+    }
+
+    private func save(_ update: SettingsUpdate) {
+        var sent = update
+        if sent.guests == settings.guests { sent.guests = nil }
+        model.send(.saveSettings(roomId: model.id, update: sent))
     }
 
     private func reset() {
@@ -142,7 +160,7 @@ private struct SaveRow: View {
         HStack(spacing: Sizes.gap) {
             Note("You have unsaved changes").frame(maxWidth: .infinity, alignment: .leading)
             KithButton("Reset", kind: .quiet, onClick: onReset)
-            KithButton("Save", kind: .primary, onClick: onSave)
+            KithButton("Save changes", kind: .primary, onClick: onSave)
         }
         .padding(.vertical, Sizes.gap)
     }

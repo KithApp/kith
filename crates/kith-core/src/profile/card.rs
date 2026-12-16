@@ -20,7 +20,7 @@ use serde_json::Value;
 use crate::one_line::{line, room_name};
 use crate::{Error, MediaRef, avatar, members, server};
 
-use super::{UserCard, fields, known_room, servers};
+use super::{MutualRoom, UserCard, fields, known_room, servers};
 
 const ACTION: &str = "load the profile";
 const MAX_MUTUAL_PAGES: usize = 5;
@@ -106,7 +106,9 @@ pub async fn load(
         card.power_level = level;
     }
     if client.user_id() != Some(&*user) {
-        let (mut joined, direct) = shared_rooms(client, &user).await;
+        let listed = server_mutual_rooms(client, &user).await;
+        card.mutual_rooms = listed.as_ref().map(|rooms| named(client, rooms));
+        let (mut joined, direct) = shared_rooms(client, &user, listed.unwrap_or_default()).await;
         let servers = servers::load(spaces).await;
         let unsure: Vec<Room> = servers
             .iter()
@@ -134,8 +136,26 @@ fn media(value: Option<&Value>) -> Option<MediaRef> {
     avatar::media_ref(Some(&uri))
 }
 
-async fn shared_rooms(client: &Client, user: &UserId) -> (FxHashSet<Arc<str>>, Vec<Arc<str>>) {
-    let mut joined: FxHashSet<Arc<str>> = server_mutual_rooms(client, user).await;
+fn named(client: &Client, rooms: &FxHashSet<Arc<str>>) -> Vec<MutualRoom> {
+    let mut named: Vec<MutualRoom> = rooms
+        .iter()
+        .filter_map(|id| known_room(client, id))
+        .filter(|room| !room.is_space() && room.direct_targets_length() == 0)
+        .map(|room| MutualRoom {
+            id: room.room_id().as_str().into(),
+            name: room_name(&room),
+            avatar: avatar::media_ref(room.avatar_url().as_deref()),
+        })
+        .collect();
+    named.sort_by_key(|room| room.name.to_lowercase());
+    named
+}
+
+async fn shared_rooms(
+    client: &Client,
+    user: &UserId,
+    mut joined: FxHashSet<Arc<str>>,
+) -> (FxHashSet<Arc<str>>, Vec<Arc<str>>) {
     let mut direct = Vec::new();
     for room in client.joined_rooms() {
         let is_target = room
@@ -158,14 +178,16 @@ async fn shared_rooms(client: &Client, user: &UserId) -> (FxHashSet<Arc<str>>, V
     (joined, direct)
 }
 
-async fn server_mutual_rooms(client: &Client, user: &UserId) -> FxHashSet<Arc<str>> {
+async fn server_mutual_rooms(client: &Client, user: &UserId) -> Option<FxHashSet<Arc<str>>> {
     let mut rooms = FxHashSet::default();
     let mut from = None;
-    for _ in 0..MAX_MUTUAL_PAGES {
+    for page in 0..MAX_MUTUAL_PAGES {
         let mut request = get_mutual_rooms::v1::Request::new(user.to_owned());
         request.from = from;
-        let Ok(response) = client.send(request).await else {
-            break;
+        let response = match client.send(request).await {
+            Ok(response) => response,
+            Err(_) if page == 0 => return older_mutual_rooms(client, user).await,
+            Err(_) => break,
         };
         rooms.extend(response.joined.iter().map(|room| Arc::from(room.as_str())));
         from = response.next_batch;
@@ -173,7 +195,14 @@ async fn server_mutual_rooms(client: &Client, user: &UserId) -> FxHashSet<Arc<st
             break;
         }
     }
-    rooms
+    Some(rooms)
+}
+
+async fn older_mutual_rooms(client: &Client, user: &UserId) -> Option<FxHashSet<Arc<str>>> {
+    let request = get_mutual_rooms::msc2666::Request::new(user.to_owned());
+    let response = client.send(request).await.ok()?;
+    let rooms = response.joined.iter();
+    Some(rooms.map(|room| Arc::from(room.as_str())).collect())
 }
 
 async fn joined_space(space: Room, user: &UserId) -> Option<Arc<str>> {

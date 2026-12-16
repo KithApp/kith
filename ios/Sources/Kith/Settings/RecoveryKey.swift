@@ -41,7 +41,7 @@ struct UnlockField: View {
             SecretField(text: $key, "Recovery key", onDone: unlock)
             if let problem = model.unlockProblem { KithText(problem, style: .label, color: Palette.error) }
             KithButton(
-                model.unlocking ? "Checking the key" : accept,
+                model.unlocking ? "Unlocking encrypted messages" : accept,
                 kind: .primary,
                 enabled: !model.unlocking && !key.trimmed.isEmpty,
                 wide: true,

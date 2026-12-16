@@ -81,6 +81,10 @@ fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
+fun Fact(title: String, detail: String? = null) =
+    ListRow(title, detail = detail, titleLines = Int.MAX_VALUE)
+
+@Composable
 fun ActionRow(
     title: String,
     detail: String?,

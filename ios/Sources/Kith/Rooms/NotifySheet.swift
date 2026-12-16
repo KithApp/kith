@@ -7,8 +7,17 @@ private let modes: [NotificationMode] = [.allMessages, .mentionsAndKeywords, .mu
 func modeLabel(_ mode: NotificationMode) -> String {
     switch mode {
     case .allMessages: "All messages"
-    case .mentionsAndKeywords: "Mentions only"
-    case .mute: "Nothing"
+    case .mentionsAndKeywords: "Mentions and keywords"
+    case .mute: "Mute"
+    }
+}
+
+func modeIcon(_ mode: NotificationMode?) -> Icon {
+    switch mode {
+    case nil: Icons.bellOutline
+    case .allMessages: Icons.bellRing
+    case .mentionsAndKeywords: Icons.bellBadge
+    case .mute: Icons.bellOff
     }
 }
 
@@ -39,7 +48,7 @@ struct NotifyRows: View {
                 MenuRow(
                     Icons.bellRing,
                     "Turn back on",
-                    detail: muted.map { "Muted until \(state.clock.moment($0))" }
+                    detail: muted.map { "until \(state.clock.moment($0))" }
                 ) {
                     sheet.close { client.notifications(command: .unmute(value: id)) }
                 }

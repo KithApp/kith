@@ -18,6 +18,7 @@ import dev.alessiodam.kith.core.Event
 import dev.alessiodam.kith.core.EventListener
 import dev.alessiodam.kith.core.Folders
 import dev.alessiodam.kith.core.IncomingCall
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.StartException
 import dev.alessiodam.kith.core.watchForCrashes
 import dev.alessiodam.kith.device.CrashHandler
@@ -34,6 +35,7 @@ import dev.alessiodam.kith.device.reportExits
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Page
 import dev.alessiodam.kith.state.Preferences
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.state.openDevices
 import dev.alessiodam.kith.state.openWhenJoined
 import dev.alessiodam.kith.state.watchNetwork
@@ -64,7 +66,7 @@ class KithApplication : Application(), KithDevice {
         private set
     var startProblem by mutableStateOf<String?>(null)
         private set
-    lateinit var preferences: Preferences
+    override lateinit var preferences: Preferences
         private set
     private val scope = MainScope()
     private var sleeping: Job? = null
@@ -119,6 +121,8 @@ class KithApplication : Application(), KithDevice {
     }
 
     override fun withClient(act: (ClientInterface) -> Unit) = whenReady { act(it.client) }
+
+    override fun mute(on: Boolean) = whenReady { it.call.mute(on) }
 
     override fun startScreen() {
         device?.calls?.startScreen()
@@ -207,7 +211,8 @@ class KithApplication : Application(), KithDevice {
                                 event,
                                 { opened.rooms.room(it)?.name },
                                 opened.people::name,
-                            )
+                                opened.preferences.now.roundAvatars,
+                            ) { opened.rooms.rights(it).allows(RoomRights::sendMessages) }
                         }
                     }
                 }

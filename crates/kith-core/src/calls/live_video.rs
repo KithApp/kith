@@ -185,8 +185,9 @@ impl Live {
     }
 
     pub(super) fn member(&self, identity: &ParticipantIdentity) -> VideoOwner {
-        let device: Arc<str> = identity.as_str().into();
-        let member = self.members.get(identity.as_str());
+        let identity = self.known(identity);
+        let member = self.members.get(&identity);
+        let device: Arc<str> = identity.into();
         VideoOwner {
             user_id: member.map_or_else(|| device.clone(), |member| member.user_id.clone()),
             name: member.map_or_else(|| self.unknown_name.clone(), |member| member.name.clone()),

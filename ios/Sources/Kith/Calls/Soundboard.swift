@@ -48,7 +48,7 @@ private struct Board: View {
                         PackLabel(name: pack.name) { state.show(.soundPack(pack)) }
                         grid(pack)
                     }
-                    if board.packs.isEmpty { Note("No sounds yet.").padding(.top, Sizes.gap) }
+                    if board.packs.isEmpty { Note("This room has no sounds yet.").padding(.top, Sizes.gap) }
                     if let place = sounds.newPlace {
                         if !board.packs.isEmpty { SectionLabel(state.placeName(board.roomId)) }
                         LazyVGrid(columns: cells, spacing: Sizes.gap) { add(place) }
@@ -119,7 +119,7 @@ private struct PackLabel: View {
         .frame(minHeight: Sizes.row)
         .pressable(action: onClick)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Pack menu")
+        .accessibilityHint("More")
         .accessibilityAddTraits(.isHeader)
     }
 }
@@ -157,7 +157,7 @@ struct SoundMenu: View {
     var body: some View {
         let client = state.client
         Sheet(title: sound.name, onClosed: onClosed) { sheet in
-            MenuRow(Icons.headphones, "Play for me only") {
+            MenuRow(Icons.play, "Play for me only") {
                 sheet.close { client.sounds(command: .previewSound(value: sound)) }
             }
             if pack.canEdit {

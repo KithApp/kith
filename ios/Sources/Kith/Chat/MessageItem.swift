@@ -12,11 +12,11 @@ let menuLabel = "Message menu"
 
 struct MessageItem: View {
     let row: TextRow
-    let opened: Opened
-    let highlighted: Bool
+    let opened: [String: Opened]
+    let highlighted: String?
     let clock: Clock
     let showThread: Bool
-    let history: EditHistory?
+    let histories: [String: EditHistory]
     @Environment(\.chatActions) private var actions
     @Environment(\.preferences) private var preferences
     @Environment(\.people) private var people
@@ -45,21 +45,23 @@ struct MessageItem: View {
                     let given = forwarded.senderName ?? localPart(forwarded.senderId)
                     Remark(text: "Forwarded from \(shown(forwarded.senderId, given))")
                 }
-                if let history { EditHistoryView(id: message.id.value, history: history) }
-                MessageContent(row: row, opened: opened)
-                Footer(message: message, open: history != nil)
-                if !message.reactions.isEmpty { Reactions(message: message) }
-                if showThread, let thread = message.thread {
-                    ThreadLine(thread: thread, message: message, clock: clock)
+                if row.album.isEmpty {
+                    single
+                } else {
+                    AlbumView(
+                        head: row, opened: opened, histories: histories,
+                        highlighted: highlighted, clock: clock, showThread: showThread
+                    )
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.messageMenu, openMenu)
-            StatusMark(row: row)
+            StatusMark(row: row.album.last ?? row)
         }
         .padding(.horizontal, Sizes.fieldPadding)
         .background {
-            (highlighted ? Palette.selected : message.mentionsMe ? Palette.field : .clear)
+            let highlighted = highlighted == row.key
+            (highlighted ? Palette.selected : row.parts.contains { $0.message.mentionsMe } ? Palette.field : .clear)
                 .animation(highlighted ? nil : Motion.fade(Motion.Time.markFade), value: highlighted)
                 .id(row.key)
         }
@@ -69,8 +71,19 @@ struct MessageItem: View {
         .accessibilityAction(named: menuLabel) { openMenu() }
         .accessibilityActions {
             if let actions, actions.canReply(row) {
-                Button(MessageAction.reply.label) { actions.reply(row) }
+                Button(MessageAction.reply.label(for: message)) { actions.reply(row) }
             }
+        }
+    }
+
+    @ViewBuilder private var single: some View {
+        let history = histories[message.id.value]
+        if let history { EditHistoryView(id: message.id.value, history: history) }
+        MessageContent(row: row, opened: opened[row.key] ?? Opened())
+        Footer(message: message, open: history != nil)
+        if !message.reactions.isEmpty { Reactions(message: message) }
+        if showThread, let thread = message.thread {
+            ThreadLine(thread: thread, message: message, clock: clock)
         }
     }
 

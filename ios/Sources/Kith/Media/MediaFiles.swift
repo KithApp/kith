@@ -5,11 +5,18 @@ enum Use { case save, share, open, play }
 
 @MainActor @Observable
 final class MediaFiles {
+    private struct Wanted {
+        let media: MediaRef
+        var use: (kind: Use, name: String)?
+        var listening = false
+    }
+
     @ObservationIgnored private let client: Client
     @ObservationIgnored private let toasts: Toasts
     private(set) var loading: [String: Double] = [:]
     private(set) var files: [String: URL] = [:]
-    @ObservationIgnored private var waiting: [String: (use: Use, name: String)] = [:]
+    @ObservationIgnored private var playable: [String: URL] = [:]
+    @ObservationIgnored private var wanted: [String: Wanted] = [:]
 
     init(_ client: Client, _ toasts: Toasts) {
         self.client = client
@@ -21,12 +28,21 @@ final class MediaFiles {
     func use(_ media: MediaRef, _ name: String, _ use: Use) {
         if let file = files[media.key] {
             take(file, name, use)
-            return
+        } else if wanted[media.key] != nil {
+            wanted[media.key]?.use = (use, name)
+        } else {
+            start(Wanted(media: media, use: (use, name)))
         }
-        if waiting.updateValue((use, name), forKey: media.key) == nil {
-            loading[media.key] = 0
-            client.media(command: .open(value: media))
+    }
+
+    func listen(_ media: MediaRef) -> URL? {
+        if let file = playable[media.key] { return file }
+        if wanted[media.key] != nil {
+            wanted[media.key]?.listening = true
+        } else {
+            start(Wanted(media: media, listening: true))
         }
+        return nil
     }
 
     func handle(_ event: MediaEvent) {
@@ -36,22 +52,45 @@ final class MediaFiles {
                 loading[key] = min(Double(received) / Double(total), 1)
             }
         case .opened(let key, let path):
-            loading[key] = nil
             let file = URL(fileURLWithPath: path)
             files[key] = file
-            if let wanted = waiting.removeValue(forKey: key) { take(file, wanted.name, wanted.use) }
+            guard let done = finish(key) else { return }
+            if done.listening { start(Wanted(media: done.media, listening: true)) }
+            if let use = done.use { take(file, use.name, use.kind) }
+        case .playable(let key, let path):
+            playable[key] = URL(fileURLWithPath: path)
+            if let done = finish(key), let use = done.use { self.use(done.media, use.name, use.kind) }
         case .failed(let key, let error):
-            loading[key] = nil
-            if waiting.removeValue(forKey: key) != nil { toasts.error(error.message) }
+            if finish(key) != nil { toasts.error(error.message) }
         case .saved: break
         }
     }
 
     func close() {
-        guard !files.isEmpty else { return }
-        for key in files.keys { client.media(command: .close(value: key)) }
+        let keys = Set(files.keys).union(playable.keys)
+        guard !keys.isEmpty else { return }
+        for key in keys where wanted[key] == nil { client.media(command: .close(value: key)) }
         files = [:]
+        playable = [:]
         Task { await forgetShared() }
+    }
+
+    func forget() {
+        wanted = [:]
+        loading = [:]
+        close()
+    }
+
+    // The core runs one download per file, so a file that is wanted in both forms loads in two steps.
+    private func start(_ next: Wanted) {
+        wanted[next.media.key] = next
+        loading[next.media.key] = 0
+        client.media(command: next.listening ? .play(value: next.media) : .open(value: next.media))
+    }
+
+    private func finish(_ key: String) -> Wanted? {
+        loading[key] = nil
+        return wanted.removeValue(forKey: key)
     }
 
     private func take(_ file: URL, _ name: String, _ use: Use) {

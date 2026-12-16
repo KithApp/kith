@@ -5,7 +5,9 @@ use livekit::webrtc::{
     ice_candidate::IceCandidate,
     media_stream::MediaStream,
     media_stream_track::MediaStreamTrack,
-    peer_connection::{AnswerOptions, OfferOptions, PeerConnection, PeerConnectionState},
+    peer_connection::{
+        AnswerOptions, OfferOptions, PeerConnection, PeerConnectionState, SignalingState,
+    },
     peer_connection_factory::{
         ContinualGatheringPolicy, IceServer, IceTransportsType, PeerConnectionFactory,
         RtcConfiguration, native::PeerConnectionFactoryExt,
@@ -13,10 +15,6 @@ use livekit::webrtc::{
     rtp_sender::RtpSender,
     session_description::{SdpType, SessionDescription},
     video_source::native::NativeVideoSource,
-};
-use matrix_sdk::{
-    Client, HttpError,
-    ruma::api::{client::voip::get_turn_server_info, error::FromHttpResponseError},
 };
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 
@@ -26,7 +24,6 @@ use crate::Error;
 const ACTION: &str = "set up the call";
 static HIDES_ADDRESS: AtomicBool = AtomicBool::new(false);
 const AUDIO_TRACK: &str = "microphone";
-const NO_RELAY: &str = "your homeserver has no relay, so your IP address can't be hidden";
 
 pub(super) enum PeerEvent {
     Candidate(Candidate),
@@ -40,6 +37,7 @@ pub(super) enum PeerEvent {
 pub(super) struct Peer {
     connection: PeerConnection,
     factory: PeerConnectionFactory,
+    hides_address: bool,
     waiting: Vec<Candidate>,
     ready: bool,
 }
@@ -50,22 +48,14 @@ fn failed(error: &dyn std::fmt::Display) -> Error {
 }
 
 impl Peer {
-    pub async fn new(
-        client: &Client,
+    pub fn new(
+        servers: &[IceServer],
+        hides_address: bool,
         microphone: NativeAudioSource,
     ) -> Result<(Self, UnboundedReceiver<PeerEvent>), Error> {
         let factory = PeerConnectionFactory::default();
-        let mut configuration = RtcConfiguration::default();
-        configuration.ice_servers = ice_servers(client).await;
-        if HIDES_ADDRESS.load(Ordering::Relaxed) {
-            if !offers_hiding(&configuration.ice_servers) {
-                return Err(failed(&NO_RELAY));
-            }
-            configuration.ice_transport_type = IceTransportsType::Relay;
-        }
-        configuration.continual_gathering_policy = ContinualGatheringPolicy::GatherOnce;
         let connection = factory
-            .create_peer_connection(configuration)
+            .create_peer_connection(configuration(servers, hides_address))
             .map_err(|error| failed(&error))?;
         let (sender, events) = mpsc::unbounded_channel();
         let candidates = sender.clone();
@@ -93,6 +83,7 @@ impl Peer {
         let peer = Self {
             connection,
             factory,
+            hides_address,
             waiting: Vec::new(),
             ready: false,
         };
@@ -130,13 +121,19 @@ impl Peer {
             .map_err(|error| failed(&error))
     }
 
-    pub async fn offer(&self) -> Result<Description, Error> {
+    pub fn use_servers(&self, servers: &[IceServer]) -> Result<(), Error> {
+        self.connection
+            .set_configuration(configuration(servers, self.hides_address))
+            .map_err(|error| failed(&error))
+    }
+
+    pub async fn offer(&self, ice_restart: bool) -> Result<Description, Error> {
         let offer = self
             .connection
             .create_offer(OfferOptions {
+                ice_restart,
                 offer_to_receive_audio: None,
                 offer_to_receive_video: None,
-                ..OfferOptions::default()
             })
             .await
             .map_err(|error| failed(&error))?;
@@ -144,6 +141,9 @@ impl Peer {
     }
 
     pub async fn answer(&mut self, offer: &Description) -> Result<Description, Error> {
+        if self.connection.signaling_state() == SignalingState::HaveLocalOffer {
+            self.withdraw_offer().await?;
+        }
         self.accept(offer).await?;
         let answer = self
             .connection
@@ -151,6 +151,16 @@ impl Peer {
             .await
             .map_err(|error| failed(&error))?;
         self.describe(answer).await
+    }
+
+    // Both sides made an offer at the same moment, and only one of them can be answered.
+    async fn withdraw_offer(&self) -> Result<(), Error> {
+        let rollback =
+            SessionDescription::parse("", SdpType::Rollback).map_err(|error| failed(&error))?;
+        self.connection
+            .set_local_description(rollback)
+            .await
+            .map_err(|error| failed(&error))
     }
 
     pub async fn accept(&mut self, description: &Description) -> Result<(), Error> {
@@ -207,54 +217,16 @@ pub(crate) fn set_hides_address(hides: bool) {
     HIDES_ADDRESS.store(hides, Ordering::Relaxed);
 }
 
-pub(crate) async fn offers_relay(client: &Client) -> Option<bool> {
-    let request = get_turn_server_info::v3::Request::new();
-    match client.send(request).await {
-        Ok(servers) => Some(has_relay(&servers.uris)),
-        Err(HttpError::Api(error))
-            if matches!(*error, FromHttpResponseError::Deserialization(_)) =>
-        {
-            Some(false)
-        }
-        Err(error) if error.as_client_api_error().is_some_and(is_unsupported) => Some(false),
-        Err(_) => None,
+pub(super) fn hides_address() -> bool {
+    HIDES_ADDRESS.load(Ordering::Relaxed)
+}
+
+fn configuration(servers: &[IceServer], hides_address: bool) -> RtcConfiguration {
+    let mut configuration = RtcConfiguration::default();
+    configuration.ice_servers = servers.to_vec();
+    if hides_address {
+        configuration.ice_transport_type = IceTransportsType::Relay;
     }
-}
-
-fn is_unsupported(error: &matrix_sdk::ruma::api::error::Error) -> bool {
-    matches!(error.status_code.as_u16(), 400..=499) && error.status_code.as_u16() != 429
-}
-
-pub(crate) fn offers_hiding(servers: &[IceServer]) -> bool {
-    servers.iter().any(|server| has_relay(&server.urls))
-}
-
-fn has_relay(urls: &[String]) -> bool {
-    urls.iter()
-        .any(|url| url.starts_with("turn:") || url.starts_with("turns:"))
-}
-
-pub(crate) async fn ice_servers(client: &Client) -> Vec<IceServer> {
-    let request = get_turn_server_info::v3::Request::new();
-    match client.send(request).await {
-        Ok(servers) if !servers.uris.is_empty() => vec![IceServer {
-            urls: servers.uris,
-            username: servers.username,
-            password: servers.password,
-        }],
-        _ => Vec::new(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_turn_servers_count_as_a_relay() {
-        let urls = |url: &str| [url.to_owned()];
-        assert!(has_relay(&urls("turns:relay.example.org:5349")));
-        assert!(!has_relay(&urls("stun:relay.example.org")));
-        assert!(!has_relay(&[]));
-    }
+    configuration.continual_gathering_policy = ContinualGatheringPolicy::GatherOnce;
+    configuration
 }

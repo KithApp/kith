@@ -3,6 +3,7 @@ package dev.alessiodam.kith
 import dev.alessiodam.kith.core.Block
 import dev.alessiodam.kith.core.BlockKind
 import dev.alessiodam.kith.core.Fold
+import dev.alessiodam.kith.core.MediaVisibility
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.MessageBody
 import dev.alessiodam.kith.core.MessageId
@@ -79,4 +80,7 @@ fun sampleMessage(
     reactions = emptyList(),
     thread = null,
     readBy = emptyList(),
+    link = null,
+    media = MediaVisibility.NONE,
+    album = null,
 )

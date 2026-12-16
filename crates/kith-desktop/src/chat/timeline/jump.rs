@@ -127,6 +127,7 @@ impl ChatView {
         let Some(index) = target else {
             return;
         };
+        let index = super::album_head(&self.rows, index);
         self.marks.jump = None;
         self.marks.scrolled_up = true;
         let place = ListOffset {

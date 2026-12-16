@@ -139,7 +139,7 @@ impl LoginView {
         if methods.password && self.with_password {
             form = form
                 .when(!self.logs_in_again(), |this| {
-                    this.child(field("Username", &self.user))
+                    this.child(field("Username or email address", &self.user))
                 })
                 .child(field("Password", &self.password))
                 .child(self.submit_button("Log in", cx));

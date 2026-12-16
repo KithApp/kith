@@ -6,15 +6,17 @@ use kith_core::{Transfer, TransferCommand, TransferStage};
 
 use crate::{
     avatar::Avatar,
-    chat::{ChatView, size_label},
-    files, icons, theme,
+    chat::{ChatView, Start, side_time, size_label},
+    files, icons,
+    settings::Settings,
+    theme,
 };
 
 use super::downloads;
 
 const PADDING_X: f32 = 20.0;
-const GROUP_GAP: f32 = 14.0;
 const AVATAR_SIZE: f32 = 36.0;
+const AVATAR_TOP: f32 = 2.0;
 const AVATAR_GAP: f32 = 12.0;
 const HEADER_GAP: f32 = 7.0;
 const TIME_SIZE: f32 = 11.0;
@@ -36,6 +38,7 @@ pub fn render(
     sender: &Person,
     other: &SharedString,
     time: SharedString,
+    start: Start,
     cx: &mut Context<ChatView>,
 ) -> AnyElement {
     let id = SharedString::from(format!("transfer:{}", transfer.id));
@@ -44,13 +47,21 @@ pub fn render(
         TransferStage::Offered | TransferStage::Connecting | TransferStage::Running { .. }
     );
     let menu_id = transfer.id.clone();
+    let first = start != Start::Same;
+    let settings = cx.global::<Settings>();
+    let compact = settings.compact;
+    let gutter = match (settings.show_avatars, first) {
+        (false, _) => div().into_any_element(),
+        (true, true) => sender.avatar_in(cx),
+        (true, false) => side_time(time.clone()),
+    };
     div()
         .id(id)
         .flex()
         .w_full()
         .gap(px(AVATAR_GAP))
         .px(px(PADDING_X))
-        .pt(px(GROUP_GAP))
+        .pt(px(start.gap(compact)))
         .when(ended, |this| {
             this.on_mouse_down(
                 MouseButton::Right,
@@ -59,34 +70,36 @@ pub fn render(
                 }),
             )
         })
-        .child(sender.avatar_in(cx))
+        .child(gutter)
         .child(
             div()
                 .flex()
                 .flex_col()
                 .flex_1()
                 .min_w_0()
-                .child(
-                    div()
-                        .flex()
-                        .items_baseline()
-                        .gap(px(HEADER_GAP))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(sender.color))
-                                .child(sender.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_size(px(TIME_SIZE))
-                                .text_color(rgb(theme::MUTED))
-                                .child(time),
-                        ),
-                )
+                .when(first, |this| {
+                    this.child(
+                        div()
+                            .flex()
+                            .items_baseline()
+                            .gap(px(HEADER_GAP))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(sender.color))
+                                    .child(sender.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(TIME_SIZE))
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(time),
+                            ),
+                    )
+                })
                 .child(block(transfer, other, cx)),
         )
         .into_any_element()
@@ -97,13 +110,21 @@ impl Person {
         let avatars = cx.global::<crate::profile::ProfileStore>().avatars();
         div()
             .flex_none()
+            .mt(px(AVATAR_TOP))
             .child(avatars.render(&self.avatar, AVATAR_SIZE))
             .into_any_element()
     }
 }
 
+const OTHER_DEVICE: &str = "your other device";
+
 fn block(transfer: &Transfer, other: &SharedString, cx: &mut Context<ChatView>) -> AnyElement {
-    let (state, color) = state(transfer, other);
+    let inside = if super::is_own(&transfer.user_id, cx) {
+        OTHER_DEVICE
+    } else {
+        other
+    };
+    let (state, color) = state(transfer, other, inside);
     div()
         .flex()
         .flex_col()
@@ -152,12 +173,12 @@ fn block(transfer: &Transfer, other: &SharedString, cx: &mut Context<ChatView>) 
         .into_any_element()
 }
 
-fn state(transfer: &Transfer, other: &SharedString) -> (SharedString, u32) {
+fn state(transfer: &Transfer, other: &str, inside: &str) -> (SharedString, u32) {
     let size = size_label(Some(transfer.size));
     let quiet = |text: String| (SharedString::from(text), theme::MUTED);
     match (&transfer.stage, transfer.incoming) {
         (TransferStage::Offered, true) => quiet(format!("{size}, sent directly")),
-        (TransferStage::Offered, false) => quiet(format!("{size}, waiting for {other}")),
+        (TransferStage::Offered, false) => quiet(format!("{size}, waiting for {inside}")),
         (TransferStage::Connecting, _) => quiet("Connecting".into()),
         (TransferStage::Running { done }, _) => {
             quiet(format!("{} of {size}", size_label(Some(*done))))
@@ -168,7 +189,7 @@ fn state(transfer: &Transfer, other: &SharedString) -> (SharedString, u32) {
         (TransferStage::Declined, false) => quiet(format!("{other} declined this file")),
         (TransferStage::Cancelled, _) => quiet("Cancelled".into()),
         (TransferStage::Expired, _) => {
-            quiet(format!("No answer from {other}. Upload the file instead."))
+            quiet(format!("No answer from {inside}. Upload the file instead."))
         }
         (TransferStage::Failed(reason), _) => (reason.to_string().into(), theme::ERROR),
     }

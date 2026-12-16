@@ -22,7 +22,8 @@ If all of this is fine, turn off battery saving for Kith in the settings of your
 
 ## A call doesn't start
 
-- **The homeserver offers no LiveKit server:** group calls need one. Ask the admin of your homeserver, or use a room of a homeserver that has it.
+- **Your homeserver has no call server:** starting a group call needs one, a LiveKit server. Ask the admin of your homeserver, or let somebody from a homeserver that has one start the call.
+- **The call server doesn't let people from your homeserver in, or speak:** the admin of that call server decides who may join. Old homeservers can't join calls on other homeservers at all, Synapse can since version 1.167.
 - **Members can't join calls here:** the room doesn't allow it yet. An admin can change it in the settings of the room under **Roles**.
 
 ## Nobody hears me

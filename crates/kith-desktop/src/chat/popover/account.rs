@@ -80,13 +80,15 @@ impl ChatView {
         let name = if active {
             self.display_name.clone()
         } else {
-            people::local_part(&account.user_id)
+            people::account_name(account)
         };
         let avatar = if active {
             self.avatars.render(&self.profile, AVATAR_SIZE)
         } else {
-            self.avatars
-                .render(&Avatar::new(&account.user_id, None), AVATAR_SIZE)
+            self.avatars.render(
+                &Avatar::new(&account.user_id, account.avatar.clone()),
+                AVATAR_SIZE,
+            )
         };
         let id = account.id.clone();
         menu_row(("account", index), false, theme::TEXT_SECONDARY)

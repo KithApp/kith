@@ -80,14 +80,20 @@ impl ChatView {
                             .text_size(px(theme::LABEL_TEXT_SIZE))
                             .child(self.roster.search.clone()),
                     )
-                    .child(
-                        icon_button("members-invite", icons::ACCOUNT_PLUS, "Invite people")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                if let Some(room_id) = this.open_room_id() {
-                                    this.server_action(ServerAction::Invite { room_id }, window, cx)
-                                }
-                            })),
-                    ),
+                    .when(self.may_here(|rights| rights.invite), |this| {
+                        this.child(
+                            icon_button("members-invite", icons::ACCOUNT_PLUS, "Invite people")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    if let Some(room_id) = this.open_room_id() {
+                                        this.server_action(
+                                            ServerAction::Invite { room_id },
+                                            window,
+                                            cx,
+                                        )
+                                    }
+                                })),
+                        )
+                    }),
             )
             .child(body)
             .into_any_element()

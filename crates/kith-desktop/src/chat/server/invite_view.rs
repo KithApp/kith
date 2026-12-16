@@ -7,7 +7,7 @@ use crate::{avatar::Avatars, icons, theme, ui::check_box, ui::tooltip};
 use super::invite::{InviteDialog, Outcome};
 use super::{
     super::{ChatView, page::Form},
-    ServerDialog, form,
+    ServerAction, ServerDialog, form,
 };
 
 const ROW_HEIGHT: f32 = 40.0;
@@ -25,7 +25,7 @@ fn render_rows(
     let Some(ServerDialog::Invite(dialog)) = &view.server.dialog else {
         return Vec::new();
     };
-    let denied = dialog.allowed == Some(false);
+    let denied = !view.may_invite_to(&dialog.room_id);
     range
         .filter_map(|position| {
             let person = dialog.row(position)?;
@@ -108,8 +108,9 @@ fn render_rows(
 }
 
 impl InviteDialog {
-    pub fn render(&self, avatars: &Avatars, cx: &mut Context<ChatView>) -> Form {
-        let denied = self.allowed == Some(false);
+    pub fn render(&self, view: &ChatView, cx: &mut Context<ChatView>) -> Form {
+        let avatars = &view.avatars;
+        let denied = !view.may_invite_to(&self.room_id);
         let what = if self.is_space { "space" } else { "room" };
         let count = self.row_count();
         let list: AnyElement = if count == 0 {
@@ -147,9 +148,10 @@ impl InviteDialog {
                     theme::ERROR,
                 )
             }),
+            self.render_history(view, cx),
             Some(self.input.clone().into_any_element()),
             (!self.selected.is_empty()).then(|| self.render_selected(avatars, cx)),
-            (!self.is_email()).then(|| {
+            (!self.is_contact()).then(|| {
                 div()
                     .flex()
                     .flex_col()
@@ -164,7 +166,7 @@ impl InviteDialog {
                     )
                     .into_any_element()
             }),
-            self.render_email(cx),
+            self.render_contact(cx),
             summary,
             form::error(self.status.error.as_ref()),
             Some(form::actions(vec![
@@ -173,7 +175,7 @@ impl InviteDialog {
                     "invite-submit",
                     invite_label,
                     true,
-                    self.ready(),
+                    self.ready() && !denied,
                     Box::new(|this, _, cx| this.submit_invite(cx)),
                     cx,
                 ),
@@ -189,6 +191,44 @@ impl InviteDialog {
             hint: hint.into(),
             body,
         }
+    }
+
+    fn render_history(&self, view: &ChatView, cx: &mut Context<ChatView>) -> Option<AnyElement> {
+        view.rooms
+            .iter()
+            .find(|room| room.id == self.room_id)
+            .filter(|room| room.encrypted && room.newcomers_read_history)?;
+        let may_change = view
+            .rights_in(&self.room_id)
+            .allow(|rights| rights.set_history);
+        let room_id = self.room_id.clone();
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(GAP))
+                .child(div().flex_1().min_w_0().child(form::help(
+                    "People you invite can also read older messages of this room.",
+                )))
+                .when(may_change, |this| {
+                    this.child(form::button(
+                        "invite-history",
+                        "Change",
+                        false,
+                        true,
+                        Box::new(move |this, window, cx| {
+                            let room_id = room_id.clone();
+                            this.server_action(
+                                ServerAction::ChannelSettings { room_id },
+                                window,
+                                cx,
+                            )
+                        }),
+                        cx,
+                    ))
+                })
+                .into_any_element(),
+        )
     }
 
     fn list_label(&self) -> String {

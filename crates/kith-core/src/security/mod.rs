@@ -1,5 +1,6 @@
 mod devices;
 mod keys;
+mod login_code;
 mod scan;
 mod verification;
 mod verifier;
@@ -12,6 +13,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::{Error, Event, auth::Authorizer, encryption, qr_login, working};
 
 pub use devices::Device;
+pub use login_code::LoginCode;
 pub(crate) use scan::{CameraScan, read_code};
 pub use scan::{ScanFrame, decode_qr_code};
 pub use verification::{QrImage, SasEmoji, Verification, VerificationId, VerificationStage};
@@ -27,6 +29,7 @@ pub enum SecurityCommand {
         password: Option<String>,
     },
     LoadDevices,
+    MakeLoginCode,
     RenameDevice {
         device_id: Arc<str>,
         name: String,
@@ -69,6 +72,7 @@ pub enum SecurityEvent {
     Devices(Vec<Device>),
     Keys { saved: bool, backup: bool },
     QrLoginOffered(bool),
+    LoginCode(LoginCode),
     ScanFrame(ScanFrame),
     KeysExported,
     KeysImported { imported: usize, total: usize },
@@ -115,6 +119,9 @@ pub(crate) fn spawn(
                     .await
                     .map(|devices| security(SecurityEvent::Devices(devices)))
             }
+            SecurityCommand::MakeLoginCode => login_code::make(&client, &auth)
+                .await
+                .map(|code| security(SecurityEvent::LoginCode(code))),
             SecurityCommand::SignOut {
                 device_id,
                 password,

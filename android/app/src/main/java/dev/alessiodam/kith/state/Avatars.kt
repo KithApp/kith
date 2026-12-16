@@ -3,7 +3,9 @@ package dev.alessiodam.kith.state
 import android.graphics.ImageDecoder
 import android.util.LruCache
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -32,7 +34,10 @@ class Avatars(
             value.width * value.height * Int.SIZE_BYTES
     }
     private val asked = HashSet<Pair<String, Int>>()
+    private val failed = HashSet<Pair<String, Int>>()
     private val loaded = mutableIntStateOf(0)
+    var round by mutableIntStateOf(0)
+        private set
 
     fun get(media: MediaRef, pixels: Int): ImageBitmap? {
         loaded.intValue
@@ -41,27 +46,33 @@ class Avatars(
 
     fun load(media: MediaRef, pixels: Int) {
         val key = media.key to thumbnail(pixels)
-        if (pictures[key] == null && asked.add(key)) {
+        if (pictures[key] == null && key !in failed && asked.add(key)) {
             request(media, key.second.toUInt())
         }
     }
 
     fun finished(key: String, size: UInt, bytes: ByteArray?) {
         val entry = key to size.toInt()
-        if (bytes == null) {
-            return
-        }
         scope.launch {
-            val picture = withContext(Dispatchers.Default) { decodeSmall(bytes, entry.second) }
+            val picture = bytes?.let {
+                withContext(Dispatchers.Default) { decodeSmall(it, entry.second) }
+            }
             asked.remove(entry)
-            if (picture != null) {
+            if (picture == null) {
+                failed.add(entry)
+            } else {
                 pictures.put(entry, picture)
                 loaded.intValue += 1
             }
         }
     }
 
-    fun forgetFailed() = asked.clear()
+    fun forgetFailed() {
+        if (failed.isNotEmpty()) {
+            failed.clear()
+            round += 1
+        }
+    }
 
     private fun thumbnail(pixels: Int) = if (pixels <= THUMBNAIL * 2) THUMBNAIL else LARGE_THUMBNAIL
 }

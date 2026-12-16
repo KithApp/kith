@@ -7,11 +7,12 @@ use livekit::{
     prelude::{LocalAudioTrack, LocalTrack, LocalTrackPublication, TrackSource},
     webrtc::audio_source::RtcAudioSource,
 };
-use matrix_sdk::{
-    Room,
-    ruma::api::client::{delayed_events::update_delayed_event::UpdateAction, rtc::RtcTransport},
+use matrix_sdk::{Room, ruma::api::client::delayed_events::update_delayed_event::UpdateAction};
+use tokio::{
+    sync::{mpsc::UnboundedReceiver, oneshot},
+    task::JoinHandle,
+    time::timeout,
 };
-use tokio::{sync::mpsc::UnboundedReceiver, task::JoinHandle};
 
 use super::{
     announce::Announcement,
@@ -19,16 +20,22 @@ use super::{
     devices::Direction,
     encryption::{CallEncryption, IncomingKeys},
     membership::{Membership, SLOT_ID, member_id},
+    servers::{Access, CallServers},
 };
 use crate::Error;
 
 const ACTION: &str = "join the call";
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(5);
+const CONNECT_PATIENCE: Duration = Duration::from_secs(15);
 const MICROPHONE_TRACK: &str = "microphone";
+const NO_CONNECTION: &str =
+    "The call server can't be reached. Check your connection and try again.";
 
 pub(crate) struct Joined {
     pub room: Room,
     pub livekit: LiveKitRoom,
+    pub servers: CallServers,
+    pub access: Access,
     pub audio: CallAudio,
     pub microphone: LocalTrackPublication,
     pub encryption: Option<CallEncryption>,
@@ -39,12 +46,17 @@ pub(crate) struct Joined {
     keepalive: Option<JoinHandle<()>>,
 }
 
+pub(crate) type Started = (Joined, UnboundedReceiver<RoomEvent>, Option<Error>);
+
+// Returns nothing when the person leaves before the connection stands.
 pub(crate) async fn join(
     room: Room,
-    url: String,
+    servers: CallServers,
+    access: Access,
     mut audio: CallAudio,
     quiet: bool,
-) -> Result<(Joined, UnboundedReceiver<RoomEvent>, Option<Error>), Error> {
+    left: &mut oneshot::Receiver<()>,
+) -> Result<Option<Started>, Error> {
     let client = room.client();
     let (Some(user_id), Some(device_id)) = (client.user_id(), client.device_id()) else {
         return Err(failure("the session has no device"));
@@ -62,33 +74,32 @@ pub(crate) async fn join(
             since: 0,
             sticky: false,
         };
-        let (encryption, keys) = CallEncryption::start(&room, own)?;
+        let (encryption, keys) = CallEncryption::start(&room, own, access.identity.clone())?;
         (Some(encryption), Some(keys))
     } else {
         (None, None)
     };
-    let announcement = Announcement::new(
+    let mut announcement = Announcement::new(
         room.clone(),
         device_id.to_string(),
         member.clone(),
-        url.clone(),
+        access.transport.clone(),
     )
     .await?;
-    let delay_id = announcement.schedule_leave().await?;
+    let delay_id = announcement.schedule_leave().await;
     let known_leave = announcement.latest_leave().await;
     let membership = announcement.join().await?;
-    let connected = connect(
-        &room,
-        &url,
-        &member,
-        encryption.as_ref().map(CallEncryption::options),
-    )
-    .await;
+    let options = encryption.as_ref().map(CallEncryption::options);
+    let connected = tokio::select! {
+        biased;
+        _ = left => Ok(None),
+        connected = connect(&access, options) => connected.map(Some),
+    };
     let (livekit, events) = match connected {
-        Ok(connected) => connected,
-        Err(error) => {
+        Ok(Some(connected)) => connected,
+        ended => {
             let _ = announcement.leave().await;
-            return Err(error);
+            return ended.map(|_| None);
         }
     };
     let mut warning = None;
@@ -103,22 +114,16 @@ pub(crate) async fn join(
             return Err(error);
         }
     };
-    let delegated = client
-        .rtc_livekit_delegate_delayed_leave(
-            url,
-            room.room_id().to_owned(),
-            SLOT_ID.to_owned(),
-            member,
-            delay_id.clone(),
-        )
-        .await;
-    let keepalive = delegated
-        .is_err()
-        .then(|| tokio::spawn(keep_alive(client, delay_id)));
-    Ok((
+    let keepalive = match delay_id {
+        Some(delay_id) => guard_leave(&room, &access, member, delay_id).await,
+        None => None,
+    };
+    Ok(Some((
         Joined {
             room,
             livekit,
+            servers,
+            access,
             audio,
             microphone,
             encryption,
@@ -130,7 +135,7 @@ pub(crate) async fn join(
         },
         events,
         warning,
-    ))
+    )))
 }
 
 impl Joined {
@@ -144,45 +149,44 @@ impl Joined {
     }
 }
 
-pub(crate) async fn livekit_url(client: &matrix_sdk::Client) -> Result<String, Error> {
-    let transports = client
-        .discover_rtc_transports()
-        .await
-        .map_err(|error| Error::matrix(ACTION)(&error))?
-        .unwrap_or_default();
-    transports
-        .into_iter()
-        .find_map(|transport| match transport {
-            RtcTransport::LiveKit(livekit) => Some(livekit.url),
-            _ => None,
-        })
-        .ok_or_else(|| failure("the homeserver offers no LiveKit server"))
-}
-
-async fn connect(
+// The call server may watch the connection and announce the end of it. Otherwise the app has to
+// hold back the announcement all the time.
+async fn guard_leave(
     room: &Room,
-    url: &str,
-    member: &str,
-    encryption: Option<E2eeOptions>,
-) -> Result<(LiveKitRoom, UnboundedReceiver<RoomEvent>), Error> {
-    let token = room
-        .client()
-        .rtc_livekit_get_token(
-            url.to_owned(),
+    access: &Access,
+    member: String,
+    delay_id: String,
+) -> Option<JoinHandle<()>> {
+    let client = room.client();
+    let delegated = client
+        .rtc_livekit_delegate_delayed_leave(
+            access.url.clone(),
             room.room_id().to_owned(),
             SLOT_ID.to_owned(),
-            member.to_owned(),
-            None,
+            member,
+            delay_id.clone(),
         )
-        .await
-        .map_err(|error| Error::matrix(ACTION)(&error))?
-        .jwt;
+        .await;
+    delegated
+        .is_err()
+        .then(|| tokio::spawn(keep_alive(client, delay_id)))
+}
+
+pub(crate) async fn connect(
+    access: &Access,
+    encryption: Option<E2eeOptions>,
+) -> Result<(LiveKitRoom, UnboundedReceiver<RoomEvent>), Error> {
     let mut options = RoomOptions::default();
     options.dynacast = true;
     options.encryption = encryption;
-    LiveKitRoom::connect(url, &token, options)
-        .await
-        .map_err(|error| Error::matrix(ACTION)(&error))
+    let connecting = LiveKitRoom::connect(&access.url, &access.jwt, options);
+    match timeout(CONNECT_PATIENCE, connecting).await {
+        Ok(Ok(connected)) => Ok(connected),
+        _ => Err(Error::Refused {
+            action: ACTION,
+            reason: NO_CONNECTION,
+        }),
+    }
 }
 
 async fn publish_microphone(

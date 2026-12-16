@@ -3,11 +3,13 @@ use std::{sync::Arc, time::Duration};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    AccountCommand, Error, Event, GifCommand, MediaRef, account, avatar,
+    AccountCommand, Error, Event, GifCommand, MediaRef, account, avatar, emails,
     emoji::EmojiCommand,
     encryption,
     engine::Signal,
-    ignored, inbox, media, members,
+    ignored,
+    inbox::Inbox,
+    media, members,
     membership::{self, MembershipChange},
     notification_settings::NotificationCommand,
     people,
@@ -84,7 +86,13 @@ impl Session {
     }
 
     pub fn load_avatar(&self, media: MediaRef, size: u32, events: &UnboundedSender<Event>) {
-        avatar::load(self.client.clone(), media, size, events.clone());
+        avatar::load(
+            self.client.clone(),
+            media,
+            size,
+            self.reachable.clone(),
+            events.clone(),
+        );
     }
 
     pub fn load_media(&self, media: MediaRef, thumbnail: bool, events: &UnboundedSender<Event>) {
@@ -103,8 +111,35 @@ impl Session {
         });
     }
 
-    pub fn load_inbox(&self, request: crate::InboxRequest, events: &UnboundedSender<Event>) {
-        inbox::spawn(self.client.clone(), request, events.clone());
+    pub fn load_inbox(&mut self, request: crate::InboxRequest, events: &UnboundedSender<Event>) {
+        if let Some(open) = &self.inbox
+            && open.continues(&request)
+        {
+            return;
+        }
+        let (client, states) = (self.client.clone(), self.sync.state());
+        self.inbox = Some(Inbox::open(client, states, request, events.clone()));
+    }
+
+    pub fn media_previews(
+        &self,
+        command: crate::MediaPreviewCommand,
+        events: &UnboundedSender<Event>,
+    ) {
+        let (previews, events) = (self.previews.previews.clone(), events.clone());
+        tokio::spawn(async move {
+            if let Err(error) = previews.run(command).await {
+                let _ = events.send(Event::Failed(error));
+            }
+        });
+    }
+
+    pub fn emails(&self, command: crate::EmailCommand, events: &UnboundedSender<Event>) {
+        emails::spawn(self.client.clone(), command, events.clone());
+    }
+
+    pub fn close_inbox(&mut self) {
+        self.inbox = None;
     }
 
     pub fn policy(&self, command: crate::PolicyCommand) {
@@ -115,8 +150,8 @@ impl Session {
         self.transfers.handle(command);
     }
 
-    pub fn preview_link(&self, url: Arc<str>, events: &UnboundedSender<Event>) {
-        self.link_previews.load(&self.client, url, events);
+    pub fn preview_link(&self, link: crate::PreviewLink, events: &UnboundedSender<Event>) {
+        self.link_previews.load(&self.client, link, events);
     }
 
     pub fn media(&self, command: crate::MediaCommand, events: &UnboundedSender<Event>) {

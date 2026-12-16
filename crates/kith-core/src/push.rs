@@ -89,9 +89,10 @@ async fn look(
     let Ok(event) = room.event(&event_id, None).await else {
         return false;
     };
+    let encrypted = event.encryption_info().is_some() || notifications::is_encrypted(event.raw());
     let (raw, actions) = notifications::readable(&room, event).await;
     legacy
-        .event(raw.clone().cast_unchecked(), room.clone())
+        .event(raw.clone().cast_unchecked(), room.clone(), encrypted)
         .await;
     notifier.post_once(client, room, raw, actions).await;
     true

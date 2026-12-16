@@ -54,7 +54,7 @@ fun SoundEditorPane(state: AppState, call: CallState, editor: SoundEditor) {
             Modifier.padding(horizontal = Sizes.Gap / 2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(Icons.ChevronLeft, "Back to the sounds", model::leaveEditor)
+            IconButton(Icons.ChevronLeft, "Back to the soundboard", model::leaveEditor)
             Line(
                 if (editor.sound == null) "New sound" else "Edit sound",
                 Modifier

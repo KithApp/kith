@@ -3,26 +3,24 @@ import SwiftUI
 
 private let cardWidth: CGFloat = 420
 
-struct MessageContent: View {
+struct MessageText: View {
     let row: TextRow
     let opened: Opened
     @Environment(\.chatActions) private var actions
     @Environment(\.previews) private var previews
 
-    private var message: Message { row.message }
-
     private var color: Color {
-        switch message.state {
+        switch row.message.state {
         case .sending: Palette.dim
         case .failed: Palette.error
-        case .sent: message.notice ? Palette.textSecondary : Palette.text
+        case .sent: row.message.notice ? Palette.textSecondary : Palette.text
         }
     }
 
     var body: some View {
         let preview = row.link.flatMap { previews?.get($0) }
         let onlyLink = preview?.gif != nil
-            && plainOf(message).trimmingCharacters(in: .whitespacesAndNewlines) == preview?.url
+            && plainOf(row.message).trimmingCharacters(in: .whitespacesAndNewlines) == preview?.url
         VStack(alignment: .leading, spacing: 0) {
             if let text = row.text, !onlyLink {
                 RichTextView(
@@ -34,15 +32,48 @@ struct MessageContent: View {
                     onCopy: { actions?.copy($0) }
                 )
             }
-            bodyView
-            if let preview { LinkCard(preview: preview) }
         }
         .task(id: row.link) { if let link = row.link { previews?.load(link) } }
+    }
+}
+
+struct LinkPreviewCard: View {
+    let row: TextRow
+    @Environment(\.chatActions) private var actions
+    @Environment(\.previews) private var previews
+
+    var body: some View {
+        if let preview = row.link.flatMap({ previews?.get($0) }) {
+            LinkCard(preview: preview) { actions?.showMedia(row.message.id) }
+        }
+    }
+}
+
+struct MessageContent: View {
+    let row: TextRow
+    let opened: Opened
+    @Environment(\.chatActions) private var actions
+
+    private var message: Message { row.message }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if case .gallery(let gallery) = message.body {
+                GalleryView(row: row, gallery: gallery)
+                MessageText(row: row, opened: opened).padding(.top, row.text == nil ? 0 : albumGap)
+            } else {
+                MessageText(row: row, opened: opened)
+                bodyView
+            }
+            LinkPreviewCard(row: row)
+        }
     }
 
     @ViewBuilder private var bodyView: some View {
         switch message.body {
-        case .text: EmptyView()
+        case .text, .gallery: EmptyView()
+        case .image where message.media == .hidden, .video where message.media == .hidden:
+            HiddenMedia(message: message)
         case .image(let image): PictureAttachment(image: image)
         case .video(let video): VideoAttachment(video: video)
         case .audio(let audio): AudioCard(audio: audio)
@@ -52,7 +83,7 @@ struct MessageContent: View {
             Card(
                 icon: Icons.mapMarker,
                 title: text,
-                detail: "Opens openstreetmap.org",
+                detail: "Opens openstreetmap.org in your browser, which then knows the place",
                 onClick: place.map { place in { actions?.openLink(mapLink(place)) } }
             )
         case .undecryptable(let reason): KithText(undecryptableText(reason), color: Palette.muted)
@@ -70,7 +101,7 @@ struct MessageContent: View {
     }
 }
 
-private struct FileCard: View {
+struct FileCard: View {
     let file: KithCore.File
     @Environment(\.chatActions) private var actions
 
@@ -83,7 +114,7 @@ private struct FileCard: View {
             detail: detail,
             onClick: { actions?.useFile(file.media, file.name, .open) }
         ) {
-            IconButton(Icons.download, "Save \(file.name)") {
+            IconButton(Icons.download, "Download \(file.name)") {
                 actions?.useFile(file.media, file.name, .save)
             }
         }

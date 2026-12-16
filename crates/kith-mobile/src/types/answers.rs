@@ -33,6 +33,7 @@ answer!(InboxAnswer, InboxPage);
 answer!(SearchAnswer, SearchPage);
 answer!(PreviewAnswer, RoomPreview);
 answer!(PeekAnswer, PeekPage);
+answer!(DateAnswer, Option<String>);
 answer!(DirectoryAnswer, DirectoryPage);
 answer!(NetworksAnswer, Vec<Network>);
 answer!(FoundAnswer, Vec<String>);

@@ -26,53 +26,53 @@ impl ChatView {
         let shown_name = people::name(&user_id, name.clone(), cx);
         let (can_kick, can_ban) = self.moderation_of(&user_id);
         let own = *user_id == *self.user_id;
-        let moderation = |icon, label: &'static str, moderation, enabled| {
-            Entry::Item(
-                Item::new(
-                    icon,
-                    label,
-                    MenuAction::Moderate {
-                        room_id: room.id.clone(),
-                        user_id: user_id.clone(),
-                        name: shown_name.clone(),
-                        moderation,
-                    },
+        let moderation = |icon, label: &'static str, moderation, allowed: bool| {
+            allowed.then(|| {
+                Entry::Item(
+                    Item::new(
+                        icon,
+                        label,
+                        MenuAction::Moderate {
+                            room_id: room.id.clone(),
+                            user_id: user_id.clone(),
+                            name: shown_name.clone(),
+                            moderation,
+                        },
+                    )
+                    .danger(),
                 )
-                .danger()
-                .enabled(enabled),
-            )
+            })
         };
-        let mut entries = vec![
-            Entry::Item(Item::new(
-                icons::ACCOUNT,
-                "Profile",
-                MenuAction::Profile {
-                    user_id: user_id.clone(),
-                    position,
-                },
-            )),
-            Entry::Item(Item::new(
+        let mut entries = vec![Entry::Item(Item::new(
+            icons::ACCOUNT,
+            "Profile",
+            MenuAction::Profile {
+                user_id: user_id.clone(),
+                position,
+            },
+        ))];
+        if self.may_write() {
+            entries.push(Entry::Item(Item::new(
                 icons::MENTION,
                 "Mention",
                 MenuAction::Mention {
                     user_id: user_id.clone(),
                     name: name.clone(),
                 },
-            )),
-            Entry::Item(
-                Item::new(
-                    icons::MESSAGE,
-                    "Message",
-                    MenuAction::Message(user_id.clone()),
-                )
-                .enabled(!own),
-            ),
-            Entry::Item(Item::new(
-                icons::COPY,
-                "Copy user ID",
-                MenuAction::Copy(user_id.clone().into()),
-            )),
-        ];
+            )));
+        }
+        if !own {
+            entries.push(Entry::Item(Item::new(
+                icons::MESSAGE,
+                "Message",
+                MenuAction::Message(user_id.clone()),
+            )));
+        }
+        entries.push(Entry::Item(Item::new(
+            icons::COPY,
+            "Copy user ID",
+            MenuAction::Copy(user_id.clone().into()),
+        )));
         if !own {
             let nicknamed = people::nickname(&user_id, cx).is_some();
             entries.push(Entry::Item(Item::new(
@@ -105,24 +105,27 @@ impl ChatView {
                 },
             )));
         }
-        entries.extend([
-            Entry::Item(
-                Item::new(
-                    icons::SHIELD_LOCK,
-                    "Verify",
-                    MenuAction::Verify(user_id.clone()),
-                )
-                .enabled(!own),
-            ),
-            Entry::Separator,
-            moderation(
-                icons::ACCOUNT_REMOVE,
-                "Remove from the room",
-                Moderation::Kick,
-                can_kick,
-            ),
-            moderation(icons::BAN, "Ban", Moderation::Ban, can_ban),
-        ]);
+        if !own {
+            entries.push(Entry::Item(Item::new(
+                icons::SHIELD_LOCK,
+                "Verify",
+                MenuAction::Verify(user_id.clone()),
+            )));
+        }
+        entries.push(Entry::Separator);
+        entries.extend(
+            [
+                moderation(
+                    icons::ACCOUNT_REMOVE,
+                    "Remove from the room",
+                    Moderation::Kick,
+                    can_kick,
+                ),
+                moderation(icons::BAN, "Ban", Moderation::Ban, can_ban),
+            ]
+            .into_iter()
+            .flatten(),
+        );
         if !own {
             entries.push(Entry::Item(
                 Item::new(

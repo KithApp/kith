@@ -14,7 +14,7 @@ const GAP: f32 = 8.0;
 const GROUP_GAP: f32 = 20.0;
 const ROW_HEIGHT: f32 = 40.0;
 const ROW_PADDING: f32 = 12.0;
-const EVERYONE: &str = "*";
+pub(super) const EVERYONE: &str = "*";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum List {
@@ -57,11 +57,11 @@ fn remove(access: &mut ServerAccess, list: List, index: usize) {
 }
 
 impl ServerPanel {
-    pub fn render_homeservers(&self, cx: &mut Context<ChatView>) -> AnyElement {
+    pub fn render_homeservers(&self, view: &ChatView, cx: &mut Context<ChatView>) -> AnyElement {
         let Some(access) = &self.server_access else {
             return form::help("Loading the list.");
         };
-        let editable = self.overview.can_edit();
+        let may_edit = self.rights(view).allow(|rights| rights.set_server_access);
         let everyone = access.allowed.iter().any(|server| server == EVERYONE);
         let list = |list: List, servers: &[String], cx: &mut Context<ChatView>| {
             div()
@@ -77,26 +77,28 @@ impl ServerPanel {
                         .rounded(px(theme::RADIUS))
                         .bg(rgb(theme::FIELD))
                         .child(div().flex_1().min_w_0().truncate().child(server.clone()))
-                        .child(form::icon_button(
-                            (
-                                if list == List::Denied {
-                                    "unblock"
-                                } else {
-                                    "disallow"
-                                },
-                                index,
-                            ),
-                            icons::CLOSE,
-                            "Remove",
-                            editable,
-                            Box::new(move |this, _, _| {
-                                this.change_servers(|access| {
-                                    remove(access, list, index);
-                                    true
-                                });
-                            }),
-                            cx,
-                        ))
+                        .when(may_edit, |this| {
+                            this.child(form::icon_button(
+                                (
+                                    if list == List::Denied {
+                                        "unblock"
+                                    } else {
+                                        "disallow"
+                                    },
+                                    index,
+                                ),
+                                icons::CLOSE,
+                                "Remove",
+                                true,
+                                Box::new(move |this, _, _| {
+                                    this.change_servers(|access| {
+                                        remove(access, list, index);
+                                        true
+                                    });
+                                }),
+                                cx,
+                            ))
+                        })
                 }))
         };
         let denied = list(List::Denied, &access.denied, cx);
@@ -135,46 +137,59 @@ impl ServerPanel {
                                 None => form::help("Every homeserver that is not blocked."),
                             }),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(GAP))
-                            .child(div().flex_1().min_w_0().child(self.new_server.clone()))
-                            .child(form::button(
-                                "block-server",
-                                "Block",
-                                false,
-                                editable,
-                                Box::new(|this, window, cx| {
-                                    this.add_server(List::Denied, window, cx)
-                                }),
-                                cx,
-                            ))
-                            .child(form::button(
-                                "allow-server",
-                                "Allow only",
-                                false,
-                                editable,
-                                Box::new(|this, window, cx| {
-                                    this.add_server(List::Allowed, window, cx)
-                                }),
-                                cx,
-                            )),
-                    )
-                    .child(form::toggle(
-                        "allow-ip-servers",
-                        "Allow homeservers that only have an IP address",
-                        access.allow_ip_addresses,
-                        editable,
-                        |this| {
-                            this.change_servers(|access| {
-                                access.allow_ip_addresses = !access.allow_ip_addresses;
-                                true
-                            });
-                        },
-                        cx,
-                    )),
+                    .when(may_edit, |this| {
+                        this.child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(GAP))
+                                .child(div().flex_1().min_w_0().child(self.new_server.clone()))
+                                .child(form::button(
+                                    "block-server",
+                                    "Block",
+                                    false,
+                                    true,
+                                    Box::new(|this, window, cx| {
+                                        this.add_server(List::Denied, window, cx)
+                                    }),
+                                    cx,
+                                ))
+                                .child(form::button(
+                                    "allow-server",
+                                    "Allow only",
+                                    false,
+                                    true,
+                                    Box::new(|this, window, cx| {
+                                        this.add_server(List::Allowed, window, cx)
+                                    }),
+                                    cx,
+                                )),
+                        )
+                    })
+                    .child(if may_edit {
+                        form::toggle(
+                            "allow-ip-servers",
+                            "Allow homeservers that only have an IP address",
+                            access.allow_ip_addresses,
+                            true,
+                            |this| {
+                                this.change_servers(|access| {
+                                    access.allow_ip_addresses = !access.allow_ip_addresses;
+                                    true
+                                });
+                            },
+                            cx,
+                        )
+                    } else {
+                        form::fixed(
+                            "Homeservers that only have an IP address",
+                            if access.allow_ip_addresses {
+                                "Allowed"
+                            } else {
+                                "Not allowed"
+                            },
+                        )
+                    }),
             )
             .into_any_element()
     }

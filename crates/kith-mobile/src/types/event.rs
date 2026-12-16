@@ -7,6 +7,8 @@ record! {
         id: String,
         user_id: String,
         homeserver: String,
+        name: Option<String>,
+        avatar: Option<MediaRef>,
     }
 }
 
@@ -83,10 +85,14 @@ choice! {
         Message(value: MessageEvent),
         Media(value: MediaEvent),
         Inbox { id: u64, page: InboxAnswer },
+        InboxChanged { id: u64, changes: Vec<InboxChange> },
+        MediaPreviews(value: MediaPreviewSettings),
+        ServerFeatures(value: ServerFeatures),
+        Emails(value: EmailEvent),
         Policies(value: Policies),
         ThreadMentions(value: HashMap<String, u32>),
         Missed(value: Vec<RoomCount>),
-        LinkPreview { url: String, preview: Option<LinkPreview> },
+        LinkPreview { link: PreviewLink, preview: Option<LinkPreview> },
         LoginMethods(value: LoginMethods),
         LoggedOut,
         Accounts { accounts: Vec<AccountInfo>, active: Option<String> },
@@ -157,6 +163,7 @@ record! {
         name: String,
         width: Option<u32>,
         height: Option<u32>,
+        size: Option<u64>,
         animated: bool,
         blurhash: Option<String>,
         caption: Option<RichText>,
@@ -208,6 +215,9 @@ record! {
         reactions: Vec<Reaction>,
         thread: Option<ThreadSummary>,
         read_by: Vec<String>,
+        link: Option<PreviewLink>,
+        media: MediaVisibility,
+        album: Option<AlbumPart>,
     }
 }
 
@@ -218,6 +228,7 @@ choice! {
         Video(value: Video),
         Audio(value: Audio),
         File(value: File),
+        Gallery(value: Gallery),
         Poll(value: Poll),
         Location { place: Option<MapPlace>, text: String },
         Undecryptable(value: UndecryptableReason),
@@ -260,6 +271,7 @@ record! {
         is_space: bool,
         is_voice: bool,
         encrypted: bool,
+        newcomers_read_history: bool,
         unread_messages: u32,
         unread_mentions: u32,
         unread_is_estimate: bool,
@@ -278,6 +290,7 @@ record! {
         address: Option<String>,
         joined_members: u64,
         parent_space: Option<ParentSpace>,
+        rights: Option<RoomRights>,
     }
 }
 
@@ -356,5 +369,29 @@ record! {
         duration_ms: Option<u64>,
         blurhash: Option<String>,
         caption: Option<RichText>,
+    }
+}
+
+choice! {
+    out AlbumPart {
+        First,
+        Middle,
+        Last,
+    }
+}
+
+record! {
+    out Gallery {
+        items: Vec<GalleryItem>,
+        caption: Option<RichText>,
+    }
+}
+
+choice! {
+    out GalleryItem {
+        Image(value: Image),
+        Video(value: Video),
+        Audio(value: Audio),
+        File(value: File),
     }
 }

@@ -16,13 +16,14 @@ const STAYED: &str =
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Arrival {
     Alone,
+    Answering,
     Beside,
     Moving,
 }
 
 impl Arrival {
     pub fn is_quiet(self) -> bool {
-        self != Self::Alone
+        matches!(self, Self::Beside | Self::Moving)
     }
 }
 

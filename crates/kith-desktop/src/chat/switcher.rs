@@ -1,9 +1,9 @@
 use gpui::{App, Context, Entity, SharedString, Window, prelude::*};
-use kith_core::{ExploreCommand, MembershipChange, MessageId, Person};
+use kith_core::{ExploreCommand, MembershipChange, MessageId, Person, RoomSummary};
 
 use crate::switcher::{Kind, Switcher, SwitcherEvent};
 
-use super::ChatView;
+use super::{ChatView, rights::Rights};
 
 pub fn create(window: &mut Window, cx: &mut Context<ChatView>) -> Entity<Switcher> {
     let switcher = cx.new(Switcher::new);
@@ -34,9 +34,15 @@ impl ChatView {
     pub fn open_forward(&mut self, id: MessageId, window: &mut Window, cx: &mut Context<Self>) {
         crate::profile::close(cx);
         self.forwarding = Some(id);
-        let (rooms, spaces) = (&self.rooms, &self.spaces);
+        let rooms: Vec<RoomSummary> = self
+            .rooms
+            .iter()
+            .filter(|room| Rights::of(room).allow(|rights| rights.send_messages))
+            .cloned()
+            .collect();
+        let spaces = &self.spaces;
         self.switcher.update(cx, |switcher, cx| {
-            switcher.open(rooms, spaces, None, true, window, cx)
+            switcher.open(&rooms, spaces, None, true, window, cx)
         });
     }
 

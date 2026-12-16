@@ -9,21 +9,18 @@ struct AccountsPage: View {
         let model = state.settings
         SettingsPage(
             "Accounts",
-            hint: "The Matrix accounts signed in on this phone. Switching keeps every account signed in.",
+            hint: "The Matrix accounts logged in on this phone. Switching keeps every account logged in.",
             onBack: back
         ) {
-            SettingsGroup("Signed in") {
+            SettingsGroup("Logged in") {
                 ForEach(model.accounts, id: \.id) { account in
-                    ListRow(account.userId, detail: account.homeserver, leading: {
-                        Avatar(account.userId, nil, size: Sizes.avatarTimeline)
+                    ListRow(account.name ?? account.userId, detail: "\(account.userId) on \(account.homeserver)", leading: {
+                        Avatar(account.userId, account.avatar, size: Sizes.avatarTimeline)
                     }, trailing: {
                         if account.id == model.active {
                             Line("Current", style: .label, color: Palette.muted)
                         } else {
-                            KithButton("Switch") {
-                                state.page = nil
-                                state.client.switchAccount(id: account.id)
-                            }
+                            KithButton("Switch") { state.switchAccount(account.id) }
                         }
                     })
                 }
@@ -31,7 +28,7 @@ struct AccountsPage: View {
             SettingsGroup("Add another") {
                 ActionRow(
                     "Add an account",
-                    detail: "Sign in to another Matrix account, on any homeserver.",
+                    detail: "Log in to another Matrix account, on any homeserver.",
                     action: "Add"
                 ) { state.addAccount() }
             }
@@ -129,7 +126,7 @@ private struct AccountDetailsView: View {
                 ActionRow(
                     "Password",
                     detail: "Changing it can log out your other devices.",
-                    action: "Change"
+                    action: "Change password"
                 ) { state.show(.asked(passwordForm)) }
             } else {
                 Note("Your homeserver does not let you change the password.")
@@ -145,17 +142,11 @@ private struct AccountDetailsView: View {
                 detail: "Nobody can invite you to rooms or spaces, and your homeserver turns them away."
             ) { client.account(command: .setInvitesBlocked(value: $0)) }
         }
-        let lines = contactLines(state.support)
-        if !lines.isEmpty {
-            SettingsGroup("Homeserver contacts") {
-                ForEach(lines, id: \.self) { Note($0) }
-            }
-        }
         SettingsGroup("Leaving") {
             ActionRow(
                 "Log out everywhere",
                 detail: "Ends every session of this account, this one too.",
-                action: "Log out",
+                action: "Log out everywhere",
                 danger: true
             ) {
                 state.show(
@@ -181,6 +172,12 @@ private struct AccountDetailsView: View {
                     action: "Deactivate",
                     danger: true
                 ) { state.show(.asked(deactivateForm)) }
+            }
+        }
+        let lines = contactLines(state.support)
+        if !lines.isEmpty {
+            SettingsGroup("Homeserver contacts") {
+                ForEach(lines, id: \.self) { Note($0) }
             }
         }
     }
@@ -214,6 +211,15 @@ private struct AccountDetailsView: View {
     }
 }
 
+func addEmailForm(_ client: Client) -> AskedForm {
+    AskedForm(
+        title: "Add an email address",
+        hint: "Your homeserver sends a link to it. It helps you get back in when you forget your password.",
+        accept: "Add",
+        inputs: [FormInput(label: "Email address")]
+    ) { values, _ in client.account(command: .addEmail(value: values[0])) }
+}
+
 private struct Contacts: View {
     let state: AppState
     let contacts: [Contact]
@@ -234,16 +240,7 @@ private struct Contacts: View {
             }
             if editable {
                 KithButton("Add email address", kind: .quiet) {
-                    state.show(
-                        .asked(
-                            AskedForm(
-                                title: "Add an email address",
-                                hint: "Your homeserver sends a link to it. It helps you get back in when you forget your password.",
-                                accept: "Add",
-                                inputs: [FormInput(label: "Email address")]
-                            ) { values, _ in client.account(command: .addEmail(value: values[0])) }
-                        )
-                    )
+                    state.show(.asked(addEmailForm(client)))
                 }
                 KithButton("Add phone number", kind: .quiet) {
                     state.show(

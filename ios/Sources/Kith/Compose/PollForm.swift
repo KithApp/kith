@@ -12,7 +12,7 @@ struct PollSheet: View {
     let onClosed: () -> Void
 
     var body: some View {
-        Sheet(title: edited == nil ? createPoll : "Edit the poll", onClosed: onClosed) { sheet in
+        Sheet(title: edited == nil ? "New poll" : "Editing poll", onClosed: onClosed) { sheet in
             PollForm(composer: composer, question: question, edited: edited) { sheet.close() }
         }
     }
@@ -38,7 +38,7 @@ struct PollForm: View {
         SheetForm(
             edited == nil ? "Create poll" : "Save",
             hint: edited == nil
-                ? "Everyone in the room can vote and change their vote until you end the poll."
+                ? nil
                 : "Votes that are already in can get lost when you change the answers.",
             enabled: !text.isEmpty && filled.count >= minAnswers,
             onAccept: {
@@ -54,7 +54,7 @@ struct PollForm: View {
             Field(text: $asked, "What do you want to ask?", focused: true)
             VStack(spacing: Sizes.gap) {
                 ForEach(answers.indices, id: \.self) { index in
-                    Field(text: answer(index), "Answer \(index + 1)", trailing: {
+                    Field(text: answer(index), index < minAnswers ? "An answer" : "Another answer, if you want one", trailing: {
                         if answers.count > minAnswers, !(answers[safe: index] ?? "").isEmpty {
                             IconButton(Icons.close, "Remove answer \(index + 1)") { remove(index) }
                         }

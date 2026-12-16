@@ -31,8 +31,8 @@ struct SearchPane: View {
         ListPane("Search", onBack: { chat.closeSide() }, top: {
             VStack(spacing: Sizes.gap) {
                 HStack(spacing: 0) {
-                    Field(text: $input, "Search messages", keyboard: .search, icon: Icons.search, focused: true)
-                    kindButton(Icons.image, "Pictures", "image")
+                    Field(text: $input, "Search", keyboard: .search, icon: Icons.search, focused: true)
+                    kindButton(Icons.image, "Images", "image")
                     kindButton(Icons.file, "Files", "file")
                     kindButton(Icons.link, "Links", "link")
                 }

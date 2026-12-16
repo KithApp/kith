@@ -29,10 +29,10 @@ const CHOICES: [(&str, &str, NotificationMode); 3] = [
     ("notify-all", "All messages", NotificationMode::AllMessages),
     (
         "notify-mentions",
-        "Mentions only",
+        "Mentions and keywords",
         NotificationMode::MentionsAndKeywords,
     ),
-    ("notify-none", "Nothing", NotificationMode::Mute),
+    ("notify-none", "Mute", NotificationMode::Mute),
 ];
 
 #[derive(Default)]
@@ -85,7 +85,7 @@ impl ChatView {
             return Vec::new();
         };
         let hidden = cx.global::<Settings>().hide_muted_rooms;
-        let mark_read = plain_row("space-read", "Mark as read", "Shift Esc".into(), false)
+        let mark_read = plain_row("space-read", "Mark all as read", "Shift Esc".into(), false)
             .on_click(cx.listener(|this, _, _, cx| {
                 this.close_popover(cx);
                 this.mark_space_read()
@@ -114,6 +114,22 @@ impl ChatView {
                     this.server_action(ServerAction::LeaveServer { space_id }, window, cx)
                 }
             }));
+        let invite = self
+            .rights_in(&space_id)
+            .allow(|rights| rights.invite)
+            .then(|| {
+                let room_id = space_id.clone();
+                let action = ServerAction::Invite { room_id };
+                self.server_row("space-invite", "Invite people", action, cx)
+            });
+        let create = self.may_manage(&space_id).then(|| {
+            let action = ServerAction::CreateChannel {
+                space_id: space_id.clone(),
+                kind: ChannelKind::Room,
+                parent: None,
+            };
+            self.server_row("space-create-room", "Create room", action, cx)
+        });
         let panel = swallow_clicks(popover("space-popover"))
             .absolute()
             .left(px(LEFT))
@@ -121,14 +137,7 @@ impl ChatView {
             .w(px(WIDTH))
             .child(
                 menu_rows()
-                    .child(self.server_row(
-                        "space-invite",
-                        "Invite people",
-                        ServerAction::Invite {
-                            room_id: space_id.clone(),
-                        },
-                        cx,
-                    ))
+                    .children(invite)
                     .child(closes_flyout(mark_read, cx))
                     .child(flyout_row(
                         "space-notifications",
@@ -146,16 +155,7 @@ impl ChatView {
                         cx,
                     ))
                     .child(divider())
-                    .child(self.server_row(
-                        "space-create-room",
-                        "Create room",
-                        ServerAction::CreateChannel {
-                            space_id: space_id.clone(),
-                            kind: ChannelKind::Room,
-                            parent: None,
-                        },
-                        cx,
-                    ))
+                    .children(create)
                     .child(closes_flyout(hide_muted, cx))
                     .child(divider())
                     .child(closes_flyout(leave, cx)),

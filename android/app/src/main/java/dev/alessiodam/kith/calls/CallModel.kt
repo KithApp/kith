@@ -20,6 +20,7 @@ class CallModel(
     private val client: ClientInterface,
     val volumes: Volumes,
     val sounds: SoundboardModel,
+    private val onChoice: (MuteSound) -> Unit,
 ) {
     var state by mutableStateOf<CallState?>(null)
         private set
@@ -30,6 +31,7 @@ class CallModel(
         private set
     var focused by mutableStateOf<String?>(null)
     var elsewhere by mutableStateOf<CallElsewhere?>(null)
+    private var asked = AskedSound()
     private var muted = false
     private var deafened = false
     private var shownVideo = true
@@ -43,6 +45,7 @@ class CallModel(
             focused = null
             shownVideo = true
             sounds.reset()
+            asked = AskedSound()
             open = starts
         }
         if (next != null) {
@@ -52,6 +55,7 @@ class CallModel(
             if (starts) {
                 restoreAudio(next)
             }
+            asked.answer(next.muted, next.deafened)?.let(onChoice)
             dropStaleFocus(next)
         }
         state = next
@@ -74,14 +78,20 @@ class CallModel(
     }
 
     fun toggleMute() {
-        val now = state ?: return
-        muted = !now.muted
-        client.setMuted(muted)
+        state?.let { mute(!it.muted) }
+    }
+
+    fun mute(on: Boolean) {
+        if (state?.muted != !on) return
+        muted = on
+        asked.muted = on
+        client.setMuted(on)
     }
 
     fun toggleDeafen() {
         val now = state ?: return
         deafened = !now.deafened
+        asked.deafened = deafened
         client.setDeafened(deafened)
     }
 

@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, App, Context, FocusHandle, KeyBinding, SharedString, Task, Window, actions, div,
     prelude::*, px, rgb,
 };
-use kith_core::{MediaDetails, UploadSource};
+use kith_core::{MediaDetails, PickedFile, UploadSource};
 
 use crate::{
     icons,
@@ -43,7 +43,7 @@ pub struct Recording {
 
 impl ChatView {
     pub fn start_recording(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.open_room.is_none() || self.recording.is_some() {
+        if self.open_room.is_none() || self.recording.is_some() || !self.may_write() {
             return;
         }
         self.composer_error = None;
@@ -89,6 +89,16 @@ impl ChatView {
         cx.notify();
     }
 
+    pub fn pause_recording(&self) {
+        if let Some(recorder) = self
+            .recording
+            .as_ref()
+            .and_then(|recording| recording.recorder.as_ref())
+        {
+            recorder.pause();
+        }
+    }
+
     pub fn cancel_recording(&mut self, cx: &mut Context<Self>) -> bool {
         if self.recording.take().is_none() {
             return false;
@@ -113,16 +123,17 @@ impl ChatView {
             let _ = this.update(cx, |this, cx| {
                 match clip {
                     Some(clip) => this.send_file(
-                        (
-                            UploadSource::Data {
+                        PickedFile {
+                            source: UploadSource::Data {
                                 bytes: clip.ogg,
                                 name: FILE_NAME.to_string(),
                             },
-                            Some(MediaDetails::Voice {
+                            details: Some(MediaDetails::Voice {
                                 duration_ms: clip.duration_ms,
                                 waveform: clip.waveform,
                             }),
-                        ),
+                        },
+                        None,
                         None,
                     ),
                     None => this.composer_error = Some(SEND_FAILED.into()),

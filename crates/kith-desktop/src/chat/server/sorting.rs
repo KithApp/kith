@@ -234,7 +234,11 @@ impl ChatView {
             (_, false) => Landing::At(id),
             (_, true) => return None,
         };
-        Some(Some(landing))
+        let allowed = match &landing {
+            Landing::At(id) => self.may_arrange(id),
+            Landing::Into(id) => self.may_manage(id),
+        };
+        Some(allowed.then_some(landing))
     }
 
     pub fn drop_sorted(

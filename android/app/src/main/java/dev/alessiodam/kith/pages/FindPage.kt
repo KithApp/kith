@@ -68,10 +68,10 @@ fun FindPage(state: AppState, onBack: () -> Unit) {
             find(findable(rooms.all, rooms.spaces, known, people.nicknames), typed)
         }
     }
-    ListPane("Find or start something", onBack, top = {
+    ListPane("Find a room or person", onBack, top = {
         Field(
             input,
-            "A room, a person, a space or an address",
+            "Where would you like to go?",
             Modifier
                 .padding(Sizes.FieldPadding)
                 .focusRequester(focus),
@@ -89,7 +89,7 @@ fun FindPage(state: AppState, onBack: () -> Unit) {
                         } else if (state.lookAt(typed)) {
                             onBack()
                         } else {
-                            state.toasts.error("That is not an address Kith knows.")
+                            state.toasts.error("Nobody was found. Enter a room address like #matrix:matrix.org, a matrix.to link, or a person like @name:matrix.org.")
                         }
                     },
                     leading = { Glyph(Icons.LogIn) },

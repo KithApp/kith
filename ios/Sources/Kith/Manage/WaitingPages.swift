@@ -12,9 +12,11 @@ struct WaitingPage: View {
         let asking = (model.people[.knocking] ?? []).matching(state, query)
         let invited = (model.people[.invited] ?? []).matching(state, query)
         let roles = model.roles
-        let mayDecline = roles.map { $0.ownLevel >= $0.kick } ?? false
+        let mayDecline = state.may(\.kick, in: model.id)
+        let mayInvite = state.may(\.invite, in: model.id)
         ListPane(
             "Invites",
+            detail: "People who were invited and have not answered yet.",
             onBack: back,
             actions: { InviteButton(state: state, model: model) },
             top: { SearchField(input: $input) }
@@ -23,10 +25,12 @@ struct WaitingPage: View {
             if !asking.isEmpty {
                 SectionLabel("Asked to join")
                 ForEach(asking, id: \.userId) { person in
-                    WaitingRow(state: state, person: person, detail: person.reason ?? person.userId) {
+                    WaitingRow(state: state, person: person, detail: person.reason.map { "Asks to join: \($0)" } ?? "Asks to join") {
                         if mayDecline { KithButton("Decline", kind: .quiet) { decline(person) } }
-                        KithButton("Let in") {
-                            state.client.server(command: .invite(roomId: model.id, userIds: [person.userId]))
+                        if mayInvite {
+                            KithButton("Let in") {
+                                state.client.server(command: .invite(roomId: model.id, userIds: [person.userId]))
+                            }
                         }
                     }
                 }
@@ -36,7 +40,7 @@ struct WaitingPage: View {
                 ForEach(invited, id: \.userId) { person in
                     let allowed = roles.map { mayDecline && person.powerLevel < $0.ownLevel } ?? false
                     WaitingRow(state: state, person: person, detail: person.userId) {
-                        KithButton("Withdraw", enabled: allowed) { decline(person) }
+                        if allowed { KithButton("Withdraw") { decline(person) } }
                     }
                 }
             }
@@ -57,18 +61,20 @@ struct BansPage: View {
     var body: some View {
         let query = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let banned = (model.people[.banned] ?? []).matching(state, query)
-        let allowed = model.roles.map { $0.ownLevel >= $0.ban } ?? false
+        let allowed = state.may(\.unban, in: model.id)
         ListPane(
             "Banned people",
-            detail: "They can't join until you unban them.",
+            detail: "They can't join this \(model.space ? "space" : "room") until you unban them.",
             onBack: back,
             top: { SearchField(input: $input) }
         ) {
             if banned.isEmpty { Note("No one is banned.") }
             ForEach(banned, id: \.userId) { person in
                 WaitingRow(state: state, person: person, detail: person.reason ?? "No reason given") {
-                    KithButton("Unban", enabled: allowed) {
-                        model.send(.moderate(roomId: model.id, userId: person.userId, moderation: .unban, reason: nil))
+                    if allowed {
+                        KithButton("Unban") {
+                            model.send(.moderate(roomId: model.id, userId: person.userId, moderation: .unban, reason: nil))
+                        }
                     }
                 }
             }

@@ -29,6 +29,9 @@ pub struct AudioInfo {
     pub voice: bool,
 }
 
+const AUDIO_FAILED: &str = "Couldn't play this file. Try again, or download it.";
+const VOICE_FAILED: &str = "Couldn't play this voice message. Try again.";
+
 pub fn render_audio(
     view: &ChatView,
     audio: &Rc<AudioInfo>,
@@ -95,9 +98,13 @@ pub fn render_audio(
                 .items_center()
                 .gap(px(GAP))
                 .child(controls::play_button("audio-play", player, clip, cx))
-                .child(controls::time(player, &audio.idle))
-                .child(controls::seek_bar(player, cx))
-                .child(controls::volume(view, player, cx)),
+                .map(|this| match player {
+                    Some(player) if player.failed => this.child(controls::problem(AUDIO_FAILED)),
+                    _ => this
+                        .child(controls::time(player, &audio.idle))
+                        .child(controls::seek_bar(player, cx))
+                        .child(controls::volume(view, player, cx)),
+                }),
         )
         .into_any_element()
 }
@@ -108,6 +115,7 @@ fn render_voice(
     clip: Clip,
     cx: &mut Context<ChatView>,
 ) -> AnyElement {
+    let failed = player.is_some_and(|player| player.failed);
     let progress = player.map_or(0.0, Player::progress);
     let waveform = audio.bars.as_ref().map(|bars| {
         let played = (progress * bars.len() as f32).ceil() as usize;
@@ -144,6 +152,7 @@ fn render_voice(
         .bg(rgb(theme::FIELD))
         .child(controls::play_button("voice-play", player, clip, cx))
         .child(match waveform {
+            _ if failed => controls::problem(VOICE_FAILED),
             Some(waveform) => controls::seek_area("voice-seek", player, waveform, cx),
             None => controls::seek_bar(player, cx),
         })

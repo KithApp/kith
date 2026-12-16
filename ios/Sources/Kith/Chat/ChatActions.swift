@@ -20,8 +20,12 @@ final class ChatActions {
     func openMenu(_ row: TextRow) { state.show(.menu(row, conversation)) }
 
     func canReply(_ row: TextRow) -> Bool {
-        replyable(row) && (inThread || chat.room.replacedBy == nil)
+        replyable(row) && canWrite
     }
+
+    var canWrite: Bool { inThread ? may(\.sendMessages) : chat.room.writable }
+
+    func may(_ right: Right) -> Bool { chat.room.may(right) }
 
     func reply(_ row: TextRow) { conversation.composer.reply(row.message.id) }
 
@@ -39,17 +43,26 @@ final class ChatActions {
 
     func toggleEdits(_ id: MessageId) { chat.toggleEdits(id) }
 
+    func showMedia(_ id: MessageId) { state.client.mediaPreviews(command: .show(id: id, show: true)) }
+
     func retry(_ id: MessageId) { state.client.message(command: .retry(value: id)) }
 
     func cancel(_ id: MessageId) { state.client.message(command: .cancel(value: id)) }
 
     func openThread(_ rootId: String) { chat.openThread(rootId) }
 
-    func openPicture(_ image: CoreImage, _ spot: PictureSpot) { state.show(.viewer(image, spot)) }
-
-    func playVideo(_ media: MediaRef, _ name: String) { state.show(.video(media, name: name)) }
+    func view(_ slides: [AlbumMedia], at index: Int = 0, _ spot: PictureSpot? = nil) {
+        state.show(.viewer(slides, at: index, spot ?? PictureSpot()))
+    }
 
     func useFile(_ media: MediaRef, _ name: String, _ use: Use) { state.files.use(media, name, use) }
+
+    func listen(_ audio: Audio, speed: Float) {
+        let key = audio.media.key
+        player.wait(for: key)
+        player.setSpeed(speed)
+        if let file = files.listen(audio.media) { player.opened(key, file) }
+    }
 
     func vote(_ id: MessageId, _ answers: [String]) {
         conversation.composer.poll(.vote(id: id, answers: answers))

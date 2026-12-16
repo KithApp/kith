@@ -80,14 +80,17 @@ impl Transfers {
             .filter(move |transfer| *transfer.user_id == *user_id)
     }
 
-    pub fn between(&self, user_id: &str, from_ms: u64, to_ms: u64) -> Vec<Transfer> {
+    pub fn between<'a>(
+        &'a self,
+        user_id: &'a str,
+        from_ms: u64,
+        to_ms: u64,
+    ) -> impl DoubleEndedIterator<Item = &'a Transfer> {
         let at = |ms: u64| self.all.partition_point(|transfer| transfer.at_ms < ms);
         let (from, to) = (at(from_ms), at(to_ms));
         self.all[from..to.max(from)]
             .iter()
-            .filter(|transfer| *transfer.user_id == *user_id)
-            .cloned()
-            .collect()
+            .filter(move |transfer| *transfer.user_id == *user_id)
     }
 
     pub fn waits(&self, user_id: &str) -> bool {
@@ -143,16 +146,20 @@ mod tests {
         transfers.apply(transfer("a", 10, true, Offered));
         transfers.apply(transfer("b", 20, false, Offered));
         let ids = |from, to| {
-            let found = transfers.between(BOB, from, to);
-            found
-                .iter()
+            transfers
+                .between(BOB, from, to)
                 .map(|found| found.id.to_string())
                 .collect::<Vec<_>>()
         };
         assert_eq!(ids(0, 10), Vec::<String>::new());
         assert_eq!(ids(10, 30), ["a", "b"]);
         assert_eq!(ids(30, u64::MAX), ["c"]);
-        assert!(transfers.between("@eve:localhost", 0, u64::MAX).is_empty());
+        assert!(
+            transfers
+                .between("@eve:localhost", 0, u64::MAX)
+                .next()
+                .is_none()
+        );
     }
 
     #[test]

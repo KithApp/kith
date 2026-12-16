@@ -2,7 +2,7 @@ import KithCore
 import SwiftUI
 
 enum Part: CaseIterable {
-    case overview, roles, members, rooms, emoji, invites, bans, addresses, homeservers
+    case overview, roles, members, rooms, emoji, invites, bans, addresses, homeservers, policyServer
 
     var label: String {
         switch self {
@@ -15,13 +15,14 @@ enum Part: CaseIterable {
         case .bans: "Banned people"
         case .addresses: "Addresses"
         case .homeservers: "Homeservers"
+        case .policyServer: "Policy server"
         }
     }
 
     var icon: Icon {
         switch self {
         case .overview: Icons.edit
-        case .roles: Icons.shieldLock
+        case .roles: Icons.shieldAccount
         case .members: Icons.members
         case .rooms: Icons.channel
         case .emoji: Icons.emoji
@@ -29,12 +30,13 @@ enum Part: CaseIterable {
         case .bans: Icons.ban
         case .addresses: Icons.link
         case .homeservers: Icons.compass
+        case .policyServer: Icons.shieldCheck
         }
     }
 
     var access: Bool {
         switch self {
-        case .invites, .bans, .addresses, .homeservers: true
+        case .invites, .bans, .addresses, .homeservers, .policyServer: true
         default: false
         }
     }
@@ -56,7 +58,10 @@ struct ManageScreen: View {
             PartPage(state: state, model: model, part: shown) { model.part = nil }
         }
         .onChange(of: model.part, initial: true) { _, part in if let part { last = part } }
-        .task(id: ObjectIdentifier(model)) { model.load() }
+        .task(id: ObjectIdentifier(model)) {
+            model.load()
+            state.packs.load(model.id)
+        }
     }
 }
 
@@ -77,6 +82,7 @@ private struct PartPage: View {
         case .bans: BansPage(state: state, model: model, back: back)
         case .addresses: AddressesPage(state: state, model: model, back: back)
         case .homeservers: HomeserversPage(state: state, model: model, back: back)
+        case .policyServer: PolicyServerPage(state: state, model: model, back: back)
         }
     }
 }
@@ -90,7 +96,7 @@ private struct PartList: View {
     var body: some View {
         let given = model.settings?.name ?? ""
         let name = given.isEmpty ? state.placeName(model.id) : given
-        let shown = Part.allCases.filter { $0 != .rooms || model.space }
+        let shown = Part.allCases.filter(isUseful)
         ListPane(name, detail: model.space ? "Space settings" : "Room settings", onBack: onBack) {
             SectionLabel(model.space ? "Space" : "Room")
             ForEach(shown.filter { !$0.access }, id: \.self) { row($0) }
@@ -107,6 +113,23 @@ private struct PartList: View {
         }
     }
 
+    private func isUseful(_ part: Part) -> Bool {
+        let may = { (right: Right) in state.may(right, in: model.id) }
+        let waiting = { (list: Membership) in model.people[list]?.isEmpty == false }
+        return switch part {
+        case .overview, .roles, .members: true
+        case .rooms: model.space
+        case .emoji: may(\.editEmoji) || state.packs.library?.packs.isEmpty == false
+        case .invites: may(\.invite) || may(\.kick) || waiting(.invited) || waiting(.knocking)
+        case .bans: may(\.ban) || may(\.unban) || waiting(.banned)
+        case .addresses: may(\.setAddresses) || model.addresses?.shows == true
+        case .homeservers: may(\.setServerAccess) || model.access?.limits == true
+        case .policyServer:
+            model.policyServer.flatMap(\.self) != nil
+                || !model.space && state.features.policyServers && may(\.setPolicyServer)
+        }
+    }
+
     private func row(_ part: Part) -> some View {
         let waiting = model.people[.knocking]?.count ?? 0
         return MenuRow(
@@ -116,4 +139,12 @@ private struct PartList: View {
             opens: true
         ) { onOpen(part) }
     }
+}
+
+private extension Addresses {
+    var shows: Bool { main != nil || !other.isEmpty || listed }
+}
+
+private extension ServerAccess {
+    var limits: Bool { !denied.isEmpty || !forEveryone || !allowIpAddresses }
 }

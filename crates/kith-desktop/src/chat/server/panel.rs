@@ -15,8 +15,14 @@ use crate::{
 };
 
 use super::{
-    super::ChatView, ServerDialog, Status, directory::Directory, event_levels::LevelsPage,
-    overview::Overview, roles::RolesPage, space_wide::SpaceWide, text_input,
+    super::{ChatView, rights::Rights},
+    ServerDialog, Status,
+    directory::Directory,
+    event_levels::LevelsPage,
+    overview::Overview,
+    roles::RolesPage,
+    space_wide::SpaceWide,
+    text_input,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -30,6 +36,7 @@ pub enum Section {
     Emoji,
     Addresses,
     Homeservers,
+    PolicyServer,
 }
 
 pub enum Change {
@@ -72,6 +79,8 @@ pub struct ServerPanel {
     pub new_address: Entity<TextInput>,
     pub server_access: Option<ServerAccess>,
     pub new_server: Entity<TextInput>,
+    pub policy_server: Option<Option<Arc<str>>>,
+    pub new_policy_server: Entity<TextInput>,
     pending: Option<Change>,
     pub status: Status,
     pub emoji: Entity<EmojiManager>,
@@ -104,6 +113,12 @@ impl ServerPanel {
             .collect::<Vec<_>>();
         let new_address = text_input("general", false, window, cx);
         let new_server = text_input("example.org or *.example.org", false, window, cx);
+        let new_policy_server = text_input("example.org", false, window, cx);
+        let policy_submitted = cx.subscribe_in(
+            &new_policy_server,
+            window,
+            |this, _, _: &Submitted, window, cx| this.set_policy_server(window, cx),
+        );
         let submitted = cx.subscribe_in(
             &new_address,
             window,
@@ -115,6 +130,8 @@ impl ServerPanel {
             new_address,
             server_access: None,
             new_server,
+            policy_server: None,
+            new_policy_server,
             emoji,
             room_id,
             server_id,
@@ -129,7 +146,10 @@ impl ServerPanel {
             levels_page: LevelsPage::new(window, cx),
             pending: None,
             status: Status::idle(),
-            _subscriptions: subscriptions.into_iter().chain([submitted]).collect(),
+            _subscriptions: subscriptions
+                .into_iter()
+                .chain([submitted, policy_submitted])
+                .collect(),
         }))
     }
 
@@ -183,14 +203,14 @@ impl ServerPanel {
         }
     }
 
-    pub fn applied(&mut self, cx: &mut Context<ChatView>) {
+    pub fn applied(&mut self, rights: Rights, cx: &mut Context<ChatView>) {
         self.status = Status::idle();
         let Some(change) = self.pending.take() else {
             return;
         };
         match change {
             Change::Settings => {
-                self.overview.saved(cx);
+                self.overview.saved(rights, cx);
                 if let Some(name) = self.overview.name() {
                     self.title = name;
                 }
@@ -282,6 +302,9 @@ impl ChatView {
             Section::Homeservers => self
                 .client
                 .room(RoomCommand::LoadServerAccess(room_id.clone())),
+            Section::PolicyServer => self
+                .client
+                .room(RoomCommand::LoadPolicyServer(room_id.clone())),
             _ => {}
         }
         let memberships: &[Membership] = match section {

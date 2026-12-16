@@ -9,33 +9,37 @@ use matrix_sdk::{
     Room,
     event_handler::EventHandlerDropGuard,
     ruma::{
-        EventId, OwnedEventId, OwnedUserId,
+        EventId, OwnedEventId,
         events::{AnySyncTimelineEvent, StateEventType},
         room_version_rules::RoomVersionRules,
     },
 };
 use matrix_sdk_ui::{
-    eyeball_im::VectorDiff,
+    eyeball_im::{Vector, VectorDiff},
     timeline::{
         RoomExt, Timeline, TimelineEventFocusThreadMode, TimelineEventItemId, TimelineFocus,
         TimelineItem as SdkTimelineItem, default_event_filter,
     },
 };
 use tokio::{
-    sync::{Notify, mpsc::UnboundedSender, watch},
+    sync::{Notify, mpsc::UnboundedSender, oneshot, watch},
     task::JoinHandle,
 };
 
 use crate::{
-    Error, Event, ListChange, MessageCommand, MessageId, TimelineItem,
+    Error, Event, ListChange, ListKind, MessageCommand, MessageId, TimelineItem,
+    albums::{self, Albums},
     emoji::PackLoader,
+    feed::{Feed, Gate},
+    gallery,
+    media_previews::Curtain,
     members::SyncedMembers,
     message_command,
     outbox::Outbox,
     pins::{self, Pins},
-    read_marker, steady,
+    read_marker,
+    steady::{self, Sent},
     threads::{self, ThreadCommand, Threads},
-    timeline_item,
 };
 
 pub(crate) use edits::find;
@@ -55,7 +59,8 @@ pub(crate) struct OpenRoom {
     pub event_id: Option<Arc<str>>,
     timeline: Arc<Timeline>,
     packs: PackLoader,
-    forward_task: JoinHandle<()>,
+    _feed: Feed,
+    again: Arc<Notify>,
     typing_task: JoinHandle<()>,
     _typing_guard: EventHandlerDropGuard,
     pins: Pins,
@@ -94,23 +99,23 @@ impl OpenRoom {
                 .await
                 .map_err(|error| Error::matrix("open the room")(&error))?,
         );
-        let own_user = room.own_user_id().to_owned();
+        let curtain = Curtain::new(room).await;
+        albums::recall(room).await;
         let (initial, stream) = timeline.subscribe().await;
         let _ = events.send(Event::TimelineFocus {
             room_id: room_id.clone(),
             event_id: event_id.clone(),
         });
-        let items: Vec<TimelineItem> = initial
-            .iter()
-            .map(|item| timeline_item::convert(item, &own_user))
-            .collect();
-        let shown = steady::keys(&items);
+        let mut items: Vec<TimelineItem> = initial.iter().map(|item| curtain.item(item)).collect();
+        let (known, read_until) = oneshot::channel();
+        let albums = Albums::arrange(&mut items);
+        let shown = (steady::places(&items), albums, Some(read_until));
         let enough = event_id.is_none() && items.len() >= usize::from(HISTORY_PAGE_EVENTS);
         let _ = events.send(Event::Timeline {
             room_id: room_id.clone(),
             changes: vec![ListChange::Reset(items)],
         });
-        read_marker::send_unread_start(room, room_id.clone(), events).await;
+        read_marker::send_unread_start(room, room_id.clone(), known, events).await;
         let pins = Pins::watch(room, room_id.clone(), events);
         let (typing_guard, typing) = room.subscribe_to_typing_notifications();
         let typing_task = tokio::spawn(forward_typing(
@@ -124,15 +129,18 @@ impl OpenRoom {
         } else {
             Reading::Newest
         });
-        let forward_task = tokio::spawn(forward(
-            timeline.clone(),
-            synced_members,
-            room_id.clone(),
-            (own_user, shown),
-            stream,
-            events.clone(),
-            reading.subscribe(),
-        ));
+        let again = Arc::new(Notify::new());
+        let feed = Feed::spawn(events, |gate| {
+            forward(
+                timeline.clone(),
+                synced_members,
+                room_id.clone(),
+                (curtain, shown),
+                (initial, stream),
+                gate,
+                (reading.subscribe(), again.clone()),
+            )
+        });
         if enough {
             let _ = events.send(Event::HistoryLoaded {
                 room_id: room_id.clone(),
@@ -148,7 +156,8 @@ impl OpenRoom {
             room_id,
             timeline,
             packs,
-            forward_task,
+            _feed: feed,
+            again,
             typing_task,
             _typing_guard: typing_guard,
             pins,
@@ -166,6 +175,15 @@ impl OpenRoom {
             &self.reading,
             events,
         );
+    }
+
+    pub fn send_again(&self, list: ListKind, events: &UnboundedSender<Event>) {
+        match list {
+            ListKind::Rooms => {}
+            ListKind::Messages => self.again.notify_one(),
+            ListKind::Thread => self.threads.send_again(),
+            ListKind::Pins => self.show_pins(true, events),
+        }
     }
 
     pub fn show_pins(&self, show: bool, events: &UnboundedSender<Event>) {
@@ -250,12 +268,11 @@ where
 
 impl Drop for OpenRoom {
     fn drop(&mut self) {
-        self.forward_task.abort();
         self.typing_task.abort();
     }
 }
 
-fn shows_event(event: &AnySyncTimelineEvent, rules: &RoomVersionRules) -> bool {
+pub(crate) fn shows_event(event: &AnySyncTimelineEvent, rules: &RoomVersionRules) -> bool {
     let shown = match event {
         AnySyncTimelineEvent::State(state) => matches!(
             state.event_type(),
@@ -276,7 +293,7 @@ fn shows_event(event: &AnySyncTimelineEvent, rules: &RoomVersionRules) -> bool {
         ),
         AnySyncTimelineEvent::MessageLike(_) => true,
     };
-    shown && default_event_filter(event, rules)
+    shown && (gallery::is_new(event) || default_event_filter(event, rules))
 }
 
 fn event_id(id: MessageId) -> Option<OwnedEventId> {
@@ -306,17 +323,29 @@ async fn forward(
     timeline: Arc<Timeline>,
     synced_members: SyncedMembers,
     room_id: Arc<str>,
-    (own_user, shown): (OwnedUserId, Vec<u64>),
-    stream: impl Stream<Item = Vec<VectorDiff<Arc<SdkTimelineItem>>>>,
-    events: UnboundedSender<Event>,
-    reading: watch::Receiver<Reading>,
+    (curtain, shown): (Curtain, steady::Shown),
+    updates: (
+        Vector<Arc<SdkTimelineItem>>,
+        impl Stream<Item = Vec<VectorDiff<Arc<SdkTimelineItem>>>>,
+    ),
+    gate: Gate,
+    (reading, again): (watch::Receiver<Reading>, Arc<Notify>),
 ) {
     let read = Notify::new();
-    let send = |changes| {
-        let room_id = room_id.clone();
-        events.send(Event::Timeline { room_id, changes }).is_ok()
+    let send = |Sent { changes, shortened }| {
+        let sent = gate.send(Event::Timeline {
+            room_id: room_id.clone(),
+            changes,
+        });
+        if shortened {
+            gate.send(Event::HistoryLoaded {
+                room_id: room_id.clone(),
+                reached_start: false,
+            });
+        }
+        sent
     };
-    let diffs = steady::forward(&timeline, own_user, stream, &read, shown, send);
+    let diffs = steady::forward(&timeline, curtain, updates, (&read, &again), shown, send);
     let loaded = future::join(fetch_members_once(&timeline, &synced_members), diffs);
     future::select(pin!(send_receipts(&timeline, &read, reading)), pin!(loaded)).await;
 }

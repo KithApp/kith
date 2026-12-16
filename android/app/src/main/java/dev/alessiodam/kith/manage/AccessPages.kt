@@ -1,5 +1,7 @@
 package dev.alessiodam.kith.manage
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -12,9 +14,11 @@ import dev.alessiodam.kith.core.Channel
 import dev.alessiodam.kith.core.ChannelKind
 import dev.alessiodam.kith.core.Place
 import dev.alessiodam.kith.core.RoomCommand
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.ServerAccess
 import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.settings.ActionRow
+import dev.alessiodam.kith.settings.Fact
 import dev.alessiodam.kith.settings.Group
 import dev.alessiodam.kith.settings.SaveField
 import dev.alessiodam.kith.settings.SettingsPage
@@ -22,8 +26,10 @@ import dev.alessiodam.kith.spaces.CreateTarget
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Overlay
 import dev.alessiodam.kith.state.Page
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.Palette
+import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.ButtonKind
 import dev.alessiodam.kith.ui.Field
@@ -51,7 +57,7 @@ fun AddressesPage(state: AppState, model: ManageModel, back: () -> Unit) {
             Note("Loading the addresses.")
             return@SettingsPage
         }
-        val editable = addresses.canEdit
+        val editable = model.rights.allows(RoomRights::setAddresses)
         val others = addresses.other.filter { it != addresses.main }
         if (addresses.main == null && others.isEmpty()) {
             Note("No address yet. Without one, people join by invite or link.")
@@ -77,20 +83,19 @@ fun AddressesPage(state: AppState, model: ManageModel, back: () -> Unit) {
             }
         }
         if (editable) {
-            Group("Add an address") {
-                SaveField("general", { typed ->
-                    val name = typed.trimStart('#').substringBefore(':')
-                    if (name.isNotEmpty()) client.room(RoomCommand.AddAddress(model.id, name))
-                }, accept = "Add", keyboard = Keyboards.Url)
-            }
+            SaveField("general", { typed ->
+                val name = typed.trimStart('#').substringBefore(':')
+                if (name.isNotEmpty()) client.room(RoomCommand.AddAddress(model.id, name))
+            }, accept = "Add address", keyboard = Keyboards.Url)
         }
-        Group("Directory") {
+        if (editable) {
             SwitchRow(
                 "Show in the room directory of your homeserver",
                 addresses.listed,
                 { client.room(RoomCommand.SetListed(model.id, it)) },
-                enabled = editable,
             )
+        } else {
+            Fact("Room directory of your homeserver", if (addresses.listed) "Listed" else "Not listed")
         }
     }
 }
@@ -99,7 +104,7 @@ fun AddressesPage(state: AppState, model: ManageModel, back: () -> Unit) {
 fun HomeserversPage(state: AppState, model: ManageModel, back: () -> Unit) {
     val input = rememberTextFieldState()
     val what = if (model.space) "space" else "room"
-    val editable = model.settings?.canEdit == true
+    val editable = model.rights.allows(RoomRights::setServerAccess)
     val own = state.rooms.view.own?.userId.orEmpty().substringAfter(':')
     SettingsPage("Homeservers", "Which homeservers can take part in this $what.", back) {
         val access = model.access
@@ -141,12 +146,44 @@ fun HomeserversPage(state: AppState, model: ManageModel, back: () -> Unit) {
             }
         }
         Group("More") {
-            SwitchRow(
-                "Allow homeservers that only have an IP address",
-                access.allowIpAddresses,
-                { save(access.copy(allowIpAddresses = it)) },
-                enabled = editable,
-            )
+            if (editable) {
+                SwitchRow(
+                    "Allow homeservers that only have an IP address",
+                    access.allowIpAddresses,
+                    { save(access.copy(allowIpAddresses = it)) },
+                )
+            } else {
+                Fact(
+                    "Homeservers that only have an IP address",
+                    if (access.allowIpAddresses) "Allowed" else "Not allowed",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun PolicyServerPage(state: AppState, model: ManageModel, back: () -> Unit) = SettingsPage(
+    "Policy server",
+    "It checks each new message for spam and abuse, so it sees every message of this room.",
+    back,
+) {
+    val policy = model.policy
+    val editable = model.rights.allows(RoomRights::setPolicyServer)
+    val set = { server: String? -> state.client.room(RoomCommand.SetPolicyServer(model.id, server)) }
+    if (policy == null) {
+        Note("Loading the policy server.")
+    } else if (policy.server != null) {
+        ListRow(policy.server) {
+            if (editable) {
+                IconButton(Icons.Close, "Remove", { set(null) })
+            }
+        }
+    } else {
+        Note("This room has no policy server.")
+        if (editable && state.features.policyServers) {
+            SaveField("example.org", set, accept = "Use", keyboard = Keyboards.Url)
+            Note("An account of that server has to be in this room first.")
         }
     }
 }
@@ -173,7 +210,6 @@ private fun Servers(
 
 @Composable
 fun RoomsPage(state: AppState, model: ManageModel, back: () -> Unit) {
-    val manage = model.settings?.canManageChannels == true
     val view = state.rooms.view
     val channels = remember(view, model.id) { state.rooms.channelsOf(model.id) }
     SettingsPage(
@@ -181,26 +217,27 @@ fun RoomsPage(state: AppState, model: ManageModel, back: () -> Unit) {
         "The rooms and categories people see in the sidebar, in this order.",
         back,
     ) {
-        if (manage) {
+        if (model.rights.allows(RoomRights::manageRooms)) {
             val create = { kind: ChannelKind ->
                 state.overlay = Overlay.Create(CreateTarget(model.id, null, kind))
             }
-            ActionRow("Room", "A place to write or call.", "Create", { create(ChannelKind.ROOM) })
-            ActionRow("Category", "Groups rooms in the sidebar.", "Create", {
-                create(ChannelKind.CATEGORY)
-            })
-        }
-        Group("In this order") {
-            if (channels.isEmpty()) {
-                Note("No rooms here yet.")
+            Row(
+                Modifier.padding(Sizes.FieldPadding),
+                horizontalArrangement = Arrangement.spacedBy(Sizes.Gap),
+            ) {
+                Button("Create room", { create(ChannelKind.ROOM) })
+                Button("Create category", { create(ChannelKind.CATEGORY) })
             }
-            channels.forEach { ChannelRow(state, model, it, manage) }
         }
+        if (channels.isEmpty()) {
+            Note("No rooms here yet.")
+        }
+        channels.forEach { ChannelRow(state, model, it) }
     }
 }
 
 @Composable
-private fun ChannelRow(state: AppState, model: ManageModel, channel: Channel, manage: Boolean) {
+private fun ChannelRow(state: AppState, model: ManageModel, channel: Channel) {
     val category = channel.kind == ChannelKind.CATEGORY
     val move = { place: Place ->
         state.client.server(ServerCommand.MoveChannel(model.id, channel.id, place))
@@ -211,7 +248,8 @@ private fun ChannelRow(state: AppState, model: ManageModel, channel: Channel, ma
             start = Indent * channel.depth.toInt().coerceAtMost(DEEPEST_INDENT),
         ),
         color = if (category) Palette.TextSecondary else Palette.Text,
-        onClick = { state.page = Page.RoomSettings(channel.id, Page.RoomSettings(model.id)) },
+        onClick = { state.page = Page.RoomSettings(channel.id, Page.RoomSettings(model.id)) }
+            .takeIf { state.rooms.room(channel.id) != null },
         leading = {
             Glyph(
                 when {
@@ -223,7 +261,7 @@ private fun ChannelRow(state: AppState, model: ManageModel, channel: Channel, ma
             )
         },
     ) {
-        if (manage) {
+        if (state.rooms.mayArrange(model.id, channel.id)) {
             IconButton(Icons.ChevronUp, "Move ${channel.name} up", { move(Place.Up) })
             IconButton(Icons.ChevronDown, "Move ${channel.name} down", { move(Place.Down) })
             IconButton(Icons.Delete, "Remove ${channel.name} from the space", {

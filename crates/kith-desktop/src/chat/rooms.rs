@@ -128,13 +128,14 @@ impl ChatView {
         self.store_draft(cx);
         self.send_after_probe = false;
         self.saved_draft = kith_core::Draft::default();
-        self.page = None;
+        self.show_page(None);
         self.close_thread(cx);
         self.close_thread_list();
         self.park_attachments();
         self.pending = self.parked_files.remove(&room.id).unwrap_or_default();
         self.dock = self.parked_docks.remove(&room.id);
         self.rows.clear();
+        self.rows_follow.restart();
         self.revealed.clear();
         self.unfolded.clear();
         self.unhidden.clear();

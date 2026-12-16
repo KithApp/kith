@@ -8,6 +8,7 @@ final class Conversation: Identifiable {
     let rootId: String?
     let composer: ComposerModel
     private(set) var rows: [ChatRow] = []
+    private(set) var folded: [ChatRow] = []
     private(set) var loaded = false
     private(set) var reachedStart = false
     private(set) var pagesLoaded = 0
@@ -19,7 +20,7 @@ final class Conversation: Identifiable {
     @ObservationIgnored private var reachedEnd = false
     @ObservationIgnored private var loadingNewer = false
     @ObservationIgnored private let builder: RowBuilder
-    @ObservationIgnored private var items: [ChatRow?] = []
+    @ObservationIgnored private var items: FollowedList<ChatRow?>
     @ObservationIgnored private var readUntilMs: UInt64?
     @ObservationIgnored private var loadingOlder = false
     @ObservationIgnored private var seeking = false
@@ -36,10 +37,11 @@ final class Conversation: Identifiable {
         self.rootId = rootId
         self.composer = composer
         self.builder = builder
+        items = FollowedList { client.listBroken(list: rootId == nil ? .messages : .thread) }
     }
 
     func timelineChanged(_ changes: [TimelineChange]) {
-        for change in changes { items.apply(change, builder.build) }
+        guard items.apply(changes.map { ListChange($0, builder.build) }) else { return }
         publish()
         loaded = true
     }
@@ -87,7 +89,10 @@ final class Conversation: Identifiable {
     func arrived() { cameFrom = nil }
 
     func focused(_ eventId: String?) {
-        if eventId != focus { restart(eventId) }
+        guard eventId != focus else { return }
+        restart(eventId)
+        // The room may have shown the message before its surroundings came, and the jump was over then.
+        if let eventId { target = eventId }
     }
 
     func toNewest() {
@@ -124,8 +129,9 @@ final class Conversation: Identifiable {
     private func restart(_ eventId: String?) {
         focus = eventId
         cameFrom = rows.first?.timestampMs
-        items.removeAll()
+        items.restart()
         rows = []
+        folded = []
         loaded = false
         reachedStart = false
         reachedEnd = false
@@ -134,5 +140,8 @@ final class Conversation: Identifiable {
         seeking = false
     }
 
-    private func publish() { rows = arrange(items, readUntilMs: readUntilMs) }
+    private func publish() {
+        rows = arrange(items.items, readUntilMs: readUntilMs)
+        folded = foldAlbums(rows)
+    }
 }

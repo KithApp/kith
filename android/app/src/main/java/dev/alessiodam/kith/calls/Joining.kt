@@ -32,7 +32,7 @@ fun isInCallElsewhere(room: RoomSummary?, userId: String, callHere: String?) =
 fun JoinSheet(state: AppState, roomId: String, onClosed: () -> Unit) {
     val own = state.people.userId
     val people = state.rooms.room(roomId)?.callMembers.orEmpty().sortedBy { it.userId == own }
-    val device = state.call.elsewhere?.takeIf { it.roomId == roomId }?.device ?: "your other device"
+    val device = state.call.elsewhere?.takeIf { it.roomId == roomId }?.device ?: "the other device"
     Sheet(onClosed, title = state.placeName(roomId)) { sheet ->
         Row(
             Modifier.padding(horizontal = Sizes.FieldPadding),
@@ -47,13 +47,13 @@ fun JoinSheet(state: AppState, roomId: String, onClosed: () -> Unit) {
             Modifier.padding(bottom = Sizes.Gap),
         )
         MenuRow(
-            Icons.Device,
+            Icons.Phone,
             "Move here",
             { sheet.close { state.client.moveCall(roomId) } },
             detail = "The call moves over from $device.",
         )
         MenuRow(
-            Icons.MicrophoneOff,
+            Icons.Add,
             "Use both",
             { sheet.close { state.client.joinCallBeside(roomId) } },
             detail = "This device starts with microphone and sound off.",

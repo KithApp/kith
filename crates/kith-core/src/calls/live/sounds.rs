@@ -30,7 +30,7 @@ fn clip_length(samples: &[i16]) -> Duration {
 
 impl Live {
     pub(super) async fn play_sound(&mut self, sound: &Sound) {
-        let identity = self.joined.livekit.local_participant().identity().0;
+        let identity = self.own.clone();
         if self.state.deafened || !self.state.sounds {
             return;
         }
@@ -70,7 +70,7 @@ impl Live {
             return;
         };
         let private = self.joined.encryption.is_none() || participant.is_encrypted();
-        let identity = participant.identity().0;
+        let identity = self.known(&participant.identity());
         if !TOPICS.contains(&topic)
             || !private
             || !self.members.contains_key(&identity)
@@ -147,7 +147,7 @@ impl Live {
         if self.state.deafened {
             return 0.0;
         }
-        if identity == self.joined.livekit.local_participant().identity().as_str() {
+        if identity == self.own {
             return FULL;
         }
         self.members.get(identity).map_or(0.0, |member| {

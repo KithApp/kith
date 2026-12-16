@@ -1,7 +1,9 @@
 mod account;
 mod account_data;
 mod admin;
+mod albums;
 mod attachment;
+mod audio_message;
 mod auth;
 mod avatar;
 mod awake;
@@ -14,14 +16,17 @@ mod device_login;
 mod device_messages;
 mod downloads;
 mod drafts;
+mod emails;
 mod emoji;
 mod encryption;
 mod engine;
 mod error;
 mod event;
 mod explore;
+mod feed;
 mod folders;
 mod forward;
+mod gallery;
 mod gifs;
 mod heic;
 mod identity;
@@ -35,6 +40,7 @@ mod list_change;
 mod login;
 mod login_methods;
 mod media;
+mod media_previews;
 mod members;
 mod membership;
 mod mentions;
@@ -49,8 +55,11 @@ mod notifications;
 mod one_line;
 mod originals;
 mod outbox;
+mod own_account;
 mod people;
+mod personal_data;
 mod pins;
+mod playable;
 mod policy;
 mod polls;
 mod privacy;
@@ -64,13 +73,16 @@ mod read_marker;
 mod reports;
 mod revisions;
 mod rich_text;
+mod rights;
 mod room;
 mod room_state;
 mod rooms;
 mod search;
 mod secrets;
 mod security;
+mod send_order;
 mod server;
+mod server_features;
 mod session;
 mod soundboard;
 mod spaces;
@@ -93,6 +105,7 @@ pub use account::{
     ServerSupport,
 };
 pub use admin::{AdminCommand, AdminConnection, AdminEvent, AdminUser};
+pub use albums::AlbumPart;
 pub use attachment::decode_blurhash;
 pub use auth::{AuthAnswer, AuthPrompt, AuthStage, Policy};
 #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -114,6 +127,7 @@ pub use composer::{
 };
 pub use downloads::{MediaCommand, MediaEvent};
 pub use drafts::{Draft, DraftTarget};
+pub use emails::{EmailAddress, EmailCommand, EmailEvent};
 pub use emoji::{
     EditReport, Emoji, EmojiCategory, EmojiCommand, EmojiEvent, EmojiPack, EmojiSettings,
     ExistingImage, MAX_IMAGE_BYTES, MAX_QUICK_REACTIONS, ManagedPack, PackEdit, PackEntry,
@@ -125,27 +139,32 @@ pub use encryption::RecoveryStatus;
 pub use error::Error;
 pub use event::{
     AccountInfo, Audio, Block, BlockKind, Channel, ChannelKind, Event, File, Fold, Image, Member,
-    MemberListing, Message, MessageBody, MessageId, ParentSpace, Reaction, Reply, RichText,
-    RoomSummary, SendState, SpaceSummary, Span, SpanStyle, TimelineItem, Token, TokenKind, Video,
+    MemberListing, Message, MessageBody, MessageId, ParentSpace, PreviewLink, Reaction, Reply,
+    RichText, RoomSummary, SendState, SpaceSummary, Span, SpanStyle, TimelineItem, Token,
+    TokenKind, Video,
 };
 pub use explore::{DirectoryPage, DirectoryQuery, ExploreCommand, ExploreEvent, PublicRoom};
 pub use folders::data_directory;
 #[cfg(feature = "mobile")]
 pub use folders::set as set_folders;
 pub use forward::Forwarded;
+pub use gallery::{Gallery, GalleryItem};
 pub use gifs::{
     Collection, Embed, EncryptedGif, Favorite, Gif, GifCommand, GifError, GifEvent, GifLibrary,
     ImportFailure, ImportReport, KlipyCategory, KlipyPage, MAX_TILE_SIZE, MIN_TILE_SIZE,
     first_link,
 };
 pub use heic::{decode_heic, is_heic};
-pub use identity::{IdentityCommand, IdentityEvent, IdentityServer};
-pub use inbox::{InboxEntry, InboxPage, InboxRequest};
+pub use identity::{IdentityCommand, IdentityEvent, IdentityServer, phone_number};
+pub use inbox::{InboxChange, InboxEntry, InboxPage, InboxReason, InboxRequest};
 pub use link_preview::LinkPreview;
 pub use links::{LinkTarget, parse_link};
-pub use list_change::ListChange;
+pub use list_change::{Applied, ListChange, ListFollower, ListKind};
 pub use login_methods::{LoginMethods, LoginProvider};
-pub use media::{MediaDetails, MediaRef, UploadSource, VideoThumbnail};
+pub use media::{MediaDetails, MediaRef, PickedFile, UploadSource, VideoThumbnail};
+pub use media_previews::{
+    MediaPreviewCommand, MediaPreviewSettings, MediaPreviews, MediaVisibility, RoomMediaPreviews,
+};
 pub use membership::MembershipChange;
 pub use mentions::Mention;
 pub use message_command::{MessageCommand, MessageEvent};
@@ -157,11 +176,12 @@ pub use notice::{Notice, RoleChange, StateChange, Verb};
 pub use notification_settings::{NotificationCommand, NotificationMode, NotificationRules};
 pub use one_line::one_line;
 pub use people::Person;
+pub use personal_data::{PersonalData, PersonalDataChoice, personal_data};
 pub use policy::{Policies, PolicyCommand, PolicyKind, PolicyList, PolicyRule};
 pub use polls::{MAX_POLL_ANSWERS, MIN_POLL_ANSWERS, Poll, PollAnswer, PollCommand};
 pub use profile::{
-    AvatarChange, OwnProfile, Presence, PresenceInfo, ProfileCommand, ProfileEvent, ProfileSupport,
-    UserCard,
+    AvatarChange, MutualRoom, OwnProfile, Presence, PresenceInfo, ProfileCommand, ProfileEvent,
+    ProfileSupport, UserCard,
 };
 pub use qr_login::{QrLoginCommand, QrLoginEvent};
 pub use reports::{
@@ -170,6 +190,7 @@ pub use reports::{
 };
 pub use revisions::Revision;
 pub use rich_text::without_small_marks;
+pub use rights::RoomRights;
 pub use room::{
     Addresses, JoinMode, PeekPage, Places, ReportTarget, RoomCommand, RoomEvent, RoomPlace,
     RoomPreview, RoomRelation, RoomVersion, ServerAccess,
@@ -178,7 +199,7 @@ pub use search::{SearchHit, SearchHitKind, SearchPage, SearchRequest};
 #[cfg(feature = "mobile")]
 pub use secrets::{SecretStore, set_store as set_secret_store};
 pub use security::{
-    Device, QrImage, SasEmoji, ScanFrame, SecurityCommand, SecurityEvent, Verification,
+    Device, LoginCode, QrImage, SasEmoji, ScanFrame, SecurityCommand, SecurityEvent, Verification,
     VerificationId, VerificationStage, decode_qr_code,
 };
 pub use server::{
@@ -186,6 +207,7 @@ pub use server::{
     Moderation, Permission, Place, Role, Roles, RoomSettings, ServerCommand, ServerEvent,
     ServerMember, SettingsUpdate, SpaceChange, SpacePermission, SpaceReport,
 };
+pub use server_features::ServerFeatures;
 pub use soundboard::{
     MAX_SOUND_SECONDS, Sound, SoundCommand, SoundDraft, SoundEvent, SoundPack, SoundPlace,
     Soundboard,

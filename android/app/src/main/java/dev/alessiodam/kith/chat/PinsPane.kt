@@ -4,8 +4,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.text.AnnotatedString
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.ChatModel
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.state.jumpTo
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.ui.IconButton
@@ -37,7 +39,7 @@ fun PinsPane(state: AppState, chat: ChatModel) {
                 AnnotatedString(previewText(message)),
                 { state.jumpTo(chat.room.id, message.id.value) },
                 trailing = {
-                    if (chat.canPin) {
+                    if (chat.room.rights.allows(RoomRights::pin)) {
                         IconButton(
                             Icons.PinOff,
                             "Unpin",

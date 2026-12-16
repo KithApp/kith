@@ -21,8 +21,8 @@ final class PreviewsModel {
     @ObservationIgnored private let client: Client
     @ObservationIgnored private let preferences: Preferences
     @ObservationIgnored private let roomIsEncrypted: () -> Bool
-    @ObservationIgnored private var asked: Set<String> = []
-    private var ready: [String: Preview] = [:]
+    @ObservationIgnored private var asked: Set<PreviewLink> = []
+    private var ready: [PreviewLink: Preview] = [:]
 
     init(_ client: Client, _ preferences: Preferences, roomIsEncrypted: @escaping () -> Bool) {
         self.client = client
@@ -30,31 +30,31 @@ final class PreviewsModel {
         self.roomIsEncrypted = roomIsEncrypted
     }
 
-    func get(_ url: String) -> Preview? { preferences.now.linkPreviews ? ready[url] : nil }
+    func get(_ link: PreviewLink) -> Preview? { preferences.now.linkPreviews ? ready[link] : nil }
 
-    func load(_ url: String) {
-        guard preferences.now.linkPreviews, !asked.contains(url), parseLink(link: url) == nil else {
+    func load(_ link: PreviewLink) {
+        guard preferences.now.linkPreviews, !asked.contains(link), parseLink(link: link.url) == nil else {
             return
         }
         if asked.count > maxKept {
             asked.removeAll()
             ready.removeAll()
         }
-        asked.insert(url)
-        client.gifs(command: .loadEmbed(value: url))
+        asked.insert(link)
+        client.gifs(command: .loadEmbed(value: link))
     }
 
-    func embedLoaded(_ url: String, _ embed: Embed?) {
+    func embedLoaded(_ link: PreviewLink, _ embed: Embed?) {
         guard let embed else {
             if !roomIsEncrypted() || preferences.now.encryptedLinkPreviews {
-                client.previewLink(url: url)
+                client.previewLink(link: link)
             }
             return
         }
         Task {
             let image = embed.image
             let picture = await Task.detached { image.flatMap { decode($0, width: imageWidth) } }.value
-            ready[url] = Preview(
+            ready[link] = Preview(
                 url: embed.url,
                 site: embed.site,
                 title: embed.title,
@@ -68,10 +68,10 @@ final class PreviewsModel {
         }
     }
 
-    func linkPreviewed(_ url: String, _ preview: LinkPreview?) {
+    func linkPreviewed(_ link: PreviewLink, _ preview: LinkPreview?) {
         guard let preview, preview.title != nil || preview.image != nil else { return }
-        ready[url] = Preview(
-            url: url,
+        ready[link] = Preview(
+            url: link.url,
             site: preview.site,
             title: preview.title,
             description: preview.description,

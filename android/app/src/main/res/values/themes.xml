@@ -6,4 +6,11 @@
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:forceDarkAllowed">false</item>
     </style>
+    <style name="DateColors" parent="">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:datePickerStyle">@style/DatePicker</item>
+    </style>
+    <style name="DatePicker" parent="android:Widget.Material.DatePicker">
+        <item name="android:headerBackground">@color/selected</item>
+    </style>
 </resources>

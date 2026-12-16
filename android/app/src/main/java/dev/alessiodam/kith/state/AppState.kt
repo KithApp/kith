@@ -12,21 +12,26 @@ import dev.alessiodam.kith.calls.Volumes
 import dev.alessiodam.kith.chat.Clock
 import dev.alessiodam.kith.chat.localPart
 import dev.alessiodam.kith.compose.UPLOADS
+import dev.alessiodam.kith.compose.decide
 import dev.alessiodam.kith.core.AuthAnswer
 import dev.alessiodam.kith.core.AuthPrompt
 import dev.alessiodam.kith.core.ClientInterface
 import dev.alessiodam.kith.core.Connection
 import dev.alessiodam.kith.core.Event
+import dev.alessiodam.kith.core.MediaPreviewSettings
+import dev.alessiodam.kith.core.MediaPreviews
 import dev.alessiodam.kith.core.MediaRef
 import dev.alessiodam.kith.core.NotificationRules
 import dev.alessiodam.kith.core.PreviewAnswer
 import dev.alessiodam.kith.core.Problem
 import dev.alessiodam.kith.core.ProfileCommand
 import dev.alessiodam.kith.core.Revision
+import dev.alessiodam.kith.core.ServerFeatures
 import dev.alessiodam.kith.core.ServerSupport
 import dev.alessiodam.kith.core.Transfer
 import dev.alessiodam.kith.core.Work
 import dev.alessiodam.kith.device.allowCrashReports
+import dev.alessiodam.kith.device.calls.MuteSoundPlayer
 import dev.alessiodam.kith.device.push.Push
 import dev.alessiodam.kith.login.LoginState
 import dev.alessiodam.kith.manage.ManageModel
@@ -59,6 +64,9 @@ sealed interface Screen {
 
 private const val SYNC_TIME_MS = 1500L
 
+private val NoFeatures = ServerFeatures(jumpToDate = false, loginCodes = false, policyServers = false)
+private val MediaPreviewDefaults = MediaPreviewSettings(MediaPreviews.EVERYWHERE, true, emptyMap())
+
 @Stable
 class AppState(
     internal val context: Context,
@@ -85,14 +93,17 @@ class AppState(
         internal set
     var page by mutableStateOf<Page?>(null)
     var rules by mutableStateOf<NotificationRules?>(null)
+    var features by mutableStateOf(NoFeatures)
+    var mediaPreviews by mutableStateOf(MediaPreviewDefaults)
         internal set
     val directory = Directory(client)
     val inbox = InboxModel(client)
+    private val muteSounds = MuteSoundPlayer(context)
     val call = CallModel(
         client,
         Volumes(context, client),
         SoundboardModel(context, client, scope, toasts),
-    )
+    ) { if (preferences.now.muteSounds) muteSounds.play(it) }
     val blocks = Blocks()
     var advanced by mutableStateOf<Advanced?>(null)
         internal set
@@ -113,7 +124,7 @@ class AppState(
             }
             Unit
         }
-        return ManageModel(client, id, space, spaceId, later)
+        return ManageModel(client, id, space, spaceId, rooms.room(id)?.rights, later)
             .also { manage = it }
     }
 
@@ -145,6 +156,7 @@ class AppState(
     val pictures = Pictures(scope, client::loadMedia)
     val emoji = EmojiModel(client, scope)
     val gifs = GifModel(client, scope, toasts)
+    private val loadedPictures = listOf(pictures, emoji.images, gifs.previews)
     val events = AppEvents(this)
     val previews = PreviewsModel(client, scope, preferences) { chat?.room?.encrypted == true }
     var edits by mutableStateOf<List<Revision>?>(null)
@@ -192,6 +204,9 @@ class AppState(
     fun launch(act: suspend CoroutineScope.() -> Unit) = scope.launch(block = act)
 
     fun addAccount() {
+        chat?.storeDrafts()
+        chat?.discardVoice()
+        files.close()
         before = screen
         page = null
         screen = Screen.Login(LoginState(client))
@@ -236,6 +251,7 @@ class AppState(
         scope,
         toasts,
         userId,
+        { files, send -> decide(files, directly = true, send) },
         { shown && showsTransfersOf(it) },
     ) { waiting ->
         offered.value = waiting
@@ -262,11 +278,20 @@ class AppState(
         chat?.setActive(true)
         call.appShown(true)
         client.profile(ProfileCommand.PausePresence(false))
+        loadPicturesAgain()
+    }
+
+    internal fun loadPicturesAgain() {
+        avatars.forgetFailed()
+        loadedPictures.forEach(Pictures::forgetFailed)
     }
 
     internal fun chatOf(roomId: String) = chat?.takeIf { it.room.id == roomId }
 
     internal fun leave(userId: String = "") {
+        chat?.discardVoice()
+        files.close()
+        loadPicturesAgain()
         chat = null
         auth = null
         locked = false
@@ -275,6 +300,8 @@ class AppState(
         page = null
         manage = null
         rules = null
+        mediaPreviews = MediaPreviewDefaults
+        features = NoFeatures
         before = null
         settings = SettingsModel(client, toasts, ::failed).also {
             it.accounts = settings.accounts

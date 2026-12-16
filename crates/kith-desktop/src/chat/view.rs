@@ -6,9 +6,9 @@ use gpui::{
 use crate::{gifs::ToggleGifs, theme};
 
 use super::{
-    CONTEXT, CancelCompose, ChatView, CopySelection, EditLast, FocusSearch, MarkSpaceRead,
-    NextRoom, NextSpace, OpenJoin, PreviousRoom, PreviousSpace, RecordVoice, ToggleMembers,
-    ToggleSwitcher,
+    CONTEXT, CancelCompose, ChatView, CopySelection, EditLast, FocusSearch, JumpToDate,
+    MarkSpaceRead, NextRoom, NextSpace, OpenJoin, PreviousRoom, PreviousSpace, RecordVoice,
+    ToggleMembers, ToggleSwitcher,
     dock::{NextField, PreviousField},
     invites::Page,
     player, timeline,
@@ -29,7 +29,9 @@ impl Render for ChatView {
                 || self.confirm.is_some()
                 || self.encryption_dialog.is_some()
                 || self.server.covers_window()
-                || self.reason.is_some(),
+                || self.reason.is_some()
+                || self.date.is_some()
+                || self.personal_question.is_some(),
         );
         if std::mem::take(&mut self.refocus_composer) && !self.is_typing_in_dock(window, cx) {
             let focus = self.composer.focus_handle(cx);
@@ -42,16 +44,22 @@ impl Render for ChatView {
                 this.send(&composer, window, cx)
             });
         }
+        if let Some(question) = &self.personal_question
+            && !question.focus.is_focused(window)
+        {
+            window.focus(&question.focus, cx);
+        }
         if window.focused(cx).is_none() {
             window.focus(&self.idle_focus, cx);
         }
-        if (self.open_room.is_none() || self.covers_composer())
+        if (self.open_room.is_none() || self.covers_composer() || !self.may_write())
             && self.composer.focus_handle(cx).is_focused(window)
         {
             window.focus(&self.idle_focus, cx);
         }
         self.fit_side(window);
         self.advance_viewer(window);
+        self.advance_slides(window, cx);
         self.advance_bars(window, cx);
         self.advance_marks(window);
         self.advance_sorting(window, cx);
@@ -176,12 +184,15 @@ div()
                 cx.listener(|this, _, _, cx| this.finish_selection(cx)),
             )
             .on_action(cx.listener(|this, _: &ToggleGifs, window, cx| {
-                if this.open_room.is_some() && !this.has_page() {
+                if this.open_room.is_some() && !this.has_page() && this.may_write() {
                     let composer = this.composer.clone();
                     this.gifs
                         .update(cx, |gifs, cx| gifs.toggle(composer, window, cx))
                 }
             }))
+            .on_action(
+                cx.listener(|this, _: &JumpToDate, window, cx| this.jump_to_date_here(window, cx)),
+            )
             .on_action(cx.listener(|this, _: &ToggleMembers, _, cx| this.toggle_members(cx)))
             .on_action(cx.listener(|this, _: &MarkSpaceRead, _, _| this.mark_space_read()))
             .on_action(
@@ -215,12 +226,15 @@ div()
             .children(rooms)
             .children(self.render_viewer(cx))
             .children(self.render_player_overlay(cx))
+            .children(self.render_slides(cx))
             .child(self.emoji_picker.clone())
             .children(self.render_encryption_dialog(cx))
             .children(self.render_verification(cx))
             .children(self.render_server(cx))
             .children(self.render_confirm(cx))
             .children(self.render_reason(cx))
+            .children(self.render_date(cx))
+            .children(self.render_personal_question(cx))
             .children(self.render_details(cx))
             .children(self.render_popover(window, cx))
             .children(self.render_menu(cx))

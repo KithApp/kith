@@ -108,7 +108,7 @@ impl ChatView {
     }
 }
 
-fn day_start(date: Date, zone: &TimeZone) -> Option<u64> {
+pub fn day_start(date: Date, zone: &TimeZone) -> Option<u64> {
     let millisecond = date
         .to_zoned_datetime(zone.clone())
         .ok()?

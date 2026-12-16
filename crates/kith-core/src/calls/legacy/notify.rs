@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
-use super::{Legacy, Ringing, is_direct_call};
+use super::{Legacy, Ringing, is_direct_call, signal::Signal};
 use crate::{
     Event,
     calls::{members::memberships, membership::SLOT_ID},
@@ -84,6 +84,7 @@ impl Notification {
 pub(super) struct Rang {
     event_id: String,
     declined: UnboundedSender<()>,
+    switched: Option<UnboundedSender<()>>,
 }
 
 #[derive(Deserialize)]
@@ -145,9 +146,39 @@ impl Legacy {
         if is_direct_call(room)
             && let Ok(event_id) = send_ring(room, membership).await
         {
-            self.lock().rang = Some(Rang { event_id, declined });
+            self.lock().rang = Some(Rang {
+                event_id,
+                declined,
+                switched: None,
+            });
         }
         declines
+    }
+
+    // Reports when the other person answers the ringing with a direct call, because they can't
+    // join this one. `call` then continues with theirs. Call it once after `ring_room`.
+    pub fn switches(&self) -> UnboundedReceiver<()> {
+        let (switched, switches) = mpsc::unbounded_channel();
+        if let Some(rang) = &mut self.lock().rang {
+            rang.switched = Some(switched);
+        }
+        switches
+    }
+
+    // Tells if we still wait in the call that this invite answers, or nothing if it isn't ours.
+    pub(super) fn takes_over(&self, room: &Room, event_id: &str, invite: &Signal) -> Option<bool> {
+        let mut state = self.lock();
+        let switched = state
+            .rang
+            .as_ref()
+            .filter(|rang| rang.event_id == event_id)?
+            .switched
+            .as_ref()?;
+        let waits = switched.send(()).is_ok();
+        if waits {
+            state.takeover = Some((room.room_id().to_owned(), Box::new(invite.clone())));
+        }
+        Some(waits)
     }
 
     pub(super) fn declined(&self, room: &Room, declined: &Declined) {

@@ -26,7 +26,7 @@ struct StickerGrid: View {
         if shown.isEmpty {
             Note(
                 packs == nil ? "Loading"
-                    : packs?.stickers.isEmpty == true ? "No sticker packs yet. Add one in Manage emoji."
+                    : packs?.stickers.isEmpty == true ? "No sticker packs yet. Add one in Settings, under Emoji."
                     : "No stickers match."
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

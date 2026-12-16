@@ -21,9 +21,9 @@ use matrix_sdk::{
 use matrix_sdk_ui::spaces::SpaceService;
 
 use crate::one_line;
-use crate::{AvatarChange, Error, MediaRef, avatar, encryption, room_state};
+use crate::{AvatarChange, Error, MediaRef, avatar, encryption, media, room_state};
 
-use super::{create, joined_room, levels, roles, structure};
+use super::{joined_room, levels, roles, structure};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
@@ -164,12 +164,12 @@ pub(crate) async fn save(
     let current = load(client, room_id).await?;
     let room = joined_room(client, room_id, action)?;
     let failed = |error: matrix_sdk::Error| Error::matrix(action)(&error);
-    if update.name.trim() != &*current.name {
+    if update.name.trim() != current.name.trim() {
         room.set_name(update.name.trim().to_string())
             .await
             .map_err(failed)?;
     }
-    if update.topic.trim() != &*current.topic {
+    if update.topic.trim() != current.topic.trim() {
         room.set_room_topic(update.topic.trim())
             .await
             .map_err(failed)?;
@@ -177,15 +177,17 @@ pub(crate) async fn save(
     match &update.avatar {
         AvatarChange::Keep => {}
         AvatarChange::Set(path) => {
-            let url = create::upload_avatar(client, path).await?;
+            let url = media::store_picture(client, path).await?;
             room.set_avatar_url(&url, None).await.map_err(failed)?;
         }
         AvatarChange::Remove => {
             room.remove_avatar().await.map_err(failed)?;
         }
     }
-    let spaces_changed =
-        update.access == Access::ServerMembers && update.allowed_spaces != current.allowed_spaces;
+    let spaces_changed = matches!(
+        update.access,
+        Access::ServerMembers | Access::KnockOrServerMembers
+    ) && update.allowed_spaces != current.allowed_spaces;
     if update.access != current.access || spaces_changed {
         let rule = join_rule(spaces, &room, update.access, &update.allowed_spaces).await?;
         room.privacy_settings()

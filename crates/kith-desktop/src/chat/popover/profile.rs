@@ -160,14 +160,14 @@ impl ChatView {
                                 div()
                                     .min_w_0()
                                     .truncate()
-                                    .child(format!("Sign out of {name}")),
+                                    .child(format!("Log out of {name}")),
                             )
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.close_popover(cx);
                                 this.confirm = Some(Confirm {
-                                    title: format!("Sign out of {name}?").into(),
+                                    title: format!("Log out of {name}?").into(),
                                     hint: RECOVERY_HINT,
-                                    button: "Sign out",
+                                    button: "Log out",
                                     action: ConfirmAction::SignOut,
                                 });
                             })),

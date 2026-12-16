@@ -133,12 +133,29 @@ impl Client {
         self.command(Command::Inbox(request));
     }
 
+    pub fn media_previews(&self, command: crate::MediaPreviewCommand) {
+        self.command(Command::MediaPreviews(command));
+    }
+
+    pub fn emails(&self, command: crate::EmailCommand) {
+        self.command(Command::Emails(command));
+    }
+
+    // For a copy of a list that a change didn't fit. The whole list comes again.
+    pub fn list_broken(&self, list: crate::ListKind) {
+        self.command(Command::ListBroken(list));
+    }
+
+    pub fn close_inbox(&self) {
+        self.command(Command::CloseInbox);
+    }
+
     pub fn policy(&self, command: crate::PolicyCommand) {
         self.command(Command::Policy(command));
     }
 
-    pub fn preview_link(&self, url: Arc<str>) {
-        self.command(Command::PreviewLink(url));
+    pub fn preview_link(&self, link: crate::PreviewLink) {
+        self.command(Command::PreviewLink(link));
     }
 
     pub fn save_media(&self, media: MediaRef, path: PathBuf) {

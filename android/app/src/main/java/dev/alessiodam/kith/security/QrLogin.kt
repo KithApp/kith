@@ -31,7 +31,7 @@ private fun words(step: QrLoginEvent, joins: Boolean) = when (step) {
     } else {
         Words(
             "Log in on another device",
-            "Open Kith or Element X on the new device, choose to sign in with a QR code and scan this code.",
+            "Open Kith or Element X on the new device, choose to log in with a QR code and scan this code.",
         )
     }
     QrLoginEvent.EnterCheckCode -> Words(
@@ -42,7 +42,7 @@ private fun words(step: QrLoginEvent, joins: Boolean) = when (step) {
         Words("Compare the number", "Enter these two digits on the other device.")
     is QrLoginEvent.Approve -> Words(
         "Approve in your browser",
-        "Your homeserver asks if the new device may log in. If the page wants a code, enter the one the new device shows.",
+        "Your homeserver asks if the new device may log in. If the page wants a code, enter the one the new device shows. Then continue here.",
     )
     is QrLoginEvent.UserCode -> Words(
         "Approve on the other device",

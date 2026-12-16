@@ -105,7 +105,8 @@ impl ServerPanel {
         let Some(levels) = &self.levels_page.levels else {
             return form::help("Loading the levels.");
         };
-        let editable = levels.can_edit && !self.status.busy;
+        let editable = levels.can_edit;
+        let own_level = levels.own_level;
         let defaults = [
             (
                 "Messages of any other type",
@@ -134,7 +135,10 @@ impl ServerPanel {
             .into_iter()
             .chain(events)
             .enumerate()
-            .map(|(index, entry)| self.render_level(index, entry, editable, cx))
+            .map(|(index, entry)| {
+                let editable = editable && entry.level <= own_level;
+                self.render_level(index, entry, editable, cx)
+            })
             .collect();
         let events = rows.split_off(DEFAULTS);
         let group = |title: &'static str| {
@@ -219,6 +223,10 @@ impl ServerPanel {
                             .child(event_type)
                     })),
             );
+        if !editable {
+            return row.child(level.to_string()).into_any_element();
+        }
+        let ready = !self.status.busy;
         if editing {
             return row
                 .child(
@@ -230,7 +238,7 @@ impl ServerPanel {
                     "save-event-level",
                     "Save",
                     false,
-                    editable,
+                    ready,
                     Box::new(move |this, _, cx| this.save_event_level(slot.clone(), cx)),
                     cx,
                 ))
@@ -240,7 +248,7 @@ impl ServerPanel {
             ("event-level", index),
             level.to_string(),
             false,
-            editable,
+            ready,
             Box::new(move |this, window, cx| {
                 this.edit_event_level(edit.clone(), level, window, cx)
             }),
@@ -251,7 +259,7 @@ impl ServerPanel {
                 ("default-level", index),
                 icons::CLOSE,
                 "Use the default",
-                editable,
+                ready,
                 Box::new(move |this, _, _| this.set_event_level(remove.clone(), None)),
                 cx,
             ))

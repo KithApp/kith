@@ -1,4 +1,4 @@
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 use matrix_sdk::{
     Client, Room, RoomState,
@@ -13,7 +13,7 @@ use matrix_sdk_ui::spaces::SpaceService;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{Error, Event, avatar, media};
+use crate::{Error, Event, avatar, media, own_account::OwnAccount};
 
 use super::{
     AvatarChange, OwnProfile, Presence, ProfileCommand, ProfileEvent, ProfileSupport, fields,
@@ -74,13 +74,13 @@ async fn own(
 }
 
 pub async fn apply(
-    client: Client,
+    account: OwnAccount,
     spaces: Arc<SpaceService>,
     command: ProfileCommand,
     support: ProfileSupport,
     status: OwnStatus,
-    events: UnboundedSender<Event>,
 ) {
+    let (client, events) = (account.client.clone(), account.events.clone());
     let changes_footer = matches!(
         command,
         ProfileCommand::SetName(_) | ProfileCommand::SetAvatar(_)
@@ -89,7 +89,7 @@ pub async fn apply(
         Ok(()) => {
             send(&events, ProfileEvent::Saved);
             if changes_footer {
-                avatar::send_profile(client.clone(), events.clone()).await;
+                account.announce().await;
             }
             send_own(client, support, status.choice(), events).await;
         }
@@ -115,11 +115,10 @@ async fn run(
                 .map_err(failed("change your name"))
         }
         ProfileCommand::SetAvatar(AvatarChange::Set(path)) => {
-            let bytes = tokio::fs::read(&path).await.map_err(Error::Storage)?;
+            let url = media::store_picture(client, &path).await?;
             account
-                .upload_avatar(&media::mime_type(&path), bytes)
+                .set_avatar_url(Some(&url))
                 .await
-                .map(drop)
                 .map_err(failed("change your picture"))
         }
         ProfileCommand::SetAvatar(AvatarChange::Remove) => account
@@ -194,7 +193,9 @@ async fn server_profile(
         .or_else(|| global_field(fields::DISPLAY_NAME).map(|name| name.to_string()));
     let avatar_url = match avatar {
         AvatarChange::Keep => None,
-        AvatarChange::Set(path) => Some(Some(upload(client, &path).await?)),
+        AvatarChange::Set(path) => {
+            Some(Some(media::store_picture(client, &path).await?.to_string()))
+        }
         AvatarChange::Remove => Some(global_field(fields::AVATAR_URL).map(|url| url.to_string())),
     };
     for room in rooms.iter().filter_map(|id| known_room(client, id)) {
@@ -213,16 +214,6 @@ async fn server_profile(
             .map_err(|error| Error::matrix(action)(&error))?;
     }
     Ok(())
-}
-
-async fn upload(client: &Client, path: &Path) -> Result<String, Error> {
-    let bytes = tokio::fs::read(path).await.map_err(Error::Storage)?;
-    let response = client
-        .media()
-        .upload(&media::mime_type(path), bytes, None)
-        .await
-        .map_err(|error| Error::matrix("upload the picture")(&error))?;
-    Ok(response.content_uri.to_string())
 }
 
 async fn own_member_content(room: &Room, own: &UserId) -> Option<Value> {

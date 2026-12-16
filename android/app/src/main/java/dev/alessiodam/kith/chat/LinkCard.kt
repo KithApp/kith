@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.alessiodam.kith.core.PreviewLink
 import dev.alessiodam.kith.state.LocalPreviews
 import dev.alessiodam.kith.state.Picture
 import dev.alessiodam.kith.state.Preview
@@ -25,6 +26,7 @@ import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
+import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.Text
 
@@ -32,17 +34,17 @@ private val CardWidth = 420.dp
 private const val DESCRIPTION_LINES = 3
 
 @Composable
-fun linkPreview(url: String?): Preview? {
+fun linkPreview(link: PreviewLink?): Preview? {
     val previews = LocalPreviews.current
-    if (url == null || previews == null) {
+    if (link == null || previews == null) {
         return null
     }
-    LaunchedEffect(url) { previews.load(url) }
-    return previews.get(url)
+    LaunchedEffect(link) { previews.load(link) }
+    return previews.get(link)
 }
 
 @Composable
-fun LinkCard(preview: Preview) {
+fun LinkCard(preview: Preview, onShow: () -> Unit) {
     if (preview.gif != null) {
         PreviewPicture(preview)
         return
@@ -64,7 +66,9 @@ fun LinkCard(preview: Preview) {
         preview.description?.let {
             Text(it, style = LocalType.current.label, lines = DESCRIPTION_LINES)
         }
-        if (preview.picture != null || preview.media != null) {
+        if (preview.media?.hidden == true) {
+            Button("Show picture", onShow)
+        } else if (preview.picture != null || preview.media != null) {
             PreviewPicture(preview)
         }
     }
@@ -88,7 +92,7 @@ private fun PreviewPicture(preview: Preview) {
                     .clip(Shapes.Small)
                     .messageTap(onTap = open)
                     .semantics { contentDescription = label },
-                fits = true,
+                filling = Filling.Whole,
             )
         } else if (media != null) {
             RemotePicture(media, true, width, ratio, label, open)

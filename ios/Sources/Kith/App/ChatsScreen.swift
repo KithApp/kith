@@ -11,7 +11,7 @@ struct ChatsScreen: View {
             Panes(open: state.chat != nil, onClose: { state.closeRoom() }) {
                 RoomsScreen(state: state)
             } empty: {
-                PageIntro(title: "No room is open", hint: "Pick a room or a person on the left.")
+                PageIntro(title: "Welcome to Kith", hint: emptyHint)
             } above: {
                 if let chat = state.chat ?? lastChat {
                     ChatScreen(state: state, chat: chat).id(ObjectIdentifier(chat))
@@ -24,6 +24,16 @@ struct ChatsScreen: View {
         .onChange(of: state.chat.map(ObjectIdentifier.init)) { _, _ in
             if let chat = state.chat { lastChat = chat }
         }
+    }
+
+    private var emptyHint: String {
+        let view = state.rooms.view
+        guard view.navigation.sidebar.isEmpty else { return "Pick a room on the left, or start something new." }
+        guard let space = view.space else {
+            return "You are not in any rooms yet. Join one, message someone, or create a space."
+        }
+        return state.may(\.manageRooms, in: space)
+            ? "This space has no rooms yet. Create one to get started." : "This space has no rooms yet."
     }
 
     @ViewBuilder private func shown(_ page: Page) -> some View {

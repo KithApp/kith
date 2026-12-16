@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import dev.alessiodam.kith.theme.Palette
@@ -23,6 +25,8 @@ fun ListPane(
     onBack: () -> Unit,
     detail: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    titleFills: Boolean = true,
+    list: LazyListState = rememberLazyListState(),
     top: @Composable ColumnScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
@@ -37,11 +41,13 @@ fun ListPane(
             detail = detail,
             background = Palette.Surface,
             back = onBack,
+            titleFills = titleFills,
             actions = actions,
         )
         top()
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = list,
             contentPadding = PaddingValues(
                 start = Sizes.Gap,
                 end = Sizes.Gap,

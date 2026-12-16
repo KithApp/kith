@@ -1,8 +1,8 @@
 use std::{path::PathBuf, sync::Arc};
 
 use gpui::{
-    AnyElement, BorrowAppContext, Context, Pixels, Point, SharedString, Window, div, prelude::*,
-    px, rgb,
+    AnyElement, App, BorrowAppContext, Context, Pixels, Point, SharedString, Window, div,
+    prelude::*, px, rgb,
 };
 use kith_core::{Transfer, TransferCommand};
 
@@ -20,7 +20,7 @@ use super::{
     invites::Page,
     menu::{Entry, Item, MenuAction},
     navigation::RailPlace,
-    timeline::{self, Row},
+    timeline::{self, Above, Cards, Row, Start},
 };
 
 const PADDING: f32 = 20.0;
@@ -57,52 +57,74 @@ impl ChatView {
                 self.call
                     .update(cx, |call, cx| call.show_chat(&room_id, cx));
             }
+            self.cards_end_albums(cx);
             self.list_state.remeasure();
         }
         cx.notify();
     }
 
-    pub(super) fn transfers_after(
-        &self,
-        rows: &[Row],
-        index: usize,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
-        let Some(user_id) = self
-            .open_room
-            .as_ref()
-            .and_then(|room| room.direct_user.clone())
-        else {
-            return Vec::new();
-        };
-        let Some(sent) = timeline::sent_at(&rows[index]) else {
-            return Vec::new();
-        };
-        let first = rows[..index]
-            .iter()
-            .all(|row| timeline::sent_at(row).is_none());
-        let from = if first && self.reached_start { 0 } else { sent };
-        let next = rows[index + 1..].iter().find_map(timeline::sent_at);
-        let found = cx
-            .global::<Transfers>()
-            .between(&user_id, from, next.unwrap_or(u64::MAX));
-        self.render_transfers(&found, cx)
+    pub(super) fn cards<'a>(&'a self, cx: &'a App) -> Option<Cards<'a>> {
+        let user_id = self.open_room.as_ref()?.direct_user.as_deref()?;
+        let transfers = cx.global::<Transfers>();
+        transfers.with(user_id).next()?;
+        Some(Cards {
+            transfers,
+            own_id: &self.user_id,
+            user_id,
+            zone: &self.zone,
+            reached_start: self.reached_start,
+        })
+    }
+
+    pub(super) fn transfers_after(&self, index: usize, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let found = self.cards(cx).map(|cards| {
+            let above = timeline::above(&self.rows[index..], 1, None);
+            let found = cards.after(&self.rows, index);
+            cards.starts(above, found)
+        });
+        self.render_transfers(found.unwrap_or_default(), cx)
     }
 
     pub(super) fn all_transfers(&self, user_id: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let found: Vec<Transfer> = cx.global::<Transfers>().with(user_id).cloned().collect();
-        self.render_transfers(&found, cx)
+        let transfers = cx.global::<Transfers>();
+        let cards = Cards {
+            transfers,
+            own_id: &self.user_id,
+            user_id,
+            zone: &self.zone,
+            reached_start: true,
+        };
+        let found = cards.starts(Above::Nothing, transfers.with(user_id));
+        self.render_transfers(found, cx)
     }
 
-    fn render_transfers(&self, found: &[Transfer], cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn cards_end_albums(&mut self, cx: &App) {
+        let parts = self.cards(cx).map(|cards| cards.album_parts(&self.rows));
+        for row in &mut self.rows {
+            if let Row::Message(row) = row {
+                row.album = row.sent_album;
+            }
+        }
+        for (index, part) in parts.into_iter().flatten() {
+            if let Some(Row::Message(row)) = self.rows.get_mut(index) {
+                row.album = part;
+            }
+        }
+    }
+
+    fn render_transfers(
+        &self,
+        found: Vec<(Transfer, Start)>,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let clock_24h = cx.global::<Settings>().clock_24h;
         found
             .iter()
-            .map(|transfer| {
+            .map(|(transfer, start)| {
                 let (own, other) = self.people_of(transfer, cx);
                 let sender = if transfer.incoming { &other } else { &own };
                 let time = timeline::time_label(transfer.at_ms, &self.zone, clock_24h);
-                transfers::render(transfer, sender, &other.name, time, cx)
+                transfers::render(transfer, sender, &other.name, time, *start, cx)
             })
             .collect()
     }
@@ -145,16 +167,13 @@ impl ChatView {
     pub fn show_devices(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.switch_place(RailPlace::Direct, false, window, cx);
         self.close_room();
-        self.page = Some(Page::Devices);
+        self.show_page(Some(Page::Devices));
         cx.notify();
     }
 
-    pub fn send_to_devices(&self, paths: &[PathBuf], cx: &Context<Self>) {
-        for path in paths {
-            if let Some(user_id) = people::own_id(cx) {
-                let path = path.clone();
-                self.transfer(TransferCommand::Send { user_id, path });
-            }
+    pub fn send_to_devices(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        if let Some(user_id) = people::own_id(cx) {
+            self.send_directly(user_id, paths.to_vec(), cx);
         }
     }
 
@@ -196,7 +215,7 @@ impl ChatView {
                     .child(
                         button("send-to-devices", "Send a file", ButtonKind::Primary).on_click(
                             cx.listener(move |this, _, _, cx| {
-                                transfers::send(this.client.clone(), own_id.clone(), cx);
+                                this.pick_to_send(own_id.clone(), cx);
                             }),
                         ),
                     ),

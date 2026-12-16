@@ -88,16 +88,16 @@ private fun photoAddress(context: Context): Uri {
 fun AddSheet(
     pickers: Pickers,
     onDirect: (() -> Unit)?,
-    onPoll: () -> Unit,
+    onPoll: (() -> Unit)?,
     onLocation: () -> Unit,
     onClosed: () -> Unit,
 ) {
     Sheet(onClosed) { sheet ->
+        onDirect?.let { MenuRow(Icons.Forward, "Send directly", { sheet.close(it) }) }
+        MenuRow(Icons.File, "Upload a file", { sheet.close(pickers.files) })
         MenuRow(Icons.Image, "Photos and videos", { sheet.close(pickers.photos) })
-        MenuRow(Icons.File, "Files", { sheet.close(pickers.files) })
-        onDirect?.let { MenuRow(Icons.Send, "Send directly", { sheet.close(it) }) }
         MenuRow(Icons.ImagePlus, "Take a photo", { sheet.close(pickers.camera) })
-        MenuRow(Icons.Poll, "Start a poll", { sheet.step(onPoll) }, opens = true)
+        onPoll?.let { MenuRow(Icons.Poll, "Start a poll", { sheet.step(it) }, opens = true) }
         MenuRow(Icons.MapMarker, "Share a location", { sheet.step(onLocation) }, opens = true)
     }
 }

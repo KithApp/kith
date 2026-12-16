@@ -2,8 +2,6 @@ package dev.alessiodam.kith.settings
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.theme.LocalType
@@ -19,7 +17,7 @@ private const val LOUDEST = 200f
 
 @Composable
 fun VoicePage(state: AppState, back: () -> Unit) = SettingsPage(
-    "Voice",
+    "Voice and video",
     "Your phone picks the microphone and the speaker. You can switch the sound output during a call.",
     back,
 ) {
@@ -41,7 +39,7 @@ fun VoicePage(state: AppState, back: () -> Unit) = SettingsPage(
                 state.preferences.change { it.copy(noiseSuppression = on) }
                 apply()
             },
-            detail = "Filters out fans, keyboards and other background noise.",
+            detail = "Takes background noise out of your microphone in calls.",
         )
     }
 }

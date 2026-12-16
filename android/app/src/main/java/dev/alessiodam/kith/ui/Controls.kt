@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -89,6 +90,15 @@ fun CheckMark(checked: Boolean) {
     )
 }
 
+fun SemanticsPropertyReceiver.position(label: String, value: Float, onMove: (Float) -> Unit) {
+    contentDescription = label
+    progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
+    setProgress { target ->
+        onMove(target.coerceIn(0f, 1f))
+        true
+    }
+}
+
 @Composable
 fun Slider(
     value: Float,
@@ -104,12 +114,9 @@ fun Slider(
             .fillMaxWidth()
             .height(Sizes.Row)
             .semantics {
-                contentDescription = label
-                progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
-                setProgress { target ->
-                    change(target.coerceIn(0f, 1f))
+                position(label, value) {
+                    change(it)
                     settled()
-                    true
                 }
             }
             .pointerInput(Unit) {

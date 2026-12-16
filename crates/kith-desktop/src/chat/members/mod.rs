@@ -104,8 +104,6 @@ impl ChatView {
             return;
         }
         self.crowd.update(&listing);
-        self.can_redact = listing.can_redact;
-        self.set_can_mention_room(listing.can_mention_room);
         self.roster.people = listing.members.into_iter().map(Person::new).collect();
         self.roster.index = self
             .roster
@@ -218,7 +216,6 @@ impl ChatView {
     pub fn load_members(&mut self, room_id: Arc<str>) {
         self.roster.clear();
         self.crowd = Crowd::default();
-        self.can_redact = false;
         self.client.load_members(room_id);
     }
 }

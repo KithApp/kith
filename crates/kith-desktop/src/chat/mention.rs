@@ -41,7 +41,6 @@ impl MentionItem {
 #[derive(Default)]
 pub struct MentionState {
     drafted: Vec<Mention>,
-    can_mention_room: bool,
     requested: Option<Arc<str>>,
 }
 
@@ -63,7 +62,7 @@ impl ChatView {
                 self.roster.members().chain(self.crowd.suggestions()),
                 &self.user_id,
                 &nicknames,
-                self.mention.can_mention_room,
+                self.may_here(|rights| rights.mention_room),
             )
         } else {
             let current = self.open_room.as_ref().map(|room| &*room.id);
@@ -87,10 +86,6 @@ impl ChatView {
             self.mention.requested = Some(room.id.clone());
             self.client.load_members(room.id.clone());
         }
-    }
-
-    pub fn set_can_mention_room(&mut self, can_mention_room: bool) {
-        self.mention.can_mention_room = can_mention_room;
     }
 
     pub fn insert_mention(

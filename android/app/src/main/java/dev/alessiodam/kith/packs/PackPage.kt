@@ -134,7 +134,11 @@ fun PackPage(state: AppState, pack: ManagedPack, back: () -> Unit) {
             }
             if (shown.isEmpty()) {
                 item("empty", whole) {
-                    Note(if (pack.entries.isEmpty()) "No emoji yet." else "No emoji match.")
+                    Note(when {
+                    pack.entries.isNotEmpty() -> "No emoji match."
+                    pack.editable -> "No emoji yet. Tap Add images."
+                    else -> "This pack is empty."
+                })
                 }
             }
             items(shown, { it.shortcode }, contentType = { "emoji" }) { entry ->
@@ -189,7 +193,7 @@ private fun PackHead(state: AppState, pack: ManagedPack) {
             val change = Modifier
                 .clip(Shapes.Small)
                 .clickable(role = Role.Button, onClick = picture)
-                .semantics { contentDescription = "Change the picture of the pack" }
+                .semantics { contentDescription = "Change picture" }
             PackPicture(pack, Sizes.AvatarCard, if (pack.editable) change else Modifier)
             Column {
                 Text(packName(pack), style = LocalType.current.title, lines = 2)
@@ -228,11 +232,11 @@ private fun PickingBar(
         .background(Palette.Field),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    IconButton(Icons.Close, "Stop picking", onClear)
+    IconButton(Icons.Close, "Clear the selection", onClear)
     Line("$count selected", Modifier.weight(1f))
-    IconButton(Icons.Copy, "Copy", { onCopy(false) })
+    IconButton(Icons.Copy, "Copy to", { onCopy(false) })
     if (editable) {
-        IconButton(Icons.FolderMove, "Move", { onCopy(true) })
+        IconButton(Icons.FolderMove, "Move to", { onCopy(true) })
         IconButton(Icons.Delete, "Delete", onDelete, color = Palette.Error)
     }
 }

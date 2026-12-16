@@ -108,15 +108,28 @@ impl Client {
     pub fn upload(
         &self,
         source: UploadSource,
+        personal_data: Option<crate::PersonalDataChoice>,
         caption: Option<String>,
         mentions: Vec<crate::Mention>,
         details: Option<MediaDetails>,
     ) {
         self.command(Command::Upload {
             source,
+            personal_data,
             caption,
             mentions,
             details,
+        });
+    }
+
+    pub fn upload_files(
+        &self,
+        files: Vec<crate::PickedFile>,
+        personal_data: Option<crate::PersonalDataChoice>,
+    ) {
+        self.command(Command::UploadFiles {
+            files,
+            personal_data,
         });
     }
 

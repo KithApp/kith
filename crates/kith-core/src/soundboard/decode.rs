@@ -6,8 +6,8 @@ use symphonia::core::{
         AudioCodecParameters, AudioDecoder, AudioDecoderOptions, well_known::CODEC_ID_OPUS,
     },
     errors::Error as DecodeError,
-    formats::{FormatOptions, FormatReader, TrackType, probe::Hint},
-    io::MediaSourceStream,
+    formats::{FormatOptions, TrackType, probe::Hint},
+    io::{MediaSource, MediaSourceStream},
     meta::MetadataOptions,
     packet::Packet,
 };
@@ -76,7 +76,29 @@ impl Decoder {
 }
 
 pub fn decode(bytes: Vec<u8>, longest_seconds: usize) -> Result<Vec<i16>, Unplayable> {
-    let source = MediaSourceStream::new(Box::new(Cursor::new(bytes)), Default::default());
+    let (mut rate, mut stereo) = (SAMPLE_RATE, Vec::new());
+    stream(
+        Box::new(Cursor::new(bytes)),
+        longest_seconds,
+        |known, frames| {
+            rate = known;
+            stereo.extend(frames);
+            Ok(())
+        },
+    )?;
+    let samples = resample(&stereo, rate);
+    if samples.is_empty() {
+        return Err(Unplayable::Unknown);
+    }
+    Ok(samples)
+}
+
+pub fn stream(
+    source: Box<dyn MediaSource>,
+    longest_seconds: usize,
+    mut sink: impl FnMut(u32, &mut dyn Iterator<Item = i16>) -> Result<(), Unplayable>,
+) -> Result<(), Unplayable> {
+    let source = MediaSourceStream::new(source, Default::default());
     let mut format = symphonia::default::get_probe()
         .probe(
             &Hint::new(),
@@ -95,22 +117,8 @@ pub fn decode(bytes: Vec<u8>, longest_seconds: usize) -> Result<Vec<i16>, Unplay
         .and_then(|parameters| parameters.audio())
         .and_then(Decoder::new)
         .ok_or(Unplayable::Unknown)?;
-    let (rate, stereo) = read(format.as_mut(), track_id, &mut decoder, longest_seconds)?;
-    let samples = resample(&stereo, rate);
-    if samples.is_empty() {
-        return Err(Unplayable::Unknown);
-    }
-    Ok(samples)
-}
-
-fn read(
-    format: &mut dyn FormatReader,
-    track_id: u32,
-    decoder: &mut Decoder,
-    longest_seconds: usize,
-) -> Result<(u32, Vec<i16>), Unplayable> {
-    let mut stereo = Vec::new();
     let mut known_rate = None;
+    let mut frames = 0;
     while let Ok(Some(packet)) = format.next_packet() {
         if packet.track_id != track_id {
             continue;
@@ -129,17 +137,19 @@ fn read(
         {
             return Err(Unplayable::Unknown);
         }
-        let right = usize::from(channels > 1);
-        stereo.extend(
-            samples
-                .chunks_exact(channels)
-                .flat_map(|frame| [frame[0], frame[right]]),
-        );
-        if stereo.len() > longest_seconds * rate as usize * CHANNELS {
+        frames += samples.len() / channels;
+        if frames > longest_seconds * rate as usize {
             return Err(Unplayable::TooLong);
         }
+        let right = usize::from(channels > 1);
+        sink(
+            rate,
+            &mut samples
+                .chunks_exact(channels)
+                .flat_map(|frame| [frame[0], frame[right]]),
+        )?;
     }
-    Ok((known_rate.ok_or(Unplayable::Unknown)?, stereo))
+    known_rate.map(drop).ok_or(Unplayable::Unknown)
 }
 
 fn resample(stereo: &[i16], rate: u32) -> Vec<i16> {

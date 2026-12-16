@@ -16,6 +16,7 @@ use draft::Drafts;
 
 pub use draft::SoundDraft;
 
+pub(crate) use packs::WRITTEN_EVENT as PACK_EVENT;
 pub(crate) use play::{Files, Limits, PlayMessage, TOPICS, load};
 
 pub(crate) const MAX_BYTES: usize = 1024 * 1024;

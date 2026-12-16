@@ -19,7 +19,7 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::{Event, device_messages};
+use crate::{Event, PersonalDataChoice, device_messages};
 use actor::{Actor, Message};
 use signal::{EVENT_TYPE, Signal};
 
@@ -52,8 +52,15 @@ pub enum TransferStage {
 
 #[derive(Debug)]
 pub enum TransferCommand {
-    Send { user_id: Arc<str>, path: PathBuf },
-    Accept { id: Arc<str>, path: PathBuf },
+    Send {
+        user_id: Arc<str>,
+        path: PathBuf,
+        personal_data: Option<PersonalDataChoice>,
+    },
+    Accept {
+        id: Arc<str>,
+        path: PathBuf,
+    },
     End(Arc<str>),
     Forget(Arc<str>),
     CheckRelay,

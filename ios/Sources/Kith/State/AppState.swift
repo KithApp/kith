@@ -16,6 +16,7 @@ enum Screen {
     }
 }
 
+private let noFeatures = ServerFeatures(jumpToDate: false, loginCodes: false, policyServers: false)
 private let syncTime = Duration.milliseconds(1500)
 
 @MainActor @Observable
@@ -44,6 +45,8 @@ final class AppState {
     var card: PreviewAnswer?
     var page: Page?
     var rules: NotificationRules?
+    var mediaPreviews = standardPreviews
+    var features = noFeatures
     var advanced: Advanced?
     var settings: SettingsModel
     private(set) var manage: ManageModel?
@@ -78,6 +81,8 @@ final class AppState {
         previews = PreviewsModel(client, preferences) { [weak self] in
             self?.chat?.room.encrypted == true
         }
+        let sounds = MuteSoundPlayer()
+        call.onChoice = { [preferences] in if preferences.now.muteSounds { sounds.play($0) } }
         events = AppEvents(self)
     }
 
@@ -168,7 +173,19 @@ final class AppState {
         self.before = nil
     }
 
+    func switchAccount(_ id: String) {
+        page = nil
+        if chat != nil { closeRoom() }
+        client.switchAccount(id: id)
+    }
+
+    func openSettings(_ section: SettingsSection? = nil) {
+        settings.section = section
+        page = .settings
+    }
+
     func clearCache() {
+        player.stop()
         files.close()
         Task {
             await Task.detached {
@@ -193,15 +210,26 @@ final class AppState {
         auth = nil
     }
 
+    func loadFailedPictures() {
+        avatars.forgetFailed()
+        emoji.images.forgetFailed()
+        gifs.previews.forgetFailed()
+        pictures.forgetFailed()
+    }
+
     func pause() {
         chat?.storeDrafts()
         chat?.setActive(false)
+        inbox.pause()
+        settings.loginCode = nil
         call.appShown(false)
         client.profile(command: .pausePresence(value: true))
     }
 
     func resume() {
+        loadFailedPictures()
         chat?.setActive(true)
+        inbox.resume()
         call.appShown(true)
         client.profile(command: .pausePresence(value: false))
     }
@@ -209,6 +237,9 @@ final class AppState {
     func chatOf(_ roomId: String) -> ChatModel? { chat?.room.id == roomId ? chat : nil }
 
     func leave(userId: String = "") {
+        player.stop()
+        chat?.discardVoice()
+        files.forget()
         chat = nil
         auth = nil
         locked = false
@@ -217,6 +248,8 @@ final class AppState {
         page = nil
         manage = nil
         rules = nil
+        mediaPreviews = standardPreviews
+        features = noFeatures
         transfers.reset()
         call.elsewhere = nil
         keepScreenOn()

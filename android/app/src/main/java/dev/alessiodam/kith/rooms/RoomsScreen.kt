@@ -103,11 +103,11 @@ private fun SidebarHeader(view: RoomsView, actions: RoomsActions) {
         background = Palette.Surface,
         onTitle = if (inSpace) actions.spaceMenu else null,
     ) {
-        IconButton(Icons.Search, "Go to a room or person", actions.switcher)
+        IconButton(Icons.Search, "Find a room or person", actions.switcher)
         if (inSpace) {
             IconButton(Icons.More, "Space menu", actions.spaceMenu)
         } else {
-            IconButton(Icons.Add, "New message", actions.newMessage)
+            IconButton(Icons.Add, "Join a room or message someone", actions.newMessage)
         }
     }
 }

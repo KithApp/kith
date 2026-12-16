@@ -38,19 +38,21 @@ import dev.alessiodam.kith.ui.Panes
 import dev.alessiodam.kith.ui.SectionLabel
 
 enum class Section(val group: String, val label: String, val icon: Icon) {
-    Profile("You", "Profile", Icons.Account),
-    Accounts("You", "Accounts", Icons.Members),
-    Account("You", "Login and contact", Icons.Email),
-    Sessions("You", "Sessions", Icons.Device),
-    Encryption("You", "Encryption", Icons.ShieldLock),
-    Identity("You", "Being found", Icons.Search),
-    BlockLists("You", "Block lists", Icons.Ban),
-    Privacy("App", "Privacy", Icons.EyeOff),
+    Accounts("Account", "Accounts", Icons.Members),
+    Profile("Account", "Profile", Icons.Account),
+    Account("Account", "Login and contact", Icons.Email),
+    Privacy("Account", "Privacy", Icons.EyeOff),
+    Encryption("Account", "Encryption", Icons.ShieldLock),
+    Sessions("Account", "Sessions", Icons.Device),
+    Identity("Account", "Being found", Icons.Search),
+    BlockLists("Account", "Block lists", Icons.Ban),
+    Homeserver("Account", "Homeserver", Icons.Compass),
     Appearance("App", "Appearance", Icons.Image),
-    Voice("App", "Voice", Icons.Microphone),
+    Customization("App", "Customization", Icons.Edit),
     Notifications("App", "Notifications", Icons.BellOutline),
-    Emoji("App", "Emoji", Icons.Emoji),
+    Voice("App", "Voice and video", Icons.Microphone),
     Gifs("App", "GIFs", Icons.Star),
+    Emoji("App", "Emoji", Icons.Emoji),
     Advanced("App", "Advanced", Icons.Settings),
     About("App", "About", Icons.Source),
 }
@@ -59,6 +61,10 @@ enum class Section(val group: String, val label: String, val icon: Icon) {
 fun SettingsScreen(state: AppState, opened: Section?, onBack: () -> Unit) {
     var section by rememberSaveable { mutableStateOf(opened) }
     var last by rememberSaveable { mutableStateOf(Section.Profile) }
+    if (!state.settings.isAdmin) {
+        section = section.takeIf { it != Section.Homeserver }
+        last = last.takeIf { it != Section.Homeserver } ?: Section.Profile
+    }
     section?.let { last = it }
     LaunchedEffect(Unit) {
         val client = state.client
@@ -73,12 +79,17 @@ fun SettingsScreen(state: AppState, opened: Section?, onBack: () -> Unit) {
         section != null,
         { section = null },
         below = { SectionList(state, onBack) { section = it } },
-        empty = { SectionPage(state, last, onBack) },
-    ) { SectionPage(state, last) { section = null } }
+        empty = { SectionPage(state, last, { section = it }, onBack) },
+    ) { SectionPage(state, last, { section = it }) { section = null } }
 }
 
 @Composable
-private fun SectionPage(state: AppState, section: Section, back: () -> Unit) = when (section) {
+private fun SectionPage(
+    state: AppState,
+    section: Section,
+    open: (Section) -> Unit,
+    back: () -> Unit,
+) = when (section) {
     Section.Profile -> ProfilePage(state, back)
     Section.Accounts -> AccountsPage(state, back)
     Section.Account -> AccountPage(state, back)
@@ -88,10 +99,12 @@ private fun SectionPage(state: AppState, section: Section, back: () -> Unit) = w
     Section.BlockLists -> BlockListsPage(state, back)
     Section.Privacy -> PrivacyPage(state, back)
     Section.Appearance -> AppearancePage(state, back)
+    Section.Customization -> CustomizationPage(state, back)
     Section.Voice -> VoicePage(state, back)
-    Section.Notifications -> NotificationsPage(state, back)
+    Section.Notifications -> NotificationsPage(state, { open(Section.Account) }, back)
     Section.Emoji -> PacksPage(state, null, back)
     Section.Gifs -> GifsPage(state, back)
+    Section.Homeserver -> HomeserverPage(state, back)
     Section.Advanced -> AdvancedPage(state, back)
     Section.About -> AboutPage(state, back)
 }
@@ -124,20 +137,22 @@ private fun SectionList(state: AppState, onBack: () -> Unit, onOpen: (Section) -
                             around = Palette.Surface,
                         )
                     },
-                ) { Glyph(Icons.Edit, label = "Change your status") }
+                ) { Glyph(Icons.Edit, label = "Set a status") }
             }
-            Section.entries.groupBy { it.group }.forEach { (group, sections) ->
+            val shown = Section.entries.filter { it != Section.Homeserver || state.settings.isAdmin }
+            shown.groupBy { it.group }.forEach { (group, sections) ->
                 SectionLabel(group)
                 sections.forEach { section ->
                     MenuRow(section.icon, section.label, { onOpen(section) }, opens = true)
                 }
             }
             Box(Modifier.padding(top = Sizes.Gap)) {
-                MenuRow(Icons.LogOut, "Sign out", {
+                val name = state.rooms.view.own?.name.orEmpty()
+                MenuRow(Icons.LogOut, "Log out of $name", {
                     state.overlay = Overlay.Confirm(
-                        "Sign out?",
-                        "Sign out",
-                        "Make sure you have your recovery key or another device, or you lose your encrypted messages.",
+                        "Log out of $name?",
+                        "Log out",
+                        "Set up recovery first if you have not, or you may lose access to your encrypted messages on this phone.",
                         danger = true,
                     ) { state.client.logout() }
                 }, danger = true)

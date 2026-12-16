@@ -25,7 +25,6 @@ fun AppState.profileEvent(event: ProfileEvent) {
         is ProfileEvent.Saved -> client.profile(ProfileCommand.LoadOwn)
         is ProfileEvent.Card -> people.cardLoaded(event.value)
         is ProfileEvent.Failed -> failed(event.value)
-        else -> Unit
     }
 }
 

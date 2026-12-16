@@ -14,11 +14,6 @@ struct Passage: Equatable {
     let firstSecret: Int
     let nicknames: [String: String]
 
-    var emoticons: [MediaRef] {
-        var seen = Set<String>()
-        return spans.compactMap(\.emoticon).filter { seen.insert($0.key).inserted }
-    }
-
     func pieces(_ revealed: Set<Int>, size: CGFloat, folded: Bool) -> [Piece] {
         if let code, !spans.contains(where: { $0.style.spoiler || $0.emoticon != nil }) {
             return [.text(colored(code, size: size, folded: folded))]

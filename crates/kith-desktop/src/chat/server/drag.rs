@@ -183,12 +183,16 @@ impl ChatView {
                 .enabled(category != current),
             )
         };
-        let mut entries = vec![item(&space_id, "No category".into())];
+        let mut entries = Vec::new();
+        if self.may_manage(&space_id) {
+            entries.push(item(&space_id, "No category".into()));
+        }
         entries.extend(
             self.channels
                 .iter()
                 .filter(|channel| channel.kind == ChannelKind::Category)
                 .filter(|channel| !inside.contains(&*channel.id))
+                .filter(|channel| self.may_manage(&channel.id))
                 .map(|channel| item(&channel.id, path(&self.channels, channel).into())),
         );
         self.open_menu(position, entries, window, cx);

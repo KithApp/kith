@@ -260,7 +260,7 @@ impl GifBrowser {
                 (None, true) => "Loading".into(),
                 (None, false) => "No GIFs found.".into(),
             },
-            _ if !self.query.is_empty() || !self.active_tags.is_empty() || self.untagged => {
+            _ if !self.query.is_empty() || self.active_tag.is_some() || self.untagged => {
                 "No GIFs match.".into()
             }
             View::Favorites => "No favorite GIFs yet. Star a GIF to add it here.".into(),

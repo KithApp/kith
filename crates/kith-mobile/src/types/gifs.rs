@@ -62,7 +62,7 @@ choice! {
         SetTagHidden { tag: String, hidden: bool },
         SetTileSize(value: u16),
         SetKlipyKey(value: Option<String>),
-        LoadEmbed(value: String),
+        LoadEmbed(value: PreviewLink),
         ClearRecent,
         DeleteAll,
         Send { gif: Gif, query: String, thread_id: Option<String> },
@@ -81,7 +81,7 @@ choice! {
         Categories(value: Vec<KlipyCategory>),
         Suggestions { id: u64, suggestions: Vec<String> },
         Preview { src: String, bytes: Option<Vec<u8>> },
-        Embed { url: String, embed: Option<Embed> },
+        Embed { link: PreviewLink, embed: Option<Embed> },
         ImportProgress { done: u32, total: u32 },
         Imported(value: ImportAnswer),
     }

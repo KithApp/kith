@@ -1,5 +1,7 @@
+mod address;
 mod notify;
 mod peer;
+mod relay;
 mod run;
 mod signal;
 mod video;
@@ -11,6 +13,7 @@ use std::{
 
 use matrix_sdk::{
     Client, Room,
+    deserialized_responses::EncryptionInfo,
     event_handler::EventHandlerDropGuard,
     ruma::{OwnedRoomId, UserId, events::AnySyncMessageLikeEvent, serde::Raw},
 };
@@ -25,15 +28,21 @@ use super::{
     members::{live_member, memberships},
 };
 use crate::{Error, Event, MediaRef, clock::now_ms, profile::OwnStatus};
+pub(crate) use address::is_public;
 use notify::{Declined, Notification, Rang};
-pub(crate) use peer::{ice_servers, offers_hiding, offers_relay, set_hides_address};
+pub(crate) use peer::set_hides_address;
+pub(crate) use relay::{Note, Relays, ice_servers, offers_relay};
 pub(crate) use run::random_id;
-use run::{Start, run};
+use run::{Opening, Start, run};
 use signal::{Body, EVENT_PREFIX, Party, Signal};
 
 const DECLINE: &str = "decline the call";
 const YIELDING_PREFIX: &str = "kith";
 const ONE_TO_ONE_MEMBERS: u64 = 2;
+pub(super) const NOT_MUTED: Sound = (false, false);
+
+// Muted and deafened.
+pub(super) type Sound = (bool, bool);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IncomingCall {
@@ -78,8 +87,9 @@ struct State {
     ringing: Option<Ringing>,
     settled: Option<(OwnedRoomId, u64)>,
     active: Option<Active>,
-    takeover: Option<Box<Signal>>,
+    takeover: Option<(OwnedRoomId, Box<Signal>)>,
     rang: Option<Rang>,
+    answered: Option<(OwnedRoomId, String)>,
 }
 
 #[derive(Clone)]
@@ -93,7 +103,7 @@ fn is_direct(room: &Room) -> bool {
     room.direct_targets_length() > 0
 }
 
-pub(super) fn is_direct_call(room: &Room) -> bool {
+pub(crate) fn is_direct_call(room: &Room) -> bool {
     is_direct(room)
         && room.joined_members_count() <= ONE_TO_ONE_MEMBERS
         && room.active_members_count() == ONE_TO_ONE_MEMBERS
@@ -111,15 +121,18 @@ impl Legacy {
             events,
         };
         let handler = legacy.clone();
-        let handle =
-            client.add_event_handler(move |event: Raw<AnySyncMessageLikeEvent>, room: Room| {
+        let handle = client.add_event_handler(
+            move |event: Raw<AnySyncMessageLikeEvent>,
+                  room: Room,
+                  encryption: Option<EncryptionInfo>| {
                 let legacy = handler.clone();
-                async move { legacy.event(event, room).await }
-            });
+                async move { legacy.event(event, room, encryption.is_some()).await }
+            },
+        );
         (legacy, client.event_handler_drop_guard(handle))
     }
 
-    pub async fn event(&self, event: Raw<AnySyncMessageLikeEvent>, room: Room) {
+    pub async fn event(&self, event: Raw<AnySyncMessageLikeEvent>, room: Room, encrypted: bool) {
         let json = event.json().get();
         let Ok(Some(event_type)) = event.get_field::<&str>("type") else {
             return;
@@ -129,7 +142,7 @@ impl Legacy {
         } else if let Some(declined) = Declined::parse(event_type, json) {
             self.declined(&room, &declined);
         } else if event_type.starts_with(EVENT_PREFIX)
-            && let Some(signal) = Signal::parse(json)
+            && let Some(signal) = Signal::parse(json, encrypted)
         {
             self.receive(room, signal).await;
         }
@@ -178,6 +191,14 @@ impl Legacy {
         let Ok(user_id) = UserId::parse(&invite.sender) else {
             return;
         };
+        if let Some(event_id) = &invite.instead_of
+            && let Some(waits) = self.takes_over(&room, event_id, &invite)
+        {
+            if !waits {
+                self.reject(&room, &invite).await;
+            }
+            return;
+        }
         let keeps_own = {
             let state = self.lock();
             state
@@ -195,11 +216,11 @@ impl Legacy {
             if let Some(active) = &state.active {
                 let _ = active.signals.send(Signal {
                     call_id: active.call_id.clone(),
-                    body: Body::Hangup,
+                    body: Body::Hangup(None),
                     ..invite.clone()
                 });
             }
-            state.takeover = Some(Box::new(invite));
+            state.takeover = Some((room.room_id().to_owned(), Box::new(invite)));
             return;
         }
         let video = invite.has_video();
@@ -268,6 +289,13 @@ impl Legacy {
         let id = ringing.id().to_owned();
         {
             let mut state = self.lock();
+            if let (Some(known), Caller::Legacy(again)) = (&mut state.ringing, &ringing.caller)
+                && let Caller::Legacy(invite) = &mut known.caller
+                && invite.call_id == again.call_id
+                && invite.sender == again.sender
+            {
+                invite.relay.wanted |= again.relay.wanted;
+            }
             let heard = state
                 .ringing
                 .as_ref()
@@ -303,6 +331,12 @@ impl Legacy {
             .is_some_and(|ringing| ringing.room.room_id().as_str() == room_id)
     }
 
+    pub(super) fn joined(&self, room_id: &str) {
+        if self.rings_in(room_id) {
+            self.settle();
+        }
+    }
+
     fn settle(&self) -> Option<Ringing> {
         let mut state = self.lock();
         let ringing = state.ringing.take()?;
@@ -317,10 +351,11 @@ impl Legacy {
         };
         let invite = match caller {
             Caller::Legacy(invite) => invite,
-            Caller::Rtc(_) => {
+            Caller::Rtc(event_id) => {
+                self.lock().answered = Some((room.room_id().to_owned(), event_id));
                 return Some(Call::start(
                     room,
-                    Arrival::Alone,
+                    Arrival::Answering,
                     previous,
                     self.clone(),
                     &self.events,
@@ -334,7 +369,7 @@ impl Legacy {
                 previous.finish().await;
             }
             legacy
-                .converse(&room, Some(invite), &mut commands, &mut left)
+                .converse(&room, Some(invite), NOT_MUTED, &mut commands, &mut left)
                 .await;
         }))
     }
@@ -358,19 +393,25 @@ impl Legacy {
     pub(super) async fn call(
         &self,
         room: Room,
+        sound: Sound,
         mut commands: UnboundedReceiver<CallCommand>,
         mut left: oneshot::Receiver<()>,
     ) {
         let rings = self.rings_in(room.room_id().as_str());
         let ringing = rings.then(|| self.settle()).flatten();
-        let invite = ringing.and_then(|ringing| match ringing.caller {
-            Caller::Legacy(invite) => Some(invite),
-            Caller::Rtc(_) => None,
-        });
-        self.converse(&room, invite, &mut commands, &mut left).await;
-        let takeover = self.lock().takeover.take();
+        let invite = match ringing.map(|ringing| ringing.caller) {
+            Some(Caller::Legacy(invite)) => Some(invite),
+            Some(Caller::Rtc(event_id)) => {
+                self.lock().answered = Some((room.room_id().to_owned(), event_id));
+                None
+            }
+            None => self.takeover(&room),
+        };
+        self.converse(&room, invite, sound, &mut commands, &mut left)
+            .await;
+        let takeover = self.takeover(&room);
         if takeover.is_some() && matches!(left.try_recv(), Err(TryRecvError::Empty)) {
-            self.converse(&room, takeover, &mut commands, &mut left)
+            self.converse(&room, takeover, sound, &mut commands, &mut left)
                 .await;
         }
     }
@@ -379,6 +420,7 @@ impl Legacy {
         &self,
         room: &Room,
         invite: Option<Box<Signal>>,
+        sound: Sound,
         commands: &mut UnboundedReceiver<CallCommand>,
         left: &mut oneshot::Receiver<()>,
     ) {
@@ -388,11 +430,18 @@ impl Legacy {
         };
         let party = Party::new(call_id);
         let signals = self.activate(room, &party, invite.is_none());
-        let start = invite.map_or(Start::Invite, Start::Answer);
+        let instead_of = self.lock().answered.take();
+        let instead_of = instead_of
+            .filter(|(room_id, _)| room_id == room.room_id())
+            .map(|(_, event_id)| event_id);
+        let start = invite.map_or(Start::Invite { instead_of }, Start::Answer);
         run(
             room.clone(),
-            party,
-            start,
+            Opening {
+                party,
+                start,
+                sound,
+            },
             signals,
             commands,
             left,
@@ -400,6 +449,11 @@ impl Legacy {
         )
         .await;
         self.lock().active = None;
+    }
+
+    fn takeover(&self, room: &Room) -> Option<Box<Signal>> {
+        let (room_id, invite) = self.lock().takeover.take()?;
+        (room_id == room.room_id()).then_some(invite)
     }
 
     async fn reject(&self, room: &Room, invite: &Signal) {
@@ -433,7 +487,7 @@ impl Legacy {
 
 fn ends_ringing(body: &Body, own: bool) -> bool {
     match body {
-        Body::Hangup => true,
+        Body::Hangup(_) => true,
         Body::Answer(_) | Body::Reject => own,
         Body::SelectAnswer(_) => !own,
         _ => false,

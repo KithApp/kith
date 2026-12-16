@@ -12,13 +12,14 @@ import androidx.compose.ui.Modifier
 import dev.alessiodam.kith.chat.trimmed
 import dev.alessiodam.kith.core.CustomRole
 import dev.alessiodam.kith.core.LeftOutReason
-import dev.alessiodam.kith.core.Roles
+import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.core.SpaceReport
 import dev.alessiodam.kith.settings.ActionRow
 import dev.alessiodam.kith.settings.Group
 import dev.alessiodam.kith.settings.SettingsPage
 import dev.alessiodam.kith.state.AppState
+import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
@@ -55,8 +56,6 @@ fun RolesPage(state: AppState, model: ManageModel, back: () -> Unit) {
     }
 }
 
-fun manages(roles: Roles?) = roles != null && roles.ownLevel >= roles.changeLevels
-
 @Composable
 private fun RoleList(
     state: AppState,
@@ -87,7 +86,7 @@ private fun RoleList(
                 Line("$count", style = LocalType.current.label, color = Palette.Muted)
             }
         }
-        if (manages(roles)) {
+        if (model.rights.allows(RoomRights::setCustomRoles)) {
             Button("Create role", { onOpen(Shown.New) }, Modifier.padding(vertical = Sizes.Gap))
         }
         Group("Advanced") {

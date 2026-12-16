@@ -11,8 +11,19 @@ record! {
         sender_avatar: Option<MediaRef>,
         text: String,
         timestamp_ms: u64,
-        mention: bool,
+        reason: InboxReason,
         read: bool,
+    }
+}
+
+choice! {
+    out InboxReason {
+        Mention,
+        RoomMention,
+        Keyword(value: String),
+        Reply,
+        Direct,
+        Message,
     }
 }
 
@@ -28,5 +39,14 @@ record! {
         id: u64,
         mentions_only: bool,
         from: Option<String>,
+    }
+}
+
+choice! {
+    out InboxChange {
+        Added(value: InboxEntry),
+        Updated(value: InboxEntry),
+        Removed(value: String),
+        Reset(value: InboxPage),
     }
 }

@@ -5,10 +5,10 @@ import dev.alessiodam.kith.chat.localPart
 import dev.alessiodam.kith.chat.text.TextPreparer
 import dev.alessiodam.kith.compose.Completer
 import dev.alessiodam.kith.compose.ComposerModel
+import dev.alessiodam.kith.compose.decideIn
 import dev.alessiodam.kith.core.LinkTarget
 import dev.alessiodam.kith.core.MembershipChange
 import dev.alessiodam.kith.core.RoomCommand
-import dev.alessiodam.kith.core.firstLink
 import dev.alessiodam.kith.core.parseLink
 import dev.alessiodam.kith.rooms.RailPlace
 import dev.alessiodam.kith.rooms.SidebarRow
@@ -94,13 +94,12 @@ fun AppState.openRoom(id: String) {
     if (room.knocked || chat?.room?.id == id) {
         return
     }
-    chat?.storeDrafts()
+    putAway()
     val clock = clock
     chat = ChatModel(client, room, ::composer) { reveal ->
         RowBuilder(
             clock,
             TextPreparer(type.mono, people.nicknames),
-            ::firstLink,
             reveal,
             people.nicknames,
         )
@@ -122,12 +121,24 @@ fun AppState.openDevices() {
 }
 
 fun AppState.closeRoom() {
-    chat?.storeDrafts()
-    chat?.main?.composer?.discardVoice()
-    files.close()
+    putAway()
     chat = null
     rooms.update { it.copy(openRoom = null) }
     client.closeRoom()
+}
+
+private fun AppState.putAway() {
+    chat?.storeDrafts()
+    chat?.discardVoice()
+    files.close()
+}
+
+fun AppState.switchAccount(id: String) {
+    if (chat != null) {
+        closeRoom()
+    }
+    page = null
+    client.switchAccount(id)
 }
 
 fun AppState.openWhenJoined(id: String) {
@@ -153,9 +164,10 @@ private fun AppState.composer(roomId: String, rootId: String?) =
             rooms,
             emoji,
             { chat?.members?.suggestable().orEmpty() },
-            { chat?.members?.listing?.canMentionRoom == true },
+            { rooms.rights(roomId) },
             { chat?.members?.suggest(it, people.nicknames) },
         ),
+        ::decideIn,
     ) { action, model ->
         chat?.let { runCommand(action, it.room, rootId, model) }
     }

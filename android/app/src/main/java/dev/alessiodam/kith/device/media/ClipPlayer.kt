@@ -66,10 +66,11 @@ class ClipPlayer(context: Context, private val scope: CoroutineScope) : Player.L
         .build()
         .also { it.addListener(this) }
 
-    fun play(key: String, file: File) {
+    fun play(key: String, file: File, speed: Float) {
         softwareOnly = false
         current.value = Playback(key)
         player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+        player.setPlaybackSpeed(speed)
         player.prepare()
         player.play()
     }
@@ -131,10 +132,11 @@ class ClipPlayer(context: Context, private val scope: CoroutineScope) : Player.L
     }
 
     private fun report() = current.update {
+        val length = player.duration.takeIf { known -> known != C.TIME_UNSET }
         it?.copy(
             playing = player.isPlaying,
-            positionMs = player.currentPosition,
-            durationMs = player.duration.takeIf { length -> length != C.TIME_UNSET },
+            positionMs = player.currentPosition.coerceAtMost(length ?: Long.MAX_VALUE),
+            durationMs = length,
         )
     }
 }

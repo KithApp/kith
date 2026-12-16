@@ -5,6 +5,7 @@ use matrix_sdk_ui::timeline::{
     MsgLikeKind, Profile, ThreadSummary as SdkThreadSummary, TimelineDetails, TimelineItemContent,
 };
 
+use crate::gallery::is_gallery;
 use crate::one_line;
 use crate::rich_text::without_small_marks;
 use crate::timeline_item::{profile_avatar, profile_name};
@@ -14,6 +15,7 @@ use super::{ThreadPreview, ThreadSummary};
 const IMAGE: &str = "Sent an image";
 const VIDEO: &str = "Sent a video";
 const AUDIO: &str = "Sent an audio file";
+const ALBUM: &str = "Sent an album";
 const FILE: &str = "Sent a file";
 const LOCATION: &str = "Shared a location";
 const STICKER: &str = "Sent a sticker";
@@ -64,6 +66,7 @@ pub(crate) fn text(content: &TimelineItemContent) -> Arc<str> {
             MessageType::Audio(_) => AUDIO.into(),
             MessageType::File(_) => FILE.into(),
             MessageType::Location(_) => LOCATION.into(),
+            other if is_gallery(other) && other.body().trim().is_empty() => ALBUM.into(),
             _ => one_line(&first_line(message.body())).into(),
         },
         MsgLikeKind::Sticker(_) => STICKER.into(),

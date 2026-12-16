@@ -3,10 +3,12 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::run::random_id;
+use super::{relay::Note, run::random_id};
 
 const VERSION: &str = "1";
 const METADATA: &str = "sdp_stream_metadata";
+const RELAY: &str = "dev.kith.relay";
+const INSTEAD_OF: &str = "dev.kith.instead_of";
 pub(super) const USER_MEDIA: &str = "m.usermedia";
 pub(super) const SCREEN_SHARE: &str = "m.screenshare";
 pub(super) const SCREEN_STREAM_ID: &str = "kith-screen";
@@ -44,7 +46,7 @@ pub(super) enum Body {
     Negotiate(Description),
     Streams,
     Reject,
-    Hangup,
+    Hangup(Option<String>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,6 +57,8 @@ pub(crate) struct Signal {
     pub sent_ms: u64,
     pub(super) body: Body,
     pub(super) streams: Option<Streams>,
+    pub(super) relay: Note,
+    pub(super) instead_of: Option<String>,
 }
 
 pub(super) type Streams = BTreeMap<String, StreamInfo>;
@@ -91,10 +95,17 @@ struct Content {
     selected_party_id: Option<String>,
     #[serde(alias = "org.matrix.msc3077.sdp_stream_metadata")]
     sdp_stream_metadata: Option<Streams>,
+    #[serde(default, rename = "dev.kith.relay")]
+    relay: Value,
+    #[serde(rename = "dev.kith.instead_of")]
+    instead_of: Option<String>,
+    #[serde(default)]
+    reason: Value,
 }
 
 impl Signal {
-    pub fn parse(event: &str) -> Option<Self> {
+    // What Kith adds only counts when nobody on the way could have put it there.
+    pub fn parse(event: &str, encrypted: bool) -> Option<Self> {
         let event: Event = serde_json::from_str(event).ok()?;
         let content = event.content;
         let body = match event.event_type.strip_prefix(EVENT_PREFIX)? {
@@ -109,7 +120,7 @@ impl Signal {
             "negotiate" => Body::Negotiate(content.description?),
             "sdp_stream_metadata_changed" => Body::Streams,
             "reject" => Body::Reject,
-            "hangup" => Body::Hangup,
+            "hangup" => Body::Hangup(content.reason.as_str().map(str::to_owned)),
             _ => return None,
         };
         Some(Self {
@@ -119,6 +130,12 @@ impl Signal {
             sent_ms: event.origin_server_ts,
             body,
             streams: content.sdp_stream_metadata,
+            relay: if encrypted {
+                serde_json::from_value(content.relay).unwrap_or_default()
+            } else {
+                Note::default()
+            },
+            instead_of: content.instead_of.filter(|_| encrypted),
         })
     }
 
@@ -153,34 +170,43 @@ impl Party {
         offer: &Description,
         invitee: Option<&str>,
         streams: &Streams,
+        relay: &Note,
+        instead_of: Option<&str>,
     ) -> (&'static str, Value) {
         let mut content = json!({
             "offer": offer,
             "lifetime": INVITE_LIFETIME_MS,
             METADATA: streams,
         });
+        add_note(&mut content, relay);
+        if let Some(event_id) = instead_of {
+            content[INSTEAD_OF] = event_id.into();
+        }
         if let Some(invitee) = invitee {
             content["invitee"] = invitee.into();
         }
         self.event("m.call.invite", content)
     }
 
-    pub fn answer(&self, answer: &Description, streams: &Streams) -> (&'static str, Value) {
-        self.event(
-            "m.call.answer",
-            json!({ "answer": answer, METADATA: streams }),
-        )
+    pub fn answer(
+        &self,
+        answer: &Description,
+        streams: &Streams,
+        relay: &Note,
+    ) -> (&'static str, Value) {
+        let mut content = json!({ "answer": answer, METADATA: streams });
+        add_note(&mut content, relay);
+        self.event("m.call.answer", content)
     }
 
     pub fn candidates(&self, candidates: &[Candidate]) -> (&'static str, Value) {
         self.event("m.call.candidates", json!({ "candidates": candidates }))
     }
 
-    pub fn select_answer(&self, party_id: &str) -> (&'static str, Value) {
-        self.event(
-            "m.call.select_answer",
-            json!({ "selected_party_id": party_id }),
-        )
+    pub fn select_answer(&self, party_id: &str, relay: &Note) -> (&'static str, Value) {
+        let mut content = json!({ "selected_party_id": party_id });
+        add_note(&mut content, relay);
+        self.event("m.call.select_answer", content)
     }
 
     pub fn negotiate(&self, description: &Description, streams: &Streams) -> (&'static str, Value) {
@@ -221,6 +247,12 @@ impl Party {
     }
 }
 
+fn add_note(content: &mut Value, relay: &Note) {
+    if *relay != Note::default() {
+        content[RELAY] = json!(relay);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,6 +264,16 @@ mod tests {
         }
     }
 
+    const WANTED: Note = Note {
+        wanted: true,
+        login: None,
+    };
+
+    fn invite(offer: &Description) -> (&'static str, Value) {
+        let invitee = Some("@eve:localhost");
+        party().invite(offer, invitee, &Streams::new(), &WANTED, Some("$ring"))
+    }
+
     fn received((event_type, content): (&str, Value)) -> Signal {
         let event = json!({
             "type": event_type,
@@ -239,7 +281,7 @@ mod tests {
             "origin_server_ts": 1000,
             "content": content,
         });
-        Signal::parse(&event.to_string()).unwrap()
+        Signal::parse(&event.to_string(), true).unwrap()
     }
 
     #[test]
@@ -248,8 +290,7 @@ mod tests {
             kind: "offer".into(),
             sdp: "v=0\r\nm=audio 9\r\nm=video 9\r\n".into(),
         };
-        let invite =
-            received(party().invite(&description, Some("@eve:localhost"), &Streams::new()));
+        let invite = received(invite(&description));
         assert_eq!(invite.party_id.as_deref(), Some("party"));
         assert!(invite.has_video());
         assert!(invite.is_live(1000 + INVITE_LIFETIME_MS - 1));
@@ -279,9 +320,30 @@ mod tests {
         assert_eq!(changed.body, Body::Streams);
         assert_eq!(changed.streams, Some(streams));
         assert_eq!(
-            received(party().select_answer("other")).body,
+            received(party().select_answer("other", &Note::default())).body,
             Body::SelectAnswer("other".into())
         );
+    }
+
+    #[test]
+    fn what_kith_adds_is_ignored_without_encryption() {
+        let description = Description {
+            kind: "offer".into(),
+            sdp: String::new(),
+        };
+        let (event_type, content) = invite(&description);
+        let event = json!({ "type": event_type, "sender": "@bob:localhost", "content": content });
+        let seen = |encrypted| Signal::parse(&event.to_string(), encrypted).unwrap();
+        assert_eq!(
+            (seen(true).relay, seen(true).instead_of),
+            (WANTED, Some("$ring".into()))
+        );
+        assert_eq!(
+            (seen(false).relay, seen(false).instead_of),
+            (Note::default(), None)
+        );
+        let broken = event.to_string().replace("true", "[7]");
+        assert_eq!(Signal::parse(&broken, true).unwrap().relay, Note::default());
     }
 
     #[test]
@@ -291,8 +353,8 @@ mod tests {
             "sender": "@bob:localhost",
             "content": { "call_id": "old", "version": 0 },
         });
-        let signal = Signal::parse(&event.to_string()).unwrap();
-        assert_eq!((signal.party_id, signal.body), (None, Body::Hangup));
-        assert!(Signal::parse(&event.to_string().replace("hangup", "member")).is_none());
+        let signal = Signal::parse(&event.to_string(), false).unwrap();
+        assert_eq!((signal.party_id, signal.body), (None, Body::Hangup(None)));
+        assert!(Signal::parse(&event.to_string().replace("hangup", "member"), false).is_none());
     }
 }

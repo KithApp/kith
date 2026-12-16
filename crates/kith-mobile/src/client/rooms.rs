@@ -105,16 +105,23 @@ impl Client {
     pub fn upload(
         &self,
         source: UploadSource,
+        personal_data: Option<PersonalDataChoice>,
         caption: Option<String>,
         mentions: Vec<Mention>,
         details: Option<MediaDetails>,
     ) {
         self.0.upload(
             source.into_core(),
+            personal_data.into_core(),
             caption.into_core(),
             mentions.into_core(),
             details.into_core(),
         );
+    }
+
+    pub fn upload_files(&self, files: Vec<PickedFile>, personal_data: Option<PersonalDataChoice>) {
+        self.0
+            .upload_files(files.into_core(), personal_data.into_core());
     }
 
     pub fn thread(&self, command: ThreadCommand) {

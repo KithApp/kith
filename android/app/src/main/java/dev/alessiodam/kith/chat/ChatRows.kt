@@ -1,7 +1,6 @@
 package dev.alessiodam.kith.chat
 
 import dev.alessiodam.kith.chat.text.TextPreparer
-import dev.alessiodam.kith.chat.text.plainText
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.MessageBody
 import dev.alessiodam.kith.core.Notice
@@ -48,7 +47,6 @@ class Clock(private val zone: ZoneId, twentyFourHours: Boolean) {
 class RowBuilder(
     private val clock: Clock,
     private val texts: TextPreparer,
-    private val firstLink: (String) -> String?,
     private val onReveal: (String, Int) -> Unit,
     private val nicknames: Map<String, String> = emptyMap(),
     private val words: NoticeWords = NoticeWords(),
@@ -69,7 +67,6 @@ class RowBuilder(
             key,
             clock.time(message.timestampMs),
             rich?.let { texts.prepare(it) { secret -> onReveal(key, secret) } },
-            rich?.let { firstLink(plainOf(message.body, it)) },
         )
     }
 
@@ -87,16 +84,21 @@ class RowBuilder(
     }
 }
 
-private fun plainOf(body: MessageBody, rich: RichText) =
-    if (body is MessageBody.Text) body.plain else plainText(rich)
-
 private fun richText(body: MessageBody): RichText? = when (body) {
     is MessageBody.Text -> body.rich
     is MessageBody.Image -> body.value.caption
     is MessageBody.Video -> body.value.caption
     is MessageBody.Audio -> body.value.caption
     is MessageBody.File -> body.value.caption
+    is MessageBody.Gallery -> body.value.caption
     else -> null
+}
+
+data class Turn(val senderId: String, val atMs: ULong) {
+    constructor(message: Message) : this(message.senderId, message.timestampMs)
+
+    fun continuesWith(next: Turn) = senderId == next.senderId &&
+        (next.atMs <= atMs || next.atMs - atMs <= GROUP_WINDOW_MS)
 }
 
 fun arrange(rows: List<ChatRow?>, readUntilMs: ULong?): List<ChatRow> {
@@ -120,6 +122,7 @@ fun arrange(rows: List<ChatRow?>, readUntilMs: ULong?): List<ChatRow> {
             )
         }
     }
+    joinAlbums(arranged)
     return foldRuns(arranged)
 }
 
@@ -135,9 +138,7 @@ private fun start(rows: List<ChatRow>, index: Int, row: ChatRow.Text, unread: Bo
     val groups = previous != null &&
         !unread &&
         message.reply == null &&
-        previous.senderId == message.senderId &&
-        (message.timestampMs <= previous.timestampMs ||
-            message.timestampMs - previous.timestampMs <= GROUP_WINDOW_MS)
+        Turn(previous).continuesWith(Turn(message))
     return when {
         groups -> Start.Same
         before is ChatRow.Day -> Start.Day

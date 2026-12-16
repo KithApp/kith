@@ -27,7 +27,7 @@ use crate::{
     theme,
     ui::tooltip,
 };
-use chime::{Audio, chime};
+use chime::Asked;
 use stage::CallStage;
 
 pub use elsewhere::{Elsewhere, ToggleSounds};
@@ -97,7 +97,7 @@ pub struct CallView {
     clock: Option<Entity<panel::CallClock>>,
     muted: bool,
     deafened: bool,
-    asked: Option<Audio>,
+    asked: Asked,
 }
 
 impl EventEmitter<ShowCall> for CallView {}
@@ -136,7 +136,7 @@ impl CallView {
             clock: None,
             muted: false,
             deafened: false,
-            asked: None,
+            asked: Asked::default(),
         }
     }
 
@@ -178,12 +178,12 @@ impl CallView {
                 }
             }
         }
-        if !new_call {
-            self.answer_asked(state.as_ref(), cx);
+        if new_call || state.is_none() {
+            self.asked = Asked::default();
         }
         self.state = state;
+        self.sound_choice(cx);
         if new_call {
-            self.asked = None;
             self.video_shown = true;
         }
         self.sync_video();
@@ -264,22 +264,15 @@ impl CallView {
         muted || deafened
     }
 
-    fn answer_asked(&mut self, state: Option<&CallState>, cx: &App) {
-        let Some(audio) = state.map(|state| (state.muted, state.deafened)) else {
-            return;
-        };
-        if self.asked != Some(audio) {
-            return;
-        }
-        self.asked = None;
-        if cx.global::<Settings>().mute_sounds
-            && let Some(chime) = chime(self.audio(), audio)
-        {
+    fn sound_choice(&mut self, cx: &App) {
+        let (muted, deafened) = self.audio();
+        let chime = self.asked.answer(muted, deafened);
+        if let Some(chime) = chime.filter(|_| cx.global::<Settings>().mute_sounds) {
             chime.play();
         }
     }
 
-    fn audio(&self) -> Audio {
+    fn audio(&self) -> (bool, bool) {
         self.state
             .as_ref()
             .map_or((self.muted, self.deafened), |state| {
@@ -293,18 +286,22 @@ impl CallView {
 
     pub fn toggle_mute(&mut self, cx: &mut Context<Self>) {
         self.muted = !self.audio().0;
+        self.asked.muted = Some(self.muted);
         if self.state.is_some() {
             self.client.set_muted(self.muted);
-            self.asked = Some((self.muted, self.audio().1));
+        } else {
+            self.sound_choice(cx);
         }
         cx.notify();
     }
 
     pub fn toggle_deafen(&mut self, cx: &mut Context<Self>) {
         self.deafened = !self.audio().1;
+        self.asked.deafened = Some(self.deafened);
         if self.state.is_some() {
             self.client.set_deafened(self.deafened);
-            self.asked = Some((self.audio().0, self.deafened));
+        } else {
+            self.sound_choice(cx);
         }
         cx.notify();
     }
@@ -434,10 +431,17 @@ pub fn header_actions(
     call: &Entity<CallView>,
     room: &RoomSummary,
     room_name: &SharedString,
+    may_join: bool,
     cx: &App,
 ) -> AnyElement {
     let view = call.read(cx);
     if view.in_room(&room.id).is_none() {
+        if !may_join {
+            let count = room.call_members.len();
+            return div()
+                .when(count > 0, |this| this.child(voice_count(count)))
+                .into_any_element();
+        }
         let call = call.clone();
         let room_id = room.id.clone();
         let room_name = room_name.clone();

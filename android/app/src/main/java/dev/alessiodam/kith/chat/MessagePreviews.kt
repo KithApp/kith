@@ -82,6 +82,7 @@ fun previewText(message: Message): String = when (val body = message.body) {
         if (body.value.voice) "Voice message" else body.value.name
     }
     is MessageBody.File -> plainOf(message).ifEmpty { body.value.name }
+    is MessageBody.Gallery -> plainOf(message).ifEmpty { "Sent an album" }
     is MessageBody.Poll -> body.value.question
     is MessageBody.Location -> body.text
     is MessageBody.Undecryptable -> undecryptableText(body.value)

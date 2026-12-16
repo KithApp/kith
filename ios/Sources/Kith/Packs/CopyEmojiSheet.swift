@@ -33,7 +33,7 @@ func sourceOf(_ sticker: Sticker) -> CopySource {
 func customEmoji(_ message: Message) -> [CopySource] {
     var found: [CopySource] = []
     switch message.body {
-    case .image(let image) where image.sticker:
+    case .image(let image) where image.sticker && !image.media.hidden:
         found.append(
             CopySource(
                 emoji: Emoji(key: image.media.key, shortcode: shortcodeFromFileName(name: image.name), media: image.media),
@@ -57,7 +57,7 @@ func customEmoji(_ message: Message) -> [CopySource] {
     default: break
     }
     for reaction in message.reactions {
-        if let media = reaction.media { found.append(sourceOf(Emoji(key: media.key, shortcode: nil, media: media))) }
+        if let media = reaction.media, !media.hidden { found.append(sourceOf(Emoji(key: media.key, shortcode: nil, media: media))) }
     }
     var seen = Set<String>()
     return found.filter { seen.insert($0.emoji.key).inserted }
@@ -99,8 +99,7 @@ struct CopyEmojiSheet: View {
     }
 
     private func shown(_ source: CopySource) -> some View {
-        let packs = state.packs
-        return Sheet(title: "Save emoji or sticker", onClosed: onClosed) { sheet in
+        Sheet(title: source.image.usage == .sticker ? "Copy this sticker to a pack" : "Copy this emoji to a pack", onClosed: onClosed) { sheet in
             if sources.count > 1 {
                 HStack(spacing: 0) {
                     ForEach(Array(sources.prefix(shownSources).enumerated()), id: \.offset) { index, option in
@@ -112,37 +111,46 @@ struct CopyEmojiSheet: View {
                     }
                 }
             }
-            if source.image.usage == .emoticon {
-                let favorite = state.emoji.isFavorite(source.emoji)
-                MenuRow(
-                    favorite ? Icons.star : Icons.starOutline,
-                    favorite ? "Remove from favorites" : "Add to favorites"
-                ) { sheet.close { state.emoji.setFavorite(source.emoji, !favorite) } }
-            }
-            Field(text: $code, "Shortcode", keyboard: .url)
-            Note(problem ?? "Pick the pack it goes into.")
-            SectionLabel("Packs")
-            if packs.library == nil { Note("Loading emoji packs") }
-            ForEach((packs.library?.packs ?? []).filter(\.editable), id: \.pack) { pack in
-                let there = pack.entries.contains { $0.emoji.key == source.emoji.key }
-                ListRow(
-                    packName(pack),
-                    detail: there ? "Already in this pack" : "\(pack.entries.count) emoji",
-                    enabled: !there,
-                    onClick: {
-                        guard !there else { return }
-                        let wanted = code.trimmed.trimmingCharacters(in: [":"])
-                        let taken = pack.entries.contains { $0.shortcode == wanted }
-                        problem = problemText(shortcodeProblem(code: wanted, taken: taken), wanted)
-                        if problem == nil {
-                            sheet.close {
-                                packs.edit(pack.pack, [.addExisting(shortcode: wanted, image: source.image)])
-                            }
-                        }
-                    }
-                )
+            if source.emoji.media?.encryption != nil {
+                Note("This was sent encrypted. Everybody who sees a pack can open its images, so it can't go into one.")
+            } else {
+                form(source, sheet)
             }
         }
-        .task { packs.load(nil) }
+        .task { state.packs.load(nil) }
+    }
+
+    @ViewBuilder private func form(_ source: CopySource, _ sheet: SheetScope) -> some View {
+        let packs = state.packs
+        if source.image.usage == .emoticon {
+            let favorite = state.emoji.isFavorite(source.emoji)
+            MenuRow(
+                favorite ? Icons.star : Icons.starOutline,
+                favorite ? "Remove from favorites" : "Add to favorites"
+            ) { sheet.close { state.emoji.setFavorite(source.emoji, !favorite) } }
+        }
+        Field(text: $code, "Shortcode", keyboard: .url)
+        Note(problem ?? "Pick the pack it goes into.")
+        SectionLabel("Packs")
+        if packs.library == nil { Note("Loading emoji packs") }
+        ForEach((packs.library?.packs ?? []).filter(\.editable), id: \.pack) { pack in
+            let there = pack.entries.contains { $0.emoji.key == source.emoji.key }
+            ListRow(
+                packName(pack),
+                detail: there ? "Already in this pack" : "\(pack.entries.count) emoji",
+                enabled: !there,
+                onClick: {
+                    guard !there else { return }
+                    let wanted = code.trimmed.trimmingCharacters(in: [":"])
+                    let taken = pack.entries.contains { $0.shortcode == wanted }
+                    problem = problemText(shortcodeProblem(code: wanted, taken: taken), wanted)
+                    if problem == nil {
+                        sheet.close {
+                            packs.edit(pack.pack, [.addExisting(shortcode: wanted, image: source.image)])
+                        }
+                    }
+                }
+            )
+        }
     }
 }

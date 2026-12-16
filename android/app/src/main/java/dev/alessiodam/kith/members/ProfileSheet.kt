@@ -4,14 +4,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.core.MediaRef
+import dev.alessiodam.kith.core.MutualRoom
 import dev.alessiodam.kith.core.Presence
 import dev.alessiodam.kith.core.PresenceInfo
 import dev.alessiodam.kith.core.UserCard
@@ -22,6 +26,7 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
 import dev.alessiodam.kith.ui.Line
+import dev.alessiodam.kith.ui.ListRow
 import dev.alessiodam.kith.ui.MenuRow
 import dev.alessiodam.kith.ui.Separator
 import dev.alessiodam.kith.ui.Sheet
@@ -37,6 +42,7 @@ private const val MINUTE_MS = 60_000L
 private const val HOUR_MS = 60 * MINUTE_MS
 private const val DAY_MS = 24 * HOUR_MS
 private val LabelWidth = 116.dp
+private val RoomsHeight = 168.dp
 private val DateFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
 class ProfileRow(
@@ -58,6 +64,7 @@ fun ProfileSheet(
     inSpace: Boolean,
     time: (ZonedDateTime) -> String,
     rows: List<ProfileRow>,
+    onRoom: (String) -> Unit,
     onClosed: () -> Unit,
 ) {
     Sheet(onClosed) { sheet ->
@@ -80,10 +87,14 @@ fun ProfileSheet(
             }
             presence?.status?.let { Text(it) }
             card?.let { Details(it, inSpace, time) }
+            card?.mutualRooms?.takeIf { it.isNotEmpty() }?.let { rooms ->
+                MutualRooms(rooms) { sheet.close { onRoom(it) } }
+            }
         }
         Separator(Modifier.padding(vertical = Sizes.Gap))
         rows.forEach { row ->
-            MenuRow(row.icon, row.label, { (if (row.steps) sheet.step else sheet.close)(row.onClick) }, danger = row.danger)
+            val leave = if (row.steps) sheet.step else sheet.close
+            MenuRow(row.icon, row.label, { leave(row.onClick) }, danger = row.danger)
         }
     }
 }
@@ -120,6 +131,20 @@ private fun Details(card: UserCard, inSpace: Boolean, time: (ZonedDateTime) -> S
     }
     listed(card.mutualServers)?.let { Detail("Mutual spaces", it) }
     listed(card.mutualDirect)?.let { Detail("Mutual DMs", it) }
+}
+
+@Composable
+private fun MutualRooms(rooms: List<MutualRoom>, onRoom: (String) -> Unit) = Column {
+    Text("Mutual rooms (${rooms.size})", style = LocalType.current.label, color = Palette.Muted)
+    LazyColumn(Modifier.heightIn(max = RoomsHeight)) {
+        items(rooms) { room ->
+            ListRow(
+                room.name,
+                onClick = { onRoom(room.id) },
+                leading = { Avatar(room.id, room.avatar, Sizes.AvatarList) },
+            )
+        }
+    }
 }
 
 @Composable

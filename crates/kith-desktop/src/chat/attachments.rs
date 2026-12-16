@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, Context, ExternalPaths, Image, ImageFormat, ObjectFit, SharedString, div,
     prelude::*, px, rgb,
 };
-use kith_core::{MediaDetails, UploadSource, one_line};
+use kith_core::{MediaDetails, PersonalData, PickedFile, UploadSource, one_line, personal_data};
 
 use crate::{
     files::{self, Pick},
@@ -23,21 +23,38 @@ const PREVIEW_LIMIT_BYTES: u64 = 20 * 1024 * 1024;
 const PREVIEW_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
 const VIDEO_EXTENSIONS: [&str; 4] = ["mp4", "webm", "mkv", "mov"];
 
-pub type PendingFile = (UploadSource, Option<MediaDetails>);
-
 pub struct Pending {
     id: u64,
     source: Option<UploadSource>,
     details: Option<MediaDetails>,
+    personal_data: Option<PersonalData>,
     probing: bool,
     name: SharedString,
     size: SharedString,
     preview: Option<Arc<Image>>,
 }
 
+#[derive(Clone, Copy)]
+pub struct PersonalFiles {
+    pub data: PersonalData,
+    pub count: usize,
+}
+
+impl PersonalFiles {
+    pub fn sum(files: impl Iterator<Item = Option<PersonalData>>) -> Option<Self> {
+        files
+            .flatten()
+            .map(|data| Self { data, count: 1 })
+            .reduce(|one, other| Self {
+                data: one.data.with(other.data),
+                count: one.count + other.count,
+            })
+    }
+}
+
 impl ChatView {
     pub fn attach(&mut self, cx: &mut Context<Self>) {
-        if self.open_room.is_none() {
+        if self.open_room.is_none() || !self.may_write() {
             return;
         }
         files::pick(Pick::Files, "Send", cx, |this, paths, cx| {
@@ -48,7 +65,7 @@ impl ChatView {
     }
 
     pub fn paste_files(&mut self, files: &PastedFiles, cx: &mut Context<Self>) {
-        if self.open_room.is_none() {
+        if self.open_room.is_none() || !self.may_write() {
             return;
         }
         for (index, file) in files.0.iter().enumerate() {
@@ -65,7 +82,7 @@ impl ChatView {
     }
 
     pub fn drop_files(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
-        if self.open_room.is_none() {
+        if self.open_room.is_none() || !self.may_write() {
             return;
         }
         for path in paths.paths() {
@@ -98,11 +115,13 @@ impl ChatView {
             }
             _ => None,
         };
+        let checked = source.clone();
         self.pending.push(Pending {
             id,
             source: Some(source),
             details: None,
-            probing: video.is_some(),
+            personal_data: None,
+            probing: true,
             name,
             size,
             preview,
@@ -120,20 +139,24 @@ impl ChatView {
             })
             .detach();
         }
-        if let Some(path) = video {
-            let task = cx.background_spawn(async move { multimedia::probe_video(&path) });
-            cx.spawn(async move |this, cx| {
-                let details = task.await;
-                let _ = this.update(cx, |this, cx| {
-                    if let Some(pending) = this.pending_file(id) {
-                        pending.details = details;
-                        pending.probing = false;
-                        cx.notify();
-                    }
-                });
-            })
-            .detach();
-        }
+        let task = cx.background_spawn(async move {
+            (
+                personal_data(&checked),
+                video.and_then(|path| multimedia::probe_video(&path)),
+            )
+        });
+        cx.spawn(async move |this, cx| {
+            let (personal_data, details) = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(pending) = this.pending_file(id) {
+                    pending.personal_data = personal_data;
+                    pending.details = details;
+                    pending.probing = false;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
         self.refocus_composer = true;
         cx.notify();
     }
@@ -172,10 +195,19 @@ impl ChatView {
         self.pending.iter().any(|pending| pending.probing)
     }
 
-    pub fn take_pending(&mut self) -> Vec<PendingFile> {
+    pub fn pending_personal_data(&self) -> Option<PersonalFiles> {
+        PersonalFiles::sum(self.pending.iter().map(|pending| pending.personal_data))
+    }
+
+    pub fn take_pending(&mut self) -> Vec<PickedFile> {
         std::mem::take(&mut self.pending)
             .into_iter()
-            .filter_map(|mut pending| Some((pending.source.take()?, pending.details.take())))
+            .filter_map(|pending| {
+                Some(PickedFile {
+                    source: pending.source?,
+                    details: pending.details,
+                })
+            })
             .collect()
     }
 

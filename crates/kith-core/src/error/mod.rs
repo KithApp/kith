@@ -1,4 +1,5 @@
 mod sentence;
+mod too_large;
 
 use std::{error::Error as StdError, fmt, io, panic::Location};
 
@@ -60,15 +61,19 @@ pub enum Error {
         action: &'static str,
         reason: &'static str,
     },
+    TooLarge {
+        limit: u64,
+    },
 }
 
 impl Error {
     #[track_caller]
     pub(crate) fn matrix(action: &'static str) -> impl FnOnce(&(dyn StdError + 'static)) -> Self {
         let place = Location::caller();
-        move |error| match reason(action, error) {
-            Some(reason) => Self::Refused { action, reason },
-            None => {
+        move |error| match (too_large::limit(error), reason(action, error)) {
+            (Some(limit), _) => Self::TooLarge { limit },
+            (None, Some(reason)) => Self::Refused { action, reason },
+            (None, None) => {
                 let message = error.to_string();
                 report(action, described(error), &message, place);
                 Self::Matrix { action, message }
@@ -91,10 +96,12 @@ impl Error {
     }
 
     pub fn waits_for_connection(&self) -> bool {
-        matches!(
-            self,
-            Self::Refused { action, reason } if *reason == UNREACHABLE && action.starts_with(LOAD_PREFIX)
-        )
+        self.is_unreachable()
+            && matches!(self, Self::Refused { action, .. } if action.starts_with(LOAD_PREFIX))
+    }
+
+    pub(crate) fn is_unreachable(&self) -> bool {
+        self.reason() == Some(UNREACHABLE)
     }
 
     pub fn is_cancelled(&self) -> bool {
@@ -108,8 +115,10 @@ enum Cause<'a> {
 }
 
 fn http_cause(error: &HttpError) -> Option<Cause<'_>> {
-    if let HttpError::Reqwest(_) = error {
-        return Some(Cause::Offline);
+    match error {
+        HttpError::Reqwest(_) => return Some(Cause::Offline),
+        HttpError::Cached(error) => return http_cause(error),
+        _ => {}
     }
     let api = error.as_client_api_error()?;
     Some(Cause::Api(api.status_code.as_u16(), api.error_kind()?))
@@ -231,6 +240,11 @@ impl fmt::Display for Error {
             }
             Self::Matrix { action, message } => write!(formatter, "failed to {action}: {message}"),
             Self::Refused { action, reason } => write!(formatter, "Couldn't {action}. {reason}"),
+            Self::TooLarge { limit } => write!(
+                formatter,
+                "This file is too large for your homeserver. It takes files up to {}.",
+                too_large::size(*limit)
+            ),
         }
     }
 }
