@@ -23,7 +23,10 @@ gh release upload dev "${packages[@]}" --clobber
 if [ ${#feeds[@]} -gt 0 ]; then
     gh release upload dev "${feeds[@]}" --clobber
 fi
-gh api --method PATCH "repos/$GH_REPO/git/refs/tags/dev" -f sha="$commit" -F force=true > /dev/null
+# GitHub can refuse this after a newer push changed the workflows. The notes still name the right commit.
+if ! gh api --method PATCH "repos/$GH_REPO/git/refs/tags/dev" -f sha="$commit" -F force=true > /dev/null; then
+    echo "::warning::The dev tag could not be moved to $commit"
+fi
 {
     echo "Built from commit [\`${commit:0:7}\`]($page) on main, released $(date -u '+%Y-%m-%d %H:%M') UTC."
     echo
