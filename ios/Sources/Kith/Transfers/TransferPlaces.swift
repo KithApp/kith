@@ -9,6 +9,15 @@ struct PlacedRows {
     var rows: [ChatRow]
     var below: [String: [PlacedCard]] = [:]
     var first: [PlacedCard] = []
+
+    func folded(except expandedRuns: Set<String>) -> PlacedRows {
+        var placed = self
+        placed.rows.removeAll { row in
+            guard case .change(let change) = row, let run = change.run else { return false }
+            return change.key != run.head && !expandedRuns.contains(run.head) && below[change.key] == nil
+        }
+        return placed
+    }
 }
 
 // An album ends at a card, so the rows between two cards are folded on their own.

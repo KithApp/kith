@@ -260,7 +260,7 @@ impl ServerPanel {
                     .size(px(IMAGE_SIZE))
                     .flex_none()
                     .rounded(px(if settings.is_space {
-                        theme::PANEL_RADIUS
+                        avatar::square_radius(IMAGE_SIZE)
                     } else {
                         avatar::radius(IMAGE_SIZE)
                     }))

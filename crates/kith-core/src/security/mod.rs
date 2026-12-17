@@ -10,7 +10,7 @@ use std::{path::PathBuf, sync::Arc};
 use matrix_sdk::Client;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{Error, Event, auth::Authorizer, encryption, qr_login, working};
+use crate::{Error, Event, auth::Authorizer, encryption, qr_login, recipients, working};
 
 pub use devices::Device;
 pub use login_code::LoginCode;
@@ -49,6 +49,7 @@ pub enum SecurityCommand {
         passphrase: String,
     },
     SetKeyBackup(bool),
+    SetVerifiedOnly(bool),
     Accept(VerificationId),
     UseEmoji(VerificationId),
     ScanImage {
@@ -70,12 +71,19 @@ pub enum SecurityCommand {
 pub enum SecurityEvent {
     SavedKey(Option<Arc<str>>),
     Devices(Vec<Device>),
-    Keys { saved: bool, backup: bool },
+    Keys {
+        saved: bool,
+        backup: bool,
+        verified_only: bool,
+    },
     QrLoginOffered(bool),
     LoginCode(LoginCode),
     ScanFrame(ScanFrame),
     KeysExported,
-    KeysImported { imported: usize, total: usize },
+    KeysImported {
+        imported: usize,
+        total: usize,
+    },
     SignedOut(Arc<str>),
     Verification(Verification),
     Failed(Error),
@@ -173,6 +181,13 @@ pub(crate) fn spawn(
                     }
                 })
             }
+            SecurityCommand::SetVerifiedOnly(on) => {
+                let result = recipients::set_verified_only(&client, on).await;
+                if result.is_ok() {
+                    verifier.reopen();
+                }
+                result
+            }
             SecurityCommand::ScanCode { id, code } => scan::apply(&client, &id, code).await,
             SecurityCommand::ScanImage { id, bytes } => scan::image(&client, &id, bytes).await,
             SecurityCommand::ScanWithCamera(id) => camera.start(&client, &id, events).await,
@@ -196,5 +211,6 @@ async fn send_keys(client: &Client, events: &UnboundedSender<Event>) {
     let _ = events.send(Event::Security(SecurityEvent::Keys {
         saved: encryption::saved_key(client).await.is_some(),
         backup: client.encryption().backups().are_enabled().await,
+        verified_only: recipients::verified_only(client).await,
     }));
 }

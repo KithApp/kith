@@ -22,6 +22,7 @@ const CLOSE_TOP: f32 = 24.0;
 const CLOSE_RIGHT: f32 = 28.0;
 const CLOSE_SIZE: f32 = 32.0;
 const CLOSE_ICON_SIZE: f32 = 18.0;
+const CLOSE_GROUP: &str = "page-close";
 const HINT_SIZE: f32 = 11.0;
 const TITLE_GAP: f32 = 6.0;
 const DESCRIPTION_GAP: f32 = 24.0;
@@ -55,14 +56,13 @@ pub fn page_nav(id: impl Into<ElementId>, compact: bool) -> Stateful<Div> {
             if compact {
                 this.w_full()
             } else {
-                this.w(px(NAV_WIDTH)).border_r_1()
+                this.w(px(NAV_WIDTH)).rounded_tr(px(theme::PANEL_RADIUS))
             }
         })
         .h_full()
         .pt(px(NAV_TOP))
         .overflow_y_scroll()
         .bg(rgb(theme::SURFACE))
-        .border_color(rgb(theme::LINE))
 }
 
 pub fn nav_head(title: SharedString) -> Div {
@@ -158,6 +158,7 @@ pub fn page_content(
 pub fn page_close(id: &'static str) -> Stateful<Div> {
     div()
         .id(id)
+        .group(CLOSE_GROUP)
         .absolute()
         .top(px(CLOSE_TOP))
         .right(px(CLOSE_RIGHT))
@@ -175,9 +176,9 @@ pub fn page_close(id: &'static str) -> Stateful<Div> {
                 .items_center()
                 .justify_center()
                 .size(px(CLOSE_SIZE))
-                .rounded(px(theme::RADIUS))
-                .border_1()
-                .border_color(rgb(theme::POPOVER_LINE))
+                .rounded_full()
+                .bg(rgb(theme::FIELD))
+                .group_hover(CLOSE_GROUP, |style| style.bg(rgb(theme::SELECTED)))
                 .child(icons::CLOSE.size(CLOSE_ICON_SIZE)),
         )
         .child(

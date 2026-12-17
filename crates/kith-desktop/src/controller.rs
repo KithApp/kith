@@ -12,7 +12,7 @@ use crate::{
     APP_ID, TITLE, block_lists,
     call::incoming,
     emoji, media_previews,
-    notifications::{self, Notifier, Post},
+    notifications::{self, Announced, Notifier, Post},
     people, placement, profile, reports,
     root::{Root, title_bar::CloseWindow},
     settings::Settings,
@@ -42,6 +42,7 @@ pub struct Controller {
     target: Option<Target>,
     snapshot: Snapshot,
     notifier: Notifier,
+    announced: Announced,
     tray: Tray,
     launches: Option<Task<()>>,
     _subscriptions: [Subscription; 2],
@@ -82,6 +83,7 @@ impl Controller {
         });
         Self {
             notifier: Notifier::new(cx),
+            announced: Announced::default(),
             tray: Tray::new(cx),
             client,
             window: None,
@@ -277,6 +279,7 @@ impl Controller {
                     let room_id = if invite {
                         notifications::INVITES.into()
                     } else {
+                        self.announced.add(room_id.clone());
                         room_id
                     };
                     self.notifier.post(
@@ -289,6 +292,7 @@ impl Controller {
                         },
                         cx,
                     );
+                    self.withdraw_read(cx);
                 }
             }
             Event::IncomingCall(Some(call)) if !call.silent && !self.is_active(cx) => {
@@ -355,6 +359,7 @@ impl Controller {
                 );
                 self.forward(event, cx);
                 if rooms_changed {
+                    self.withdraw_read(cx);
                     self.update_attention(cx);
                 }
             }
@@ -373,6 +378,16 @@ impl Controller {
                 .update(cx, |_, window, _| window.is_window_active())
                 .unwrap_or(false)
         })
+    }
+
+    fn withdraw_read(&mut self, cx: &App) {
+        let snapshot = &self.snapshot;
+        for room_id in self
+            .announced
+            .take_read(|room_id| snapshot.is_unread(room_id))
+        {
+            self.notifier.withdraw(room_id, cx);
+        }
     }
 
     fn update_attention(&mut self, cx: &App) {

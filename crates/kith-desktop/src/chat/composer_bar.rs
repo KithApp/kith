@@ -119,6 +119,9 @@ impl ChatView {
     fn render_activity(&self) -> Div {
         let (text, color) = match &self.composer_error {
             Some(error) => (error.clone(), theme::ERROR),
+            None if self.typing.is_empty() => {
+                (self.excluded.clone().unwrap_or_default(), theme::MUTED)
+            }
             None => (typing_label(&self.typing), theme::MUTED),
         };
         div()

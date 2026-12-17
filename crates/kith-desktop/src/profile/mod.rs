@@ -237,6 +237,7 @@ pub fn open_card(request: CardRequest, window: &mut Window, cx: &mut App) {
             view: CardView::placeholder(&request.user_id, request.name, request.avatar),
             user_id: request.user_id,
             position: request.position,
+            copied: false,
             server_id: request.server_id,
         });
         store.focus.clone()

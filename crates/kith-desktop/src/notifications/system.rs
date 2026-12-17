@@ -34,6 +34,11 @@ impl Notifier {
         self.threads.remove(room_id).flatten()
     }
 
+    pub fn withdraw(&mut self, room_id: Arc<str>, cx: &App) {
+        self.threads.remove(&room_id);
+        cx.dismiss_system_notification(&room_id).detach();
+    }
+
     pub fn post(&mut self, post: Post, cx: &App) {
         drop(post.avatar);
         self.threads.insert(post.room_id.clone(), post.thread_id);

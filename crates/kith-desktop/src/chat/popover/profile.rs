@@ -28,6 +28,8 @@ const PADDING: f32 = 14.0;
 const HEADER_GAP: f32 = 12.0;
 const DOT_SIZE: f32 = 8.0;
 const ROW_GAP: f32 = 10.0;
+const HINT_PADDING: f32 = 6.0;
+const LABEL_PADDING: f32 = 8.0;
 const PRESENCES: [(&str, Presence, &str, &str); 4] = [
     ("status-online", Presence::Online, "Online", ""),
     ("status-idle", Presence::Idle, "Idle", "After 10 min"),
@@ -257,7 +259,7 @@ impl ChatView {
                     this.child(
                         note_text(if empty { "Enter to save" } else { "Clear" })
                             .id("clear-status")
-                            .px(px(theme::PANEL_RADIUS * 2.0))
+                            .px(px(HINT_PADDING))
                             .when(!empty, |this| {
                                 this.cursor_pointer()
                                     .hover(|style| style.text_color(rgb(theme::TEXT_BRIGHT)))
@@ -291,7 +293,7 @@ impl ChatView {
         menu_rows()
             .border_t_1()
             .border_color(rgb(theme::LINE))
-            .child(note_text("Status").px(px(theme::RADIUS * 4.0)).py(px(4.0)))
+            .child(note_text("Status").px(px(LABEL_PADDING)).py(px(4.0)))
             .children(rows)
     }
 }

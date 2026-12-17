@@ -32,5 +32,6 @@ choice! {
         IdentityChanged,
         UnverifiedDevice,
         UnknownDevice,
+        OwnDeviceUnverified,
     }
 }

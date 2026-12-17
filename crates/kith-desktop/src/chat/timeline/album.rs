@@ -347,7 +347,6 @@ fn grid(view: &ChatView, tiles: &[Tile], width: f32, cx: &mut Context<ChatView>)
         .w(px(width))
         .h(px(height))
         .mt(px(TOP))
-        .rounded(px(theme::RADIUS))
         .overflow_hidden()
         .children(drawn)
         .into_any_element()
@@ -387,6 +386,7 @@ fn render_tile(
         .w(px(place.width))
         .h(px(place.height))
         .overflow_hidden()
+        .rounded(px(theme::RADIUS))
         .bg(rgb(if hidden { theme::FIELD } else { theme::SURFACE }))
         .when(marked, |this| {
             this.border_2().border_color(rgb(theme::ACCENT))
@@ -409,6 +409,7 @@ fn render_tile(
                 div()
                     .absolute()
                     .inset_0()
+                    .rounded(px(theme::RADIUS))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -481,16 +482,22 @@ fn preview(view: &ChatView, tile: &Tile) -> AnyElement {
         .items_center()
         .justify_center()
         .children(match state {
-            Some(MediaState::Ready(image)) => {
-                Some(picture(image.clone(), ObjectFit::Cover).into_any_element())
-            }
+            Some(MediaState::Ready(image)) => Some(
+                picture(image.clone(), ObjectFit::Cover)
+                    .rounded(px(theme::RADIUS))
+                    .into_any_element(),
+            ),
             Some(MediaState::Failed) => Some(
                 div()
                     .text_color(rgb(theme::ERROR))
                     .child(icons::ALERT)
                     .into_any_element(),
             ),
-            _ => blur.map(|blur| picture(blur.clone(), ObjectFit::Fill).into_any_element()),
+            _ => blur.map(|blur| {
+                picture(blur.clone(), ObjectFit::Fill)
+                    .rounded(px(theme::RADIUS))
+                    .into_any_element()
+            }),
         })
         .when(is_video, |this| {
             this.child(

@@ -11,6 +11,7 @@ use super::time;
 
 const DOT_RATIO: f32 = 3.0;
 const MIN_DOT: f32 = 11.0;
+const MAX_DOT: f32 = 16.0;
 const DOT_OFFSET: f32 = 2.0;
 
 #[derive(Clone)]
@@ -73,7 +74,7 @@ pub fn with_dot(
     let Some(color) = presence.and_then(color) else {
         return avatar;
     };
-    let dot = (size / DOT_RATIO).max(MIN_DOT);
+    let dot = (size / DOT_RATIO).clamp(MIN_DOT, MAX_DOT);
     div()
         .relative()
         .flex_none()

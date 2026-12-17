@@ -18,6 +18,7 @@ use crate::controller::Controller;
 const SERVICE: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 const NOTIFY: &str = "Notify";
+const CLOSE: &str = "CloseNotification";
 const CAPABILITIES: &str = "GetCapabilities";
 const MARKUP: &str = "body-markup";
 const ACTION_INVOKED: &str = "ActionInvoked";
@@ -42,6 +43,11 @@ struct Shown {
 
 type Shared = Rc<RefCell<FxHashMap<Arc<str>, Shown>>>;
 
+enum Order {
+    Post(Post),
+    Withdraw(Arc<str>),
+}
+
 struct Picture {
     width: i32,
     height: i32,
@@ -49,24 +55,31 @@ struct Picture {
 }
 
 pub struct Notifier {
-    posts: UnboundedSender<Post>,
+    orders: UnboundedSender<Order>,
     _task: Task<()>,
 }
 
 impl Notifier {
     pub fn new(cx: &mut Context<Controller>) -> Self {
-        let (posts, receiver) = mpsc::unbounded_channel();
+        let (orders, receiver) = mpsc::unbounded_channel();
         let task = cx.spawn(async move |controller, cx| run(receiver, controller, cx).await);
-        Self { posts, _task: task }
+        Self {
+            orders,
+            _task: task,
+        }
     }
 
     pub fn post(&mut self, post: Post, _: &App) {
-        let _ = self.posts.send(post);
+        let _ = self.orders.send(Order::Post(post));
+    }
+
+    pub fn withdraw(&mut self, room_id: Arc<str>, _: &App) {
+        let _ = self.orders.send(Order::Withdraw(room_id));
     }
 }
 
 async fn run(
-    mut posts: UnboundedReceiver<Post>,
+    mut orders: UnboundedReceiver<Order>,
     controller: WeakEntity<Controller>,
     cx: &mut AsyncApp,
 ) {
@@ -74,7 +87,19 @@ async fn run(
     let mut pictures: FxHashMap<Arc<str>, Option<Rc<Picture>>> = FxHashMap::default();
     let mut connection: Option<Connection> = None;
     let mut _listener: Option<Task<()>> = None;
-    while let Some(post) = posts.recv().await {
+    while let Some(order) = orders.recv().await {
+        let post = match order {
+            Order::Post(post) => post,
+            Order::Withdraw(room_id) => {
+                let entry = shown.borrow_mut().remove(&room_id);
+                if let (Some(entry), Some(bus)) = (entry, &connection) {
+                    let _ = bus
+                        .call_method(Some(SERVICE), PATH, Some(SERVICE), CLOSE, &(entry.id))
+                        .await;
+                }
+                continue;
+            }
+        };
         let bus = match &connection {
             Some(bus) => bus.clone(),
             None => {

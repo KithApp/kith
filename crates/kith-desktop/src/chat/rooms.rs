@@ -152,6 +152,7 @@ impl ChatView {
         }
         self.viewer = None;
         self.typing.clear();
+        self.excluded = None;
         self.load_members(room.id.clone());
         self.list_state.reset(0);
         self.marks = timeline::Marks::default();

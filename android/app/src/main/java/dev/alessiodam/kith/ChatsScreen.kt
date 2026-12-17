@@ -135,7 +135,7 @@ private fun NoRoomOpen(state: AppState) {
     val hint = when {
         view.navigation.sidebar.any { it !is SidebarRow.MyDevices && it !is SidebarRow.Inbox } ->
             "Pick a room on the left, or start something new."
-        space == null -> "You are not in any rooms yet. Join one, message someone, or create a space."
+        space == null -> "You are not in any rooms yet. Join one, message someone, or create a room or space."
         state.rooms.rights(space).allows(RoomRights::manageRooms) ->
             "This space has no rooms yet. Create one to get started."
         else -> "This space has no rooms yet."

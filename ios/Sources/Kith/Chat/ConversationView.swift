@@ -26,6 +26,12 @@ struct ConversationView: View {
                     .padding(.horizontal, Sizes.padding)
                     .padding(.vertical, Sizes.gap / 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            } else if conversation.rootId == nil,
+                      let excluded = excludedSentence(names: chat.excluded.map { people?.name($0.id, $0.name) ?? $0.name }) {
+                KithText(excluded, style: .small)
+                    .padding(.horizontal, Sizes.padding)
+                    .padding(.vertical, Sizes.gap / 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if allowed, let completion = composer.completion {
                 CompletionList(completion: completion) { composer.accept($0) }
@@ -74,7 +80,9 @@ struct ConversationView: View {
 
     private var placed: PlacedRows {
         let transfers = transfers
-        guard !transfers.isEmpty else { return PlacedRows(rows: conversation.folded) }
+        guard !transfers.isEmpty else {
+            return PlacedRows(rows: conversation.folded).folded(except: conversation.expandedRuns)
+        }
         return placeTransfers(
             transfers,
             in: conversation.rows,
@@ -82,6 +90,7 @@ struct ConversationView: View {
             reachedStart: conversation.reachedStart,
             atNewest: conversation.focus == nil
         )
+        .folded(except: conversation.expandedRuns)
     }
 
     @ViewBuilder private var timeline: some View {

@@ -90,6 +90,22 @@ struct TransferTests {
         #expect(placed.first.isEmpty && placed.below.isEmpty)
     }
 
+    @Test func foldedChangesAreNoRowsUnlessOpenedOrHoldingACard() {
+        let rows = ["a", "b", "c"].map { key in
+            ChatRow.change(
+                ChangeRow(
+                    key: key, timestampMs: 1, icon: Icons.members, text: "", time: "", verb: nil, subject: "",
+                    run: Run(head: "c", summary: "", size: 3)
+                )
+            )
+        }
+        var placed = PlacedRows(rows: rows)
+        #expect(placed.folded(except: []).rows.map(\.key) == ["c"])
+        #expect(placed.folded(except: ["c"]).rows.map(\.key) == ["a", "b", "c"])
+        placed.below = ["a": [PlacedCard(transfer: transfer(.connecting, incoming: true), joined: false)]]
+        #expect(placed.folded(except: []).rows.map(\.key) == ["a", "c"])
+    }
+
     @Test func aReceivedFileNeverReplacesAnother() {
         let taken: Set<String> = ["plan.pdf", "plan 2.pdf", "notes"]
         #expect(freeName("plan.pdf", taken: taken.contains) == "plan 3.pdf")

@@ -275,5 +275,6 @@ private fun Event.roomId(): String? = when (this) {
     is Event.PinnedTimeline -> roomId
     is Event.NewerLoaded -> roomId
     is Event.Typing -> roomId
+    is Event.Excluded -> roomId
     else -> null
 }

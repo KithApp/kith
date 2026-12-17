@@ -105,7 +105,7 @@ impl CallStage {
         self.feeds.retain(|feed| videos.contains(&feed.feed));
         for feed in videos {
             if !self.feeds.iter().any(|known| &known.feed == feed) {
-                let picture = cx.new(Picture::new);
+                let picture = cx.new(|cx| Picture::new(theme::PANEL_RADIUS, cx));
                 self.feeds.push(Feed {
                     feed: feed.clone(),
                     picture: picture.clone(),

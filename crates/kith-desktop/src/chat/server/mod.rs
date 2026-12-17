@@ -45,6 +45,7 @@ pub use sorting::Sorting;
 #[derive(Clone, Debug)]
 pub enum ServerAction {
     CreateServer,
+    CreateRoom,
     CreateChannel {
         space_id: Arc<str>,
         kind: ChannelKind,
@@ -182,6 +183,7 @@ impl ChatView {
     ) {
         let dialog = match action {
             ServerAction::CreateServer => create::CreateDialog::server(window, cx),
+            ServerAction::CreateRoom => create::CreateDialog::room(window, cx),
             ServerAction::CreateChannel {
                 space_id,
                 kind,

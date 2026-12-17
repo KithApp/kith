@@ -43,6 +43,8 @@ class ChatModel(
         private set
     var typing by mutableStateOf(emptyList<NamePair>())
         private set
+    var excluded by mutableStateOf(emptyList<NamePair>())
+        private set
     var side by mutableStateOf<Side?>(null)
         private set
     var pinned by mutableStateOf(emptyList<ChatRow.Text>())
@@ -70,6 +72,7 @@ class ChatModel(
             is Event.Members -> members.loaded(event.listing)
             is Event.Server -> members.handle(event.value)
             is Event.Typing -> typing = event.users
+            is Event.Excluded -> excluded = event.users
             is Event.NewerLoaded -> main.newerLoaded(event.reachedEnd)
             is Event.PinnedTimeline -> {
                 if (pinnedItems.apply(event.changes.map { it.step(pinBuilder::build) })) {

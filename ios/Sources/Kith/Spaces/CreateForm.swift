@@ -2,7 +2,7 @@ import KithCore
 import SwiftUI
 
 struct CreateTarget {
-    let spaceId: String
+    let spaceId: String?
     let parent: String?
     let kind: ChannelKind
 }
@@ -37,8 +37,15 @@ struct CreateForm: View {
     @State private var topic = ""
     @State private var isPublic = false
     @State private var voice = false
-    @State private var encrypted = false
+    @State private var encrypted: Bool
     @State private var picture: String?
+
+    init(state: AppState, target: CreateTarget?, onDone: @escaping () -> Void) {
+        self.state = state
+        self.target = target
+        self.onDone = onDone
+        _encrypted = State(initialValue: target != nil && target?.spaceId == nil)
+    }
 
     var body: some View {
         let advanced = state.advanced
@@ -95,7 +102,7 @@ struct CreateForm: View {
         switch target?.kind {
         case nil: "A space groups rooms together. It starts with a general room."
         case .category: "Categories group rooms in the sidebar."
-        case .room: nil
+        case .room: target?.spaceId == nil ? "Only people you invite can join." : nil
         }
     }
 
@@ -109,8 +116,18 @@ struct CreateForm: View {
         guard let target else {
             return .createServer(name: typed, avatar: picture, public: isPublic)
         }
+        guard let spaceId = target.spaceId else {
+            return .createRoom(
+                name: typed,
+                topic: topic.trimmed,
+                encrypted: encrypted,
+                voice: voice,
+                version: advanced?.version,
+                creators: advanced?.users ?? []
+            )
+        }
         return .createChannel(
-            spaceId: target.spaceId,
+            spaceId: spaceId,
             parent: target.parent,
             name: typed,
             topic: topic.trimmed,

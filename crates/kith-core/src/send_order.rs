@@ -25,6 +25,7 @@ use matrix_sdk::{
 use matrix_sdk_base::{
     MinimalRoomMemberEvent, RoomInfo, RoomMemberships, StateChanges, StateStore, StateStoreDataKey,
     StateStoreDataValue,
+    crypto::CollectStrategy,
     deserialized_responses::{DisplayName, RawAnySyncOrStrippedState},
     store::{
         ChildTransactionId, DependentQueuedRequest, DependentQueuedRequestKind, QueueWedgeError,
@@ -32,6 +33,8 @@ use matrix_sdk_base::{
         StoredThreadSubscription,
     },
 };
+
+use crate::recipients;
 
 // The send queue of the SDK takes the first message of this list and stops when
 // it failed for good. With the failed ones last, only a lost connection stops it.
@@ -49,7 +52,7 @@ fn failed_for_good(request: &QueuedRequest) -> bool {
 pub(crate) async fn open(
     directory: &Path,
     passphrase: &str,
-) -> Result<StoreConfig, ClientBuildError> {
+) -> Result<(StoreConfig, CollectStrategy), ClientBuildError> {
     let config = SqliteStoreConfig::new(directory).passphrase(Some(passphrase));
     let (state, events, media, crypto) = tokio::try_join!(
         SqliteStateStore::open_with_config(&config),
@@ -57,11 +60,13 @@ pub(crate) async fn open(
         SqliteMediaStore::open_with_config(&config),
         SqliteCryptoStore::open_with_config(&config),
     )?;
-    Ok(StoreConfig::new(CrossProcessLockConfig::SingleProcess)
+    let strategy = recipients::strategy(&state).await;
+    let config = StoreConfig::new(CrossProcessLockConfig::SingleProcess)
         .state_store(FailedLast(state))
         .event_cache_store(events)
         .media_store(media)
-        .crypto_store(crypto))
+        .crypto_store(crypto);
+    Ok((config, strategy))
 }
 
 macro_rules! pass_on {

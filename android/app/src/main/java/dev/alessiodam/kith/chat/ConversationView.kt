@@ -24,6 +24,7 @@ import dev.alessiodam.kith.core.Image
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.MessageBody
 import dev.alessiodam.kith.core.NamePair
+import dev.alessiodam.kith.core.excludedSentence
 import dev.alessiodam.kith.core.RichText
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.ChatModel
@@ -130,7 +131,7 @@ fun ConversationView(
             }
         }
         if (conversation.rootId == null) {
-            TypingLine(chat.typing)
+            if (chat.typing.isEmpty()) ExcludedLine(chat.excluded) else TypingLine(chat.typing)
         }
         composer.completion?.takeIf { writable }?.let { CompletionList(it, composer::accept) }
         composer.error?.let {
@@ -149,6 +150,17 @@ fun ConversationView(
 private fun TypingLine(people: List<NamePair>) {
     typingText(people.map { shownName(it.id, it.name) })?.let {
         Line(
+            it,
+            Modifier.padding(horizontal = Sizes.Padding, vertical = Sizes.Gap / 2),
+            style = LocalType.current.small,
+        )
+    }
+}
+
+@Composable
+private fun ExcludedLine(people: List<NamePair>) {
+    excludedSentence(people.map { shownName(it.id, it.name) })?.let {
+        Text(
             it,
             Modifier.padding(horizontal = Sizes.Padding, vertical = Sizes.Gap / 2),
             style = LocalType.current.small,

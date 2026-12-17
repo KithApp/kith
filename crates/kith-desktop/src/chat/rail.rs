@@ -38,9 +38,7 @@ pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement {
         .h_full()
         .flex_none()
         .overflow_y_scroll()
-        .bg(rgb(theme::RAIL))
-        .border_r_1()
-        .border_color(rgb(theme::LINE))
+        .bg(rgb(theme::BACKGROUND))
         .children(
             view.navigation
                 .rail
@@ -113,7 +111,7 @@ fn render_item(
             .get(index + 1)
             .is_none_or(|next| next.place != RailPlace::Rooms);
     let radius = if selected {
-        theme::PANEL_RADIUS
+        theme::RADIUS
     } else {
         TILE_SIZE / 2.0
     };
@@ -185,7 +183,7 @@ fn render_item(
                 corner()
                     .px(px(COUNT_PADDING))
                     .rounded(px(theme::RADIUS))
-                    .bg(rgb(theme::RAIL))
+                    .bg(rgb(theme::BACKGROUND))
                     .text_size(px(theme::SMALL_TEXT_SIZE))
                     .line_height(px(theme::TEXT_SIZE))
                     .font_weight(gpui::FontWeight::SEMIBOLD)

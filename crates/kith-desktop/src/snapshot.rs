@@ -198,6 +198,13 @@ impl Snapshot {
             .any(|room| &*room.id == room_id && !room.invited)
     }
 
+    pub fn is_unread(&self, room_id: &str) -> bool {
+        self.session
+            .rooms
+            .iter()
+            .any(|room| &*room.id == room_id && (room.unread_messages > 0 || room.marked_unread))
+    }
+
     pub fn needs_attention(&self, rules: &NotificationRules) -> bool {
         self.session.rooms.iter().any(|room| {
             room.invited

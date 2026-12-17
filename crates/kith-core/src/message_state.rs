@@ -34,6 +34,7 @@ pub enum UndecryptableReason {
     IdentityChanged,
     UnverifiedDevice,
     UnknownDevice,
+    OwnDeviceUnverified,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +74,7 @@ pub(crate) fn undecryptable(message: &EncryptedMessage) -> UndecryptableReason {
         UtdCause::VerificationViolation => UndecryptableReason::IdentityChanged,
         UtdCause::UnsignedDevice => UndecryptableReason::UnverifiedDevice,
         UtdCause::UnknownDevice => UndecryptableReason::UnknownDevice,
+        UtdCause::WithheldForUnverifiedOrInsecureDevice => UndecryptableReason::OwnDeviceUnverified,
         UtdCause::HistoricalMessageAndBackupIsDisabled => UndecryptableReason::BackupIsOff,
         _ => UndecryptableReason::WaitingForKey,
     }

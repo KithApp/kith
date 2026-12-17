@@ -5,7 +5,7 @@ use gpui::{
     Transformation, div, prelude::*, px, rgb, svg,
 };
 
-use crate::{motion, theme};
+use crate::{avatar, motion, theme};
 
 const PERIOD: Duration = Duration::from_millis(1800);
 const MAX_FPS: f32 = 20.0;
@@ -28,27 +28,27 @@ const SPINNER_MAX_FPS: f32 = 60.0;
 const SHAPES: [(&str, &[u8]); 7] = [
     (
         "skeleton/message-1.svg",
-        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 40"><rect width="36" height="36" rx="2"/><rect x="48" y="2" width="88" height="10"/><rect x="48" y="20" width="280" height="8"/><rect x="48" y="32" width="184" height="8"/></svg>"#,
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 40"><rect width="36" height="36" rx="9"/><rect x="48" y="2" width="88" height="10"/><rect x="48" y="20" width="280" height="8"/><rect x="48" y="32" width="184" height="8"/></svg>"#,
     ),
     (
         "skeleton/message-2.svg",
-        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 40"><rect width="36" height="36" rx="2"/><rect x="48" y="2" width="64" height="10"/><rect x="48" y="20" width="224" height="8"/></svg>"#,
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 40"><rect width="36" height="36" rx="9"/><rect x="48" y="2" width="64" height="10"/><rect x="48" y="20" width="224" height="8"/></svg>"#,
     ),
     (
         "skeleton/message-3.svg",
-        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 40"><rect width="36" height="36" rx="2"/><rect x="48" y="2" width="112" height="10"/><rect x="48" y="20" width="304" height="8"/><rect x="48" y="32" width="120" height="8"/></svg>"#,
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 40"><rect width="36" height="36" rx="9"/><rect x="48" y="2" width="112" height="10"/><rect x="48" y="20" width="304" height="8"/><rect x="48" y="32" width="120" height="8"/></svg>"#,
     ),
     (
         "skeleton/member-1.svg",
-        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 24"><rect width="24" height="24" rx="2"/><rect x="32" y="8" width="72" height="8"/></svg>"#,
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 24"><rect width="24" height="24" rx="6"/><rect x="32" y="8" width="72" height="8"/></svg>"#,
     ),
     (
         "skeleton/member-2.svg",
-        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 24"><rect width="24" height="24" rx="2"/><rect x="32" y="8" width="104" height="8"/></svg>"#,
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 24"><rect width="24" height="24" rx="6"/><rect x="32" y="8" width="104" height="8"/></svg>"#,
     ),
     (
         "skeleton/member-3.svg",
-        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 24"><rect width="24" height="24" rx="2"/><rect x="32" y="8" width="56" height="8"/></svg>"#,
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 24"><rect width="24" height="24" rx="6"/><rect x="32" y="8" width="56" height="8"/></svg>"#,
     ),
     (
         "skeleton/spinner.svg",
@@ -137,7 +137,7 @@ pub fn member_row(avatar: f32, height: f32) -> AnyElement {
         .child(
             div()
                 .size(px(avatar))
-                .rounded(px(theme::RADIUS))
+                .rounded(px(avatar::radius(avatar)))
                 .bg(rgb(theme::FIELD)),
         )
         .child(

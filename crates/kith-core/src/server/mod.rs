@@ -47,6 +47,14 @@ pub enum ServerCommand {
         avatar: Option<PathBuf>,
         public: bool,
     },
+    CreateRoom {
+        name: String,
+        topic: String,
+        encrypted: bool,
+        voice: bool,
+        version: Option<Arc<str>>,
+        creators: Vec<Arc<str>>,
+    },
     CreateChannel {
         space_id: Arc<str>,
         parent: Option<Arc<str>>,
@@ -257,6 +265,26 @@ async fn run(
         } => create::server(client, name, avatar.as_deref(), public)
             .await
             .map(|id| done(Some(id))),
+        ServerCommand::CreateRoom {
+            name,
+            topic,
+            encrypted,
+            voice,
+            version,
+            creators,
+        } => {
+            let new = create::NewChannel {
+                name,
+                topic,
+                kind: ChannelKind::Room,
+                encrypted,
+                voice,
+                version,
+                creators,
+                public: None,
+            };
+            create::room(client, new).await.map(|id| done(Some(id)))
+        }
         ServerCommand::CreateChannel {
             space_id,
             parent,

@@ -296,6 +296,16 @@ impl ChatView {
             this.join_dialog = None;
             this.server_action(ServerAction::CreateServer, window, cx);
         }));
+        let create_room = option(
+            "create-room-option",
+            icons::CHANNEL,
+            "Create a room",
+            "A private room for the people you invite, without a space.",
+        )
+        .on_click(cx.listener(|this, _, window, cx| {
+            this.join_dialog = None;
+            this.server_action(ServerAction::CreateRoom, window, cx);
+        }));
         let explore = option(
             "explore-option",
             icons::COMPASS,
@@ -327,6 +337,7 @@ impl ChatView {
                 .flex_col()
                 .gap(px(GAP * 1.5))
                 .child(create)
+                .child(create_room)
                 .child(explore)
                 .child(join)
                 .into_any_element(),

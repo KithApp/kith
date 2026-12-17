@@ -4,7 +4,7 @@ use kith_core::{RecoveryStatus, SecurityCommand};
 use crate::{files, icons};
 
 use super::{
-    controls::{Page, button, danger_button, group, note, page, row, status},
+    controls::{Page, button, danger_button, group, note, page, row, status, switch},
     prompt::Ask,
     recovery_key::KeyPlace,
     view::{SettingsEvent, SettingsView},
@@ -18,8 +18,15 @@ impl SettingsView {
         cx.notify();
     }
 
-    pub fn set_keys(&mut self, saved: bool, backup: bool, cx: &mut Context<Self>) {
+    pub fn set_keys(
+        &mut self,
+        saved: bool,
+        backup: bool,
+        verified_only: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.keys = Some((saved, backup));
+        self.verified_only = Some(verified_only);
         cx.notify();
     }
 
@@ -153,6 +160,21 @@ impl SettingsView {
             actions.push(note("Everything is set up. There is nothing to do here."));
         }
         let mut advanced = Vec::new();
+        if let Some(on) = self.verified_only {
+            advanced.push(row(
+                "Only send to verified devices",
+                "Encrypted messages only go to devices their owner has verified. Turn this off if you need to reach an old app or a bot. Kith reconnects when you change it.",
+                switch(
+                    "verified-only",
+                    on,
+                    move |this, _| {
+                        this.client
+                            .security(SecurityCommand::SetVerifiedOnly(!on));
+                    },
+                    cx,
+                ),
+            ));
+        }
         if matches!(
             recovery,
             RecoveryStatus::Enabled | RecoveryStatus::Unfinished

@@ -66,18 +66,29 @@ struct NotifyRows: View {
 }
 
 struct AddMenu: View {
+    private enum Step {
+        case space, room
+
+        var target: CreateTarget? {
+            switch self {
+            case .space: nil
+            case .room: CreateTarget(spaceId: nil, parent: nil, kind: .room)
+            }
+        }
+    }
+
     let state: AppState
     let onClosed: () -> Void
-    @State private var creating = false
+    @State private var step: Step?
 
     var body: some View {
         Sheet(
-            title: creating ? CreateTarget?.none.title : nil,
-            onBack: creating ? { creating = false } : nil,
+            title: step?.target.title,
+            onBack: step == nil ? nil : { step = nil },
             onClosed: onClosed
         ) { sheet in
-            if creating {
-                CreateForm(state: state, target: nil) { sheet.close() }
+            if let step {
+                CreateForm(state: state, target: step.target) { sheet.close() }
             } else {
                 choices(sheet)
             }
@@ -90,7 +101,13 @@ struct AddMenu: View {
             "Create a space",
             detail: "Your own group of rooms, with roles and invites.",
             opens: true
-        ) { creating = true }
+        ) { step = .space }
+        MenuRow(
+            Icons.channel,
+            "Create a room",
+            detail: "A private room for the people you invite, without a space.",
+            opens: true
+        ) { step = .room }
         MenuRow(
             Icons.compass,
             "Explore public spaces",

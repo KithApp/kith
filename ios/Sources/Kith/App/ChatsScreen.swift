@@ -30,7 +30,7 @@ struct ChatsScreen: View {
         let view = state.rooms.view
         guard view.navigation.sidebar.isEmpty else { return "Pick a room on the left, or start something new." }
         guard let space = view.space else {
-            return "You are not in any rooms yet. Join one, message someone, or create a space."
+            return "You are not in any rooms yet. Join one, message someone, or create a room or space."
         }
         return state.may(\.manageRooms, in: space)
             ? "This space has no rooms yet. Create one to get started." : "This space has no rooms yet."

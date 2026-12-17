@@ -12,6 +12,7 @@ use matrix_sdk::{
         assign,
     },
 };
+use matrix_sdk_base::crypto::CollectStrategy;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
@@ -73,11 +74,12 @@ impl Login {
         let homeserver = scanned.as_deref().unwrap_or(homeserver);
         self.storage.clear().await?;
         let passphrase = new_passphrase()?;
-        let store = self.open_store(&passphrase).await?;
+        let (store, strategy) = self.open_store(&passphrase).await?;
         let client = builder()
             .server_name_or_homeserver_url(homeserver)
             .store_config(store)
             .with_encryption_settings(encryption::settings())
+            .with_room_key_recipient_strategy(strategy)
             .cross_process_store_config(CrossProcessLockConfig::SingleProcess)
             .with_threading_support(THREADING)
             .handle_refresh_tokens()
@@ -212,18 +214,19 @@ impl Login {
         Ok(client)
     }
 
-    async fn open_store(&self, passphrase: &str) -> Result<StoreConfig, Error> {
+    async fn open_store(&self, passphrase: &str) -> Result<(StoreConfig, CollectStrategy), Error> {
         send_order::open(&self.storage.store_directory(), passphrase)
             .await
             .map_err(|error| Error::matrix(STORE_ACTION)(&error))
     }
 
     async fn stored_client(&self, saved: &SavedSession) -> Result<Client, Error> {
-        let store = self.open_store(&saved.passphrase).await?;
+        let (store, strategy) = self.open_store(&saved.passphrase).await?;
         builder()
             .homeserver_url(&saved.homeserver)
             .store_config(store)
             .with_encryption_settings(encryption::settings())
+            .with_room_key_recipient_strategy(strategy)
             .cross_process_store_config(CrossProcessLockConfig::SingleProcess)
             .with_threading_support(THREADING)
             .handle_refresh_tokens()

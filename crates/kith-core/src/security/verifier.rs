@@ -26,6 +26,10 @@ pub(crate) struct Verifier {
 }
 
 impl Verifier {
+    pub fn reopen(&self) {
+        let _ = self.signals.send(Signal::Reopen);
+    }
+
     pub fn new(events: UnboundedSender<Event>, signals: UnboundedSender<Signal>) -> Self {
         Self {
             events,

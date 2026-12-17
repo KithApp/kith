@@ -120,6 +120,7 @@ if (-not (Test-Path $settings)) {
     Set-Content $settings "problem_reports = false"
 }
 
+[System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::Empty
 $app = Start-Kith
 Wait-Window $app
 Start-Sleep 5

@@ -1,12 +1,17 @@
 use std::sync::Arc;
 
-use gpui::{Div, FontWeight, Pixels, Point, SharedString, div, prelude::*, px, rgb};
+use gpui::{
+    Div, FontWeight, Pixels, Point, SharedString, Stateful, div, linear_color_stop,
+    linear_gradient, prelude::*, px, rgb,
+};
 use jiff::{Timestamp, tz::TimeZone};
 use kith_core::{MutualRoom, Role, UserCard};
 
 use crate::{
     avatar::{Avatar, Avatars},
+    icons::{self, Icon},
     theme,
+    ui::tooltip,
 };
 
 use super::{
@@ -15,13 +20,19 @@ use super::{
 };
 
 pub const WIDTH: f32 = 300.0;
-const AVATAR_SIZE: f32 = 64.0;
+const AVATAR_SIZE: f32 = 72.0;
+const NAME_SIZE: f32 = 18.0;
+const GLOW_HEIGHT: f32 = 96.0;
+const GLOW_OPACITY: f32 = 0.35;
+const BUBBLE_PADDING_X: f32 = 12.0;
+const BUBBLE_PADDING_Y: f32 = 8.0;
+const STATUS_LINES: usize = 3;
+const ABOUT_SEPARATOR: &str = " · ";
 const PADDING: f32 = 16.0;
 const SECTION_GAP: f32 = 12.0;
 const ROW_GAP: f32 = 8.0;
 const LINE_GAP: f32 = 4.0;
 const LABEL_WIDTH: f32 = 112.0;
-const DOT_SIZE: f32 = 8.0;
 const MAX_LISTED: usize = 4;
 
 pub struct CardView {
@@ -41,6 +52,7 @@ pub struct CardView {
 pub struct OpenCard {
     pub user_id: Arc<str>,
     pub position: Point<Pixels>,
+    pub copied: bool,
     pub server_id: Option<Arc<str>>,
     pub view: CardView,
     pub presence: Option<PresenceLine>,
@@ -123,6 +135,7 @@ fn listed(names: &[Arc<str>]) -> Option<SharedString> {
 
 pub fn body(
     view: &CardView,
+    user_id: Stateful<Div>,
     nickname: Option<&Arc<str>>,
     presence: Option<&PresenceLine>,
     avatars: &Avatars,
@@ -131,8 +144,6 @@ pub fn body(
         view.nickname
             .as_ref()
             .map(|(label, nickname)| (*label, nickname)),
-        view.local_time.as_ref().map(|local| ("Local time", local)),
-        view.role.as_ref().map(|role| ("Role", role)),
         view.member_since
             .as_ref()
             .map(|since| ("Member since", since)),
@@ -147,8 +158,20 @@ pub fn body(
     .flatten()
     .map(|(label, value)| detail(label, value))
     .collect::<Vec<_>>();
+    let chips = [
+        view.role
+            .clone()
+            .map(|role| chip("profile-role", icons::SHIELD_ACCOUNT, "Role", role)),
+        view.local_time
+            .clone()
+            .map(|time| chip("profile-time", icons::CLOCK, "Local time", time)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>();
     let status = presence.and_then(|line| line.status.clone());
     div()
+        .relative()
         .flex()
         .flex_col()
         .gap(px(SECTION_GAP))
@@ -157,80 +180,150 @@ pub fn body(
         .rounded(px(theme::PANEL_RADIUS))
         .bg(rgb(theme::SURFACE))
         .text_size(px(theme::TEXT_SIZE))
+        .child(glow(&view.user_id))
         .child(
             div()
+                .relative()
                 .flex()
-                .items_center()
+                .items_end()
                 .gap(px(SECTION_GAP))
-                .child(avatars.render(&view.avatar, AVATAR_SIZE))
-                .child(identity(view, nickname, presence)),
+                .child(presence::with_dot(
+                    avatars.render(&view.avatar, AVATAR_SIZE),
+                    AVATAR_SIZE,
+                    presence.map(|line| line.presence),
+                    theme::SURFACE,
+                ))
+                .children(status.map(status_bubble)),
         )
-        .children(status.map(|status| {
-            div()
-                .whitespace_normal()
-                .text_color(rgb(theme::TEXT))
-                .child(status)
-        }))
+        .child(identity(view, user_id, nickname, presence))
+        .when(!chips.is_empty(), |this| {
+            this.child(div().flex().flex_wrap().gap(px(ROW_GAP)).children(chips))
+        })
         .when(!details.is_empty(), |this| {
-            this.child(div().h(px(1.0)).bg(rgb(theme::LINE)))
-                .child(div().flex().flex_col().gap(px(ROW_GAP)).children(details))
+            this.child(div().flex().flex_col().gap(px(ROW_GAP)).children(details))
         })
 }
 
-fn identity(view: &CardView, nickname: Option<&Arc<str>>, presence: Option<&PresenceLine>) -> Div {
-    let small = |text: SharedString, color: u32| {
-        div()
-            .truncate()
-            .text_size(px(theme::SMALL_TEXT_SIZE))
-            .text_color(rgb(color))
-            .child(text)
+fn glow(user_id: &str) -> Div {
+    let color = rgb(theme::sender_color(user_id));
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .h(px(GLOW_HEIGHT))
+        .rounded_t(px(theme::PANEL_RADIUS))
+        .bg(linear_gradient(
+            180.0,
+            linear_color_stop(color.alpha(GLOW_OPACITY), 0.0),
+            linear_color_stop(color.alpha(0.0), 1.0),
+        ))
+}
+
+fn status_bubble(status: SharedString) -> Stateful<Div> {
+    div()
+        .id("profile-status")
+        .min_w_0()
+        .px(px(BUBBLE_PADDING_X))
+        .py(px(BUBBLE_PADDING_Y))
+        .rounded(px(theme::PANEL_RADIUS))
+        .rounded_bl(px(theme::SMALL_RADIUS))
+        .bg(rgb(theme::SELECTED))
+        .text_color(rgb(theme::TEXT))
+        .tooltip(tooltip(status.clone()))
+        .child(
+            div()
+                .whitespace_normal()
+                .line_clamp(STATUS_LINES)
+                .child(status),
+        )
+}
+
+fn chip(id: &'static str, icon: Icon, label: &'static str, value: SharedString) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .max_w_full()
+        .gap(px(LINE_GAP))
+        .px(px(ROW_GAP))
+        .py(px(LINE_GAP))
+        .rounded_full()
+        .bg(rgb(theme::FIELD))
+        .text_size(px(theme::SMALL_TEXT_SIZE))
+        .text_color(rgb(theme::TEXT_SECONDARY))
+        .tooltip(tooltip(label))
+        .child(icon.size(theme::TEXT_SIZE))
+        .child(div().min_w_0().truncate().child(value))
+}
+
+pub fn copyable_id(user_id: &SharedString, copied: bool) -> Stateful<Div> {
+    let (icon, label, color) = if copied {
+        (icons::CHECK, "Copied", theme::LIVE)
+    } else {
+        (icons::COPY, "Copy user ID", theme::TEXT_SECONDARY)
     };
-    let presence = presence.map(|line| {
+    div()
+        .id("profile-copy")
+        .flex()
+        .items_center()
+        .max_w_full()
+        .gap(px(LINE_GAP))
+        .text_size(px(theme::SMALL_TEXT_SIZE))
+        .text_color(rgb(theme::MUTED))
+        .cursor_pointer()
+        .hover(|style| style.text_color(rgb(theme::TEXT_BRIGHT)))
+        .tooltip(tooltip(label))
+        .child(div().min_w_0().truncate().child(user_id.clone()))
+        .child(
+            div()
+                .flex_none()
+                .text_color(rgb(color))
+                .child(icon.size(theme::TEXT_SIZE)),
+        )
+}
+
+fn identity(
+    view: &CardView,
+    user_id: Stateful<Div>,
+    nickname: Option<&Arc<str>>,
+    presence: Option<&PresenceLine>,
+) -> Div {
+    let small = |text: SharedString| {
         div()
-            .flex()
-            .items_center()
-            .gap(px(ROW_GAP))
+            .whitespace_normal()
             .text_size(px(theme::SMALL_TEXT_SIZE))
             .text_color(rgb(theme::TEXT_SECONDARY))
-            .children(presence::color(line.presence).map(|color| {
-                div()
-                    .flex_none()
-                    .size(px(DOT_SIZE))
-                    .rounded_full()
-                    .bg(rgb(color))
-            }))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .whitespace_normal()
-                    .child(line.label.clone()),
-            )
-    });
+            .child(text)
+    };
+    let about = [
+        view.pronouns.as_deref(),
+        presence.map(|line| line.label.as_ref()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(ABOUT_SEPARATOR);
     div()
+        .relative()
         .flex()
         .flex_col()
-        .flex_1()
-        .min_w_0()
+        .items_start()
         .gap(px(LINE_GAP))
         .child(
             div()
+                .max_w_full()
                 .truncate()
-                .text_size(px(theme::TITLE_TEXT_SIZE))
+                .text_size(px(NAME_SIZE))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(theme::TEXT_BRIGHT))
                 .child(nickname.map_or_else(|| view.name.clone(), SharedString::from)),
         )
         .when(nickname.is_some(), |this| {
-            this.child(small(view.name.clone(), theme::TEXT_SECONDARY))
+            this.child(small(view.name.clone()))
         })
-        .child(small(view.user_id.clone(), theme::MUTED))
-        .children(
-            view.pronouns
-                .clone()
-                .map(|pronouns| small(pronouns, theme::TEXT_SECONDARY)),
-        )
-        .children(presence)
+        .child(user_id)
+        .when(!about.is_empty(), |this| this.child(small(about.into())))
 }
 
 fn detail(label: &'static str, value: &SharedString) -> Div {

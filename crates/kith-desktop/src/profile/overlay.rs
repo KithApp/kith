@@ -10,7 +10,9 @@ use crate::{
     avatar::Avatars,
     chat::ChatView,
     icons::{self, Icon},
-    people, theme,
+    people,
+    settings::EditProfile,
+    theme,
     ui::{ButtonKind, button, popover, tooltip},
 };
 
@@ -30,8 +32,21 @@ pub fn render_overlay(avatars: &Avatars, cx: &mut Context<ChatView>) -> Option<A
     let own = store.user_id == card.user_id;
     let (user_id, name, position) = (card.user_id.clone(), card.view.name.clone(), card.position);
     let personal = people::nickname(&card.user_id, cx).cloned();
+    let copy_id = card.user_id.to_string();
+    let id_row = card::copyable_id(&card.view.user_id, card.copied).on_click(cx.listener(
+        move |_, _, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(copy_id.clone()));
+            cx.update_global::<ProfileStore, _>(|store, _| {
+                if let Some(card) = &mut store.card {
+                    card.copied = true;
+                }
+            });
+            cx.notify();
+        },
+    ));
     let body = card::body(
         &card.view,
+        id_row,
         personal.as_ref(),
         card.presence.as_ref(),
         avatars,
@@ -85,21 +100,23 @@ fn render_buttons(
     nicknamed: bool,
     cx: &mut Context<ChatView>,
 ) -> Div {
-    let (message_id, mention_id, nickname_id, copy_id) =
-        (user_id.clone(), user_id.clone(), user_id.clone(), user_id);
+    let (message_id, mention_id, nickname_id) = (user_id.clone(), user_id.clone(), user_id);
     let mention = cx.listener(move |this, _, window, cx| {
         this.close_profile(cx);
         this.mention_user(&mention_id, &name, window, cx);
-    });
-    let copy = cx.listener(move |this, _, _, cx| {
-        cx.write_to_clipboard(ClipboardItem::new_string(copy_id.to_string()));
-        this.close_profile(cx);
     });
     let row = div().flex().gap(px(GAP)).pt(px(GAP));
     if own {
         return row
             .child(wide(button("profile-mention", "Mention", ButtonKind::Plain)).on_click(mention))
-            .child(wide(button("profile-copy", "Copy user ID", ButtonKind::Plain)).on_click(copy));
+            .child(
+                wide(button("profile-edit", "Edit profile", ButtonKind::Plain)).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.close_profile(cx);
+                        window.dispatch_action(Box::new(EditProfile), cx);
+                    }),
+                ),
+            );
     }
     row.child(
         wide(button("profile-message", "Message", ButtonKind::Primary)).on_click(cx.listener(
@@ -126,7 +143,6 @@ fn render_buttons(
             cx.listener(move |_, _, window, cx| nickname::edit(nickname_id.clone(), window, cx)),
         ),
     )
-    .child(square("profile-copy", icons::COPY, "Copy user ID").on_click(copy))
 }
 
 fn wide(button: Stateful<Div>) -> Stateful<Div> {

@@ -16,6 +16,8 @@ cargo run -p kith-desktop
 
 The first build takes a while.
 
+With [just](https://just.systems) installed, `just` lists short commands for everything below. Your own recipes go into `local.just`, which the `justfile` loads if it is there.
+
 | Path | What is in it |
 | --- | --- |
 | `crates/kith-core` | Everything about Matrix, without any interface |

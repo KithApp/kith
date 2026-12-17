@@ -64,6 +64,8 @@ func undecryptableText(_ reason: UndecryptableReason) -> String {
     case .unverifiedDevice:
         "You can't read this message because the sender's device is not verified."
     case .unknownDevice: "You can't read this message because it comes from an unknown device."
+    case .ownDeviceUnverified:
+        "The sender only writes to verified devices. Verify this one in Settings, Encryption."
     }
 }
 

@@ -4,7 +4,6 @@ use gpui::{App, FontFallbacks, Pixels, px};
 use kith_core::TokenKind;
 
 pub const BACKGROUND: u32 = 0x000000;
-pub const RAIL: u32 = 0x050505;
 pub const SURFACE: u32 = 0x0a0a0a;
 pub const FIELD: u32 = 0x121212;
 pub const SELECTED: u32 = 0x242424;
@@ -50,8 +49,10 @@ pub const TITLE_TEXT_SIZE: f32 = 15.0;
 pub const PAGE_TITLE_TEXT_SIZE: f32 = 22.0;
 pub const LINE_HEIGHT: f32 = 1.45;
 
-pub const RADIUS: f32 = 2.0;
-pub const PANEL_RADIUS: f32 = 3.0;
+pub const SMALL_RADIUS: f32 = 4.0;
+pub const RADIUS: f32 = 8.0;
+pub const PANEL_RADIUS: f32 = 14.0;
+pub const CARD_GAP: f32 = 6.0;
 
 pub const TEXT_FONT_FILE: &[u8] = include_bytes!("../../../assets/fonts/IBMPlexSans-Regular.ttf");
 

@@ -52,6 +52,11 @@ impl ChatView {
                     "Create a space",
                     MenuAction::Server(ServerAction::CreateServer),
                 )),
+                Entry::Item(Item::new(
+                    icons::CHANNEL,
+                    "Create a room",
+                    MenuAction::Server(ServerAction::CreateRoom),
+                )),
             ];
             self.open_menu(position, entries, window, cx);
             return;

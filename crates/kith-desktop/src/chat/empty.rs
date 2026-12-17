@@ -22,6 +22,7 @@ const PADDING: f32 = 16.0;
 const GAP: f32 = 8.0;
 const ICON_SIZE: f32 = 48.0;
 const ACTION_HEIGHT: f32 = 40.0;
+const ACTION_ICON_SIZE: f32 = 18.0;
 
 type Handler = fn(&mut ChatView, &mut Window, &mut Context<ChatView>);
 
@@ -92,7 +93,7 @@ impl ChatView {
             } else if in_space {
                 "This space has no rooms yet. Create one to get started."
             } else {
-                "You are not in any rooms yet. Join one, message someone, or create a space."
+                "You are not in any rooms yet. Join one, message someone, or create a room or space."
             }
         } else {
             "Pick a room on the left, or start something new."
@@ -149,7 +150,7 @@ impl ChatView {
                     div()
                         .flex()
                         .flex_col()
-                        .gap(px(1.0))
+                        .gap(px(theme::CARD_GAP))
                         .mt(px(PADDING))
                         .child(action(
                             "find",
@@ -169,6 +170,18 @@ impl ChatView {
                         ))
                         .when(may_create, |this| {
                             this.child(action("create", create.0, create.1, "", create.2, cx))
+                        })
+                        .when(!in_space, |this| {
+                            this.child(action(
+                                "create-room",
+                                icons::CHANNEL,
+                                "Create a room",
+                                "",
+                                |this, window, cx| {
+                                    this.server_action(ServerAction::CreateRoom, window, cx)
+                                },
+                                cx,
+                            ))
                         }),
                 )
                 .into_any_element(),
@@ -316,7 +329,7 @@ fn action(
             div()
                 .flex_none()
                 .text_color(rgb(theme::TEXT_SECONDARY))
-                .child(icon),
+                .child(icon.size(ACTION_ICON_SIZE)),
         )
         .child(div().flex_1().min_w_0().truncate().child(label))
         .when(!keys.is_empty(), |this| {

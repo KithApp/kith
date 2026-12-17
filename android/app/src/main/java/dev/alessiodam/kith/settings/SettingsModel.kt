@@ -42,6 +42,8 @@ class SettingsModel(
         private set
     var keyBackup by mutableStateOf<Boolean?>(null)
         private set
+    var verifiedOnly by mutableStateOf<Boolean?>(null)
+        private set
     var recovery by mutableStateOf(RecoveryStatus.UNKNOWN)
     var recoveryKey by mutableStateOf<String?>(null)
         private set
@@ -136,6 +138,7 @@ class SettingsModel(
             is SecurityEvent.Keys -> {
                 keySaved = event.saved
                 keyBackup = event.backup
+                verifiedOnly = event.verifiedOnly
             }
             is SecurityEvent.SavedKey -> {
                 event.value?.let(::keyArrived)

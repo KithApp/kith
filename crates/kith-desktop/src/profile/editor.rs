@@ -5,7 +5,7 @@ use gpui::{
 use kith_core::{AvatarChange, OwnProfile, Presence, ProfileCommand};
 
 use crate::{
-    avatar::Avatar,
+    avatar::{self, Avatar},
     files,
     input::{Submitted, TextInput},
     theme,
@@ -194,7 +194,7 @@ impl ProfileEditor {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .rounded(px(theme::RADIUS))
+                                    .rounded(px(avatar::radius(AVATAR_SIZE)))
                                     .bg(rgba(SHADE))
                                     .text_color(rgb(theme::TEXT_BRIGHT))
                                     .invisible()

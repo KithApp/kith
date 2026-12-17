@@ -145,7 +145,7 @@ impl ServerPanel {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(1.0))
+                .gap(px(theme::CARD_GAP))
                 .child(div().pb(px(GAP)).child(form::label(title)))
         };
         div()

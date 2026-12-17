@@ -81,7 +81,8 @@ pub fn render_image(
         .max_w_full()
         .w(px(width))
         .h(px(height))
-        .mt(px(4.0));
+        .mt(px(4.0))
+        .rounded(px(theme::RADIUS));
     if let Some(thumbnail) = view
         .viewer
         .as_ref()
@@ -98,7 +99,7 @@ pub fn render_image(
     let state = view.media.get(&media.key, !animated);
     match state {
         Some(MediaState::Ready(image)) => {
-            let image = picture(image.clone(), ObjectFit::Contain);
+            let image = picture(image.clone(), ObjectFit::Contain).rounded(px(theme::RADIUS));
             frame
                 .child(if plays {
                     image.id("animation").into_any_element()

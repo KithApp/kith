@@ -82,7 +82,7 @@ class Passage(
         val text = when {
             code != null -> span.text
             user == null -> span.text.withColorCross()
-            else -> "@${nicknames[user] ?: span.text}"
+            else -> "@${nicknames[user] ?: span.text.removePrefix("@")}"
         }
         when {
             emoticon != null -> appendInlineContent(emoticon.key, span.text.ifEmpty { "emoji" })

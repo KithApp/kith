@@ -31,8 +31,14 @@ struct ChannelTarget {
     parent: Option<Arc<str>>,
 }
 
+enum Target {
+    Space,
+    Room,
+    Channel(ChannelTarget),
+}
+
 pub struct CreateDialog {
-    target: Option<ChannelTarget>,
+    target: Target,
     name: Entity<TextInput>,
     topic: Entity<TextInput>,
     pub avatar: Option<PathBuf>,
@@ -47,7 +53,11 @@ pub struct CreateDialog {
 
 impl CreateDialog {
     pub fn server(window: &mut Window, cx: &mut Context<ChatView>) -> ServerDialog {
-        Self::build(None, "Space name", window, cx)
+        Self::build(Target::Space, "Space name", window, cx)
+    }
+
+    pub fn room(window: &mut Window, cx: &mut Context<ChatView>) -> ServerDialog {
+        Self::build(Target::Room, "Room name", window, cx)
     }
 
     pub fn channel(
@@ -66,11 +76,11 @@ impl CreateDialog {
             kind,
             parent,
         };
-        Self::build(Some(target), placeholder, window, cx)
+        Self::build(Target::Channel(target), placeholder, window, cx)
     }
 
     fn build(
-        target: Option<ChannelTarget>,
+        target: Target,
         placeholder: &'static str,
         window: &mut Window,
         cx: &mut Context<ChatView>,
@@ -99,14 +109,26 @@ impl CreateDialog {
     }
 
     pub fn creates(&self) -> Option<ChannelKind> {
-        self.target.as_ref().map(|target| target.kind)
+        match &self.target {
+            Target::Space => None,
+            Target::Room => Some(ChannelKind::Room),
+            Target::Channel(target) => Some(target.kind),
+        }
+    }
+
+    pub fn space_id(&self) -> Option<&Arc<str>> {
+        self.channel_target().map(|target| &target.space_id)
+    }
+
+    fn channel_target(&self) -> Option<&ChannelTarget> {
+        match &self.target {
+            Target::Channel(target) => Some(target),
+            Target::Space | Target::Room => None,
+        }
     }
 
     pub fn space_loaded(&mut self, space_id: &str, settings: &RoomSettings) {
-        let Some(target) = &self.target else {
-            return;
-        };
-        if &*target.space_id != space_id {
+        if self.space_id().is_none_or(|target| **target != *space_id) {
             return;
         }
         if !self.encryption_chosen {
@@ -115,20 +137,24 @@ impl CreateDialog {
     }
 
     pub fn render(&self, view: &ChatView, cx: &mut Context<ChatView>) -> Form {
-        let denied = self.target.as_ref().is_some_and(|target| {
+        let denied = self.channel_target().is_some_and(|target| {
             !view.may_manage(target.parent.as_ref().unwrap_or(&target.space_id))
         });
         let ready = !self.status.busy && !denied && !self.name.read(cx).text().trim().is_empty();
         let (title, hint): (SharedString, &'static str) = match &self.target {
-            None => (
+            Target::Space => (
                 "Create a space".into(),
                 "A space groups rooms together. It starts with a general room.",
             ),
-            Some(target) if target.kind == ChannelKind::Category => (
+            Target::Room => (
+                "Create a room".into(),
+                "Only people you invite can join. Encryption can be turned on later, but never turned off.",
+            ),
+            Target::Channel(target) if target.kind == ChannelKind::Category => (
                 format!("Create a category in {}", view.room_title(&target.space_id)).into(),
                 "Categories group rooms in the sidebar.",
             ),
-            Some(target) => (
+            Target::Channel(target) => (
                 format!("Create a room in {}", view.room_title(&target.space_id)).into(),
                 "Encryption can be turned on later, but never turned off.",
             ),
@@ -141,12 +167,12 @@ impl CreateDialog {
                     theme::ERROR,
                 )
             }),
-            Some(match &self.target {
+            Some(match self.creates() {
                 None => picture_and_name(self.avatar.as_ref(), &self.name, cx),
                 Some(_) => form::field("Name", &self.name),
             }),
         ];
-        match &self.target {
+        match self.creates() {
             None => {
                 children.push(Some(form::toggle(
                     "server-access",
@@ -161,7 +187,7 @@ impl CreateDialog {
                     cx,
                 )));
             }
-            Some(target) if target.kind == ChannelKind::Room => {
+            Some(ChannelKind::Room) => {
                 children.push(Some(form::field("Topic", &self.topic)));
                 children.push(Some(form::toggle(
                     "channel-voice",
@@ -189,7 +215,7 @@ impl CreateDialog {
                     cx,
                 )));
             }
-            Some(_) => {}
+            Some(ChannelKind::Category) => {}
         }
         if self.creates() == Some(ChannelKind::Room) {
             children.push(Some(self.advanced.render(!self.status.busy, cx)));
@@ -245,7 +271,9 @@ fn picture_and_name(
         .tooltip(tooltip("Choose a picture"))
         .on_click(cx.listener(|this, _, _, cx| this.pick_avatar(cx)))
         .map(|this| match picture {
-            Some(image) => this.child(picture_in(image, ObjectFit::Cover)),
+            Some(image) => {
+                this.child(picture_in(image, ObjectFit::Cover).rounded(px(theme::PANEL_RADIUS)))
+            }
             None => this.child(icons::IMAGE_PLUS),
         });
     div()
@@ -282,12 +310,20 @@ impl ChatView {
             }
         };
         let command = match &dialog.target {
-            None => ServerCommand::CreateServer {
+            Target::Space => ServerCommand::CreateServer {
                 name,
                 avatar: dialog.avatar.clone(),
                 public: dialog.public,
             },
-            Some(target) => ServerCommand::CreateChannel {
+            Target::Room => ServerCommand::CreateRoom {
+                name,
+                topic: dialog.topic.read(cx).text().to_string(),
+                encrypted: dialog.encrypted,
+                voice: dialog.voice,
+                version: dialog.advanced.version(),
+                creators,
+            },
+            Target::Channel(target) => ServerCommand::CreateChannel {
                 space_id: target.space_id.clone(),
                 parent: target.parent.clone(),
                 name,

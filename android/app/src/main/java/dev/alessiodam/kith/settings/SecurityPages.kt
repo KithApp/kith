@@ -23,6 +23,7 @@ import dev.alessiodam.kith.state.Overlay
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
+import dev.alessiodam.kith.ui.SwitchRow
 import dev.alessiodam.kith.ui.Text
 import java.io.File
 import kotlinx.coroutines.launch
@@ -74,6 +75,14 @@ fun EncryptionPage(state: AppState, back: () -> Unit) {
         }
         MessageKeys(state)
         Group("Advanced") {
+            model.verifiedOnly?.let { on ->
+                SwitchRow(
+                    "Only send to verified devices",
+                    on,
+                    { client.security(SecurityCommand.SetVerifiedOnly(it)) },
+                    detail = "Encrypted messages only go to devices their owner has verified. Turn this off if you need to reach an old app or a bot. Kith reconnects when you change it.",
+                )
+            }
             if (model.recovery == RecoveryStatus.ENABLED) {
                 MakeRow(
                     state,

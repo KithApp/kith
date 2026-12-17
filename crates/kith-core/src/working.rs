@@ -315,7 +315,7 @@ impl Labelled for ServerCommand {
     fn label(&self) -> Option<&'static str> {
         match self {
             Self::CreateServer { .. } => Some("Creating the space"),
-            Self::CreateChannel { .. } => Some("Creating the room"),
+            Self::CreateRoom { .. } | Self::CreateChannel { .. } => Some("Creating the room"),
             Self::SetEventLevel { .. }
             | Self::SetTopic { .. }
             | Self::SaveSettings { .. }
@@ -356,6 +356,7 @@ impl Labelled for SecurityCommand {
             Self::ExportKeys { .. } => Some("Exporting your keys"),
             Self::ImportKeys { .. } => Some("Importing your keys"),
             Self::SetKeyBackup(_) => Some("Changing the key backup"),
+            Self::SetVerifiedOnly(_) => Some("Reconnecting"),
             Self::ShowRecoveryKey
             | Self::LoadDevices
             | Self::UseEmoji(_)

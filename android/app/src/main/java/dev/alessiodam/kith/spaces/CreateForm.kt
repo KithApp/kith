@@ -27,7 +27,7 @@ import dev.alessiodam.kith.ui.PictureTile
 import dev.alessiodam.kith.ui.SheetForm
 import dev.alessiodam.kith.ui.SwitchRow
 
-class CreateTarget(val spaceId: String, val parent: String?, val kind: ChannelKind)
+class CreateTarget(val spaceId: String?, val parent: String?, val kind: ChannelKind)
 
 @Composable
 fun CreateForm(
@@ -40,18 +40,23 @@ fun CreateForm(
     val topic = rememberTextFieldState()
     var public by remember { mutableStateOf(false) }
     var voice by remember { mutableStateOf(false) }
-    var encrypted by remember { mutableStateOf(false) }
+    var encrypted by remember { mutableStateOf(target != null && target.spaceId == null) }
     var picture by remember { mutableStateOf<String?>(null) }
     val pick = rememberPicturePicker(state) { picture = it }
     val advanced = state.advanced
     DisposableEffect(Unit) { onDispose { state.advanced = null } }
-    val place = target?.let { state.placeName(it.spaceId) }
+    val place = target?.spaceId?.let(state::placeName)
     val (title, hint) = when (target?.kind) {
         null -> "Create a space" to
             "A space groups rooms together. It starts with a general room."
         ChannelKind.CATEGORY -> "Create a category in $place" to "Categories group rooms in the sidebar."
-        ChannelKind.ROOM -> "Create a room in $place" to
-            "Encryption can be turned on later, but never turned off."
+        ChannelKind.ROOM -> if (place == null) {
+            "Create a room" to
+                "Only people you invite can join. Encryption can be turned on later, but never turned off."
+        } else {
+            "Create a room in $place" to
+                "Encryption can be turned on later, but never turned off."
+        }
     }
     SheetForm(
         title,
@@ -59,6 +64,15 @@ fun CreateForm(
         { sheet ->
             val command = if (target == null) {
                 ServerCommand.CreateServer(name.trimmed(), picture, public)
+            } else if (target.spaceId == null) {
+                ServerCommand.CreateRoom(
+                    name.trimmed(),
+                    topic.trimmed(),
+                    encrypted,
+                    voice,
+                    advanced?.version,
+                    advanced?.users.orEmpty(),
+                )
             } else {
                 ServerCommand.CreateChannel(
                     target.spaceId,

@@ -44,7 +44,7 @@ use crate::{
     message_command,
     outbox::Outbox,
     pins::{self, Pins},
-    read_marker,
+    read_marker, recipients,
     steady::{self, Sent},
     threads::{self, ThreadCommand, Threads},
 };
@@ -74,7 +74,7 @@ pub(crate) struct OpenRoom {
     packs: PackLoader,
     _feed: Feed,
     again: Arc<Notify>,
-    typing_task: JoinHandle<()>,
+    tasks: [JoinHandle<()>; 2],
     _typing_guard: EventHandlerDropGuard,
     pins: Pins,
     threads: Threads,
@@ -131,12 +131,19 @@ impl OpenRoom {
         read_marker::send_unread_start(room, room_id.clone(), known, events).await;
         let pins = Pins::watch(room, room_id.clone(), events);
         let (typing_guard, typing) = room.subscribe_to_typing_notifications();
-        let typing_task = tokio::spawn(forward_typing(
-            room.clone(),
-            room_id.clone(),
-            typing,
-            events.clone(),
-        ));
+        let tasks = [
+            tokio::spawn(forward_typing(
+                room.clone(),
+                room_id.clone(),
+                typing,
+                events.clone(),
+            )),
+            tokio::spawn(recipients::forward_excluded(
+                room.clone(),
+                room_id.clone(),
+                events.clone(),
+            )),
+        ];
         let reading = watch::Sender::new(if event_id.is_some() {
             Reading::Paused
         } else {
@@ -171,7 +178,7 @@ impl OpenRoom {
             packs,
             _feed: feed,
             again,
-            typing_task,
+            tasks,
             _typing_guard: typing_guard,
             pins,
             threads: Threads::new(outbox.clone()),
@@ -281,7 +288,7 @@ where
 
 impl Drop for OpenRoom {
     fn drop(&mut self) {
-        self.typing_task.abort();
+        self.tasks.iter().for_each(JoinHandle::abort);
     }
 }
 

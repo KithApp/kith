@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import dev.alessiodam.kith.calls.joinCall
 import dev.alessiodam.kith.calls.rememberMicrophone
 import dev.alessiodam.kith.chat.DateSearch
+import dev.alessiodam.kith.core.ChannelKind
 import dev.alessiodam.kith.core.MembershipChange
 import dev.alessiodam.kith.core.Place
 import dev.alessiodam.kith.core.ReportTarget
@@ -14,6 +15,7 @@ import dev.alessiodam.kith.core.RoomPlace
 import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.manage.Part
+import dev.alessiodam.kith.spaces.CreateTarget
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Ask
 import dev.alessiodam.kith.state.Overlay
@@ -171,6 +173,12 @@ fun AddMenu(state: AppState, onClosed: () -> Unit) {
             "Create a space",
             { sheet.step { state.overlay = Overlay.Create(null) } },
             detail = "Your own group of rooms, with roles and invites.",
+        )
+        MenuRow(
+            Icons.Channel,
+            "Create a room",
+            { sheet.step { state.overlay = Overlay.Create(CreateTarget(null, null, ChannelKind.ROOM)) } },
+            detail = "A private room for the people you invite, without a space.",
         )
         MenuRow(
             Icons.Compass,

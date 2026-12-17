@@ -226,8 +226,14 @@ impl Root {
             SecurityEvent::Devices(devices) => {
                 self.with_settings(cx, |settings, cx| settings.set_devices(devices, cx));
             }
-            SecurityEvent::Keys { saved, backup } => {
-                self.with_settings(cx, |settings, cx| settings.set_keys(saved, backup, cx));
+            SecurityEvent::Keys {
+                saved,
+                backup,
+                verified_only,
+            } => {
+                self.with_settings(cx, |settings, cx| {
+                    settings.set_keys(saved, backup, verified_only, cx)
+                });
             }
             SecurityEvent::LoginCode(code) => {
                 self.with_settings(cx, |settings, cx| settings.show_login_code(&code, cx));

@@ -24,7 +24,12 @@ struct ChatScreen: View {
     private var picture: Avatar? {
         let room = chat.room
         guard room.isDirect || room.avatar != nil else { return nil }
-        return Avatar(room.directUser ?? room.id, room.avatar, size: Sizes.avatarList)
+        return Avatar(
+            room.directUser ?? room.id,
+            room.avatar,
+            size: Sizes.avatarList,
+            presence: room.directUser.flatMap { presenceColor(people?.presence[$0]?.presence) }
+        )
     }
 
     private var pane: some View {

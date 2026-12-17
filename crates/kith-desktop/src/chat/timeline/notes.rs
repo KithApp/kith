@@ -42,6 +42,9 @@ pub fn undecryptable(reason: UndecryptableReason) -> &'static str {
         UndecryptableReason::UnknownDevice => {
             "You can't read this message because it comes from an unknown device."
         }
+        UndecryptableReason::OwnDeviceUnverified => {
+            "The sender only writes to verified devices. Verify this one in Settings, Encryption."
+        }
     }
 }
 

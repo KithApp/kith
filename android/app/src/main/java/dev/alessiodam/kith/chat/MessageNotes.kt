@@ -22,6 +22,8 @@ fun undecryptableText(reason: UndecryptableReason) = when (reason) {
         "You can't read this message because the sender's device is not verified."
     UndecryptableReason.UNKNOWN_DEVICE ->
         "You can't read this message because it comes from an unknown device."
+    UndecryptableReason.OWN_DEVICE_UNVERIFIED ->
+        "The sender only writes to verified devices. Verify this one in Settings, Encryption."
 }
 
 fun warningText(warning: MessageWarning) = when (warning) {

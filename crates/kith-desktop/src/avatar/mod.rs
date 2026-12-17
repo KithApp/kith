@@ -19,7 +19,7 @@ use cache::{Cache, State};
 
 const SPACE_TAG_LENGTH: usize = 2;
 const TAG_SCALE: f32 = 0.35;
-const PANEL_SIZE: f32 = 40.0;
+const SQUARE_RADIUS_SHARE: f32 = 0.25;
 
 static ROUND: AtomicBool = AtomicBool::new(false);
 
@@ -35,12 +35,8 @@ pub fn radius(size: f32) -> f32 {
     }
 }
 
-fn square_radius(size: f32) -> f32 {
-    if size < PANEL_SIZE {
-        theme::RADIUS
-    } else {
-        theme::PANEL_RADIUS
-    }
+pub fn square_radius(size: f32) -> f32 {
+    (size * SQUARE_RADIUS_SHARE).min(theme::PANEL_RADIUS)
 }
 
 #[derive(Clone)]

@@ -162,6 +162,22 @@ impl ChatView {
         }
     }
 
+    pub fn excluded_changed(
+        &mut self,
+        room_id: &str,
+        users: Vec<(Arc<str>, Arc<str>)>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_open(room_id) {
+            let names: Vec<&str> = users
+                .iter()
+                .map(|(user_id, name)| &**people::nickname(user_id, cx).unwrap_or(name))
+                .collect();
+            self.excluded = kith_core::excluded_sentence(&names).map(Into::into);
+            cx.notify();
+        }
+    }
+
     fn send_typing(&mut self, typing: bool) {
         self.typing_sent = typing.then(Instant::now);
         self.client.typing(typing);

@@ -163,6 +163,7 @@ impl ChatView {
             .rooms
             .iter()
             .filter(|_| self.place.space().is_none())
+            .chain(&self.open_room)
             .filter_map(|room| room.direct_user.clone());
         let shown = self.side_view() == Some(SideView::Members);
         let members = self

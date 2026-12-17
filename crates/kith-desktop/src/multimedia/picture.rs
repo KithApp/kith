@@ -1,24 +1,27 @@
 use std::sync::Arc;
 
-use gpui::{Context, ObjectFit, RenderImage, Window, div, prelude::*};
+use gpui::{Context, ObjectFit, RenderImage, Window, div, prelude::*, px};
 use image::{Frame, RgbaImage};
 
 use crate::ui::picture;
 
-#[derive(Default)]
 pub struct Picture {
     image: Option<Arc<RenderImage>>,
+    radius: f32,
 }
 
 impl Picture {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(radius: f32, cx: &mut Context<Self>) -> Self {
         cx.on_release(|this, cx| {
             if let Some(image) = this.image.take() {
                 cx.drop_image(image, None);
             }
         })
         .detach();
-        Self::default()
+        Self {
+            image: None,
+            radius,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -42,7 +45,7 @@ impl Render for Picture {
         div().absolute().inset_0().flex().children(
             self.image
                 .clone()
-                .map(|image| picture(image, ObjectFit::Contain)),
+                .map(|image| picture(image, ObjectFit::Contain).rounded(px(self.radius))),
         )
     }
 }

@@ -64,11 +64,8 @@ impl ServerPanel {
         let may_edit = self.rights(view).allow(|rights| rights.set_server_access);
         let everyone = access.allowed.iter().any(|server| server == EVERYONE);
         let list = |list: List, servers: &[String], cx: &mut Context<ChatView>| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(1.0))
-                .children(servers.iter().enumerate().map(|(index, server)| {
+            div().flex().flex_col().gap(px(theme::CARD_GAP)).children(
+                servers.iter().enumerate().map(|(index, server)| {
                     div()
                         .flex()
                         .items_center()
@@ -99,7 +96,8 @@ impl ServerPanel {
                                 cx,
                             ))
                         })
-                }))
+                }),
+            )
         };
         let denied = list(List::Denied, &access.denied, cx);
         let allowed = (!everyone).then(|| list(List::Allowed, &access.allowed, cx));

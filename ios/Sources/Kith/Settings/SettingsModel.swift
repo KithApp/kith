@@ -11,6 +11,7 @@ final class SettingsModel {
     private(set) var devices: [Device]?
     private(set) var keySaved: Bool?
     private(set) var keyBackup: Bool?
+    private(set) var verifiedOnly: Bool?
     var recovery = RecoveryStatus.unknown
     var recoveryKey: String?
     var keyInPage = false
@@ -108,9 +109,10 @@ final class SettingsModel {
     func security(_ event: SecurityEvent) {
         switch event {
         case .devices(let value): devices = value
-        case .keys(let saved, let backup):
+        case .keys(let saved, let backup, let verifiedOnly):
             keySaved = saved
             keyBackup = backup
+            self.verifiedOnly = verifiedOnly
         case .savedKey(let value):
             recoveryKey = value
             if value == nil { toasts.error("No recovery key is saved on this phone.") }

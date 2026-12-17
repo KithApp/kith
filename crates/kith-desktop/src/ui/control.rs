@@ -10,7 +10,6 @@ const SWITCH_HEIGHT: f32 = 18.0;
 const CHOICE_HEIGHT: f32 = 30.0;
 const CHOICE_PADDING: f32 = 10.0;
 const KNOB_INSET: f32 = 2.0;
-const KNOB_RADIUS: f32 = 1.0;
 
 pub fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
     let knob = SWITCH_HEIGHT - 2.0 * KNOB_INSET;
@@ -33,7 +32,7 @@ pub fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
                     KNOB_INSET
                 }))
                 .size(px(knob))
-                .rounded(px(KNOB_RADIUS))
+                .rounded_full()
                 .bg(rgb(if on { theme::ON_ACCENT } else { theme::MUTED })),
         )
 }
@@ -65,7 +64,7 @@ pub fn check_box(checked: bool) -> Div {
         .items_center()
         .justify_center()
         .size(px(RADIO_SIZE))
-        .rounded(px(theme::RADIUS))
+        .rounded(px(theme::SMALL_RADIUS))
         .bg(rgb(if checked {
             theme::ACCENT
         } else {

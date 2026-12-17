@@ -140,7 +140,7 @@ impl ChatView {
             frame_size: inline_size,
             path: same_file.as_ref().and_then(|player| player.path.clone()),
             playback: None,
-            picture: cx.new(Picture::new),
+            picture: cx.new(|cx| Picture::new(crate::theme::RADIUS, cx)),
             has_picture: false,
             playing: true,
             ended: false,

@@ -264,7 +264,7 @@ private extension Event {
         switch self {
         case .historyLoaded(let roomId, _), .draft(let roomId, _, _), .members(let roomId, _),
              .pins(let roomId, _, _), .pinnedTimeline(let roomId, _), .timelineFocus(let roomId, _),
-             .newerLoaded(let roomId, _), .typing(let roomId, _): roomId
+             .newerLoaded(let roomId, _), .typing(let roomId, _), .excluded(let roomId, _): roomId
         default: nil
         }
     }

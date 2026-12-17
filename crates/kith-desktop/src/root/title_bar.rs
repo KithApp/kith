@@ -91,8 +91,6 @@ impl Render for TitleBar {
             .h(px(HEIGHT))
             .pl(px(start))
             .bg(rgb(theme::BACKGROUND))
-            .border_b_1()
-            .border_color(rgb(theme::LINE))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {

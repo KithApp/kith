@@ -70,7 +70,7 @@ struct Passage: Equatable {
     private func styled(_ span: Span, size: CGFloat) -> AttributedString {
         let user = mentionedUser(span)
         let style = span.style
-        let words = user.map { "@\(nicknames[$0] ?? span.text)" } ?? span.text.withColorCross
+        let words = user.map { "@\(nicknames[$0] ?? String(span.text.trimmingPrefix("@")))" } ?? span.text.withColorCross
         var text = AttributedString(words)
         let code = (style.code || style.math) && self.code == nil
         let small = style.superscript || style.subscript

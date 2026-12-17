@@ -195,6 +195,10 @@ impl ChatView {
             panel.applied(rights, cx);
             return;
         }
+        let created_in = match &self.server.dialog {
+            Some(ServerDialog::Create(dialog)) => dialog.space_id().cloned(),
+            _ => None,
+        };
         let creating = match &self.server.dialog {
             Some(ServerDialog::Create(dialog)) => Some(dialog.creates()),
             Some(ServerDialog::Confirm(dialog)) if dialog.leaves() => {
@@ -218,11 +222,7 @@ impl ChatView {
                 self.select_pending_space(window, cx);
             }
             (Some(room_id), Some(Some(ChannelKind::Room))) => {
-                self.server.created_in = self
-                    .place
-                    .space()
-                    .cloned()
-                    .map(|space_id| (room_id.clone(), space_id));
+                self.server.created_in = created_in.map(|space_id| (room_id.clone(), space_id));
                 self.joined(room_id, window, cx)
             }
             _ => {}

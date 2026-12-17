@@ -144,6 +144,10 @@ pub enum Event {
         room_id: Arc<str>,
         users: Vec<(Arc<str>, Arc<str>)>,
     },
+    Excluded {
+        room_id: Arc<str>,
+        users: Vec<(Arc<str>, Arc<str>)>,
+    },
     Recovery(RecoveryStatus),
     RecoveryKey(Arc<str>),
     Notification {

@@ -306,6 +306,18 @@ mod tests {
     }
 
     #[test]
+    fn mentions_written_with_an_at_sign_keep_only_one() {
+        let rendered = text(vec![Block {
+            spans: vec![Span {
+                link: Some("https://matrix.to/#/@bob:localhost".into()),
+                ..span("@bob:localhost")
+            }],
+            ..Block::default()
+        }]);
+        assert_eq!(rendered.passages()[0].text.as_ref(), "@bob:localhost");
+    }
+
+    #[test]
     fn blocks_with_emoticons_split_into_words_images_and_breaks() {
         let blob = kith_core::Emoji::from_key("mxc://localhost/blob", Some("blob"));
         let emoticon = Span {

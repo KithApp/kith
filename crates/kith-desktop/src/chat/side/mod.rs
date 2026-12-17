@@ -321,8 +321,7 @@ impl ChatView {
             .size_full()
             .overflow_hidden()
             .bg(rgb(theme::SURFACE))
-            .border_l_1()
-            .border_color(rgb(theme::LINE))
+            .rounded_tl(px(theme::PANEL_RADIUS))
             .child(
                 div()
                     .flex()
@@ -332,8 +331,6 @@ impl ChatView {
                     .h(px(header::HEIGHT))
                     .pl(px(if back { GAP } else { PADDING }))
                     .pr(px(GAP))
-                    .border_b_1()
-                    .border_color(rgb(theme::LINE))
                     .when(back, |this| {
                         this.child(
                             icon_button("side-back", icons::CHEVRON_LEFT, back_label).on_click(

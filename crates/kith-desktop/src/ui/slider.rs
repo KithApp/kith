@@ -7,7 +7,6 @@ use crate::theme;
 const HIT_HEIGHT: f32 = 14.0;
 const TRACK_HEIGHT: f32 = 4.0;
 const KNOB_WIDTH: f32 = 6.0;
-const KNOB_RADIUS: f32 = 1.0;
 
 #[derive(Clone, Default)]
 pub struct SliderTrack {
@@ -75,7 +74,7 @@ pub fn slider(id: impl Into<ElementId>, fraction: f32, track: &SliderTrack) -> S
                 .ml(px(-KNOB_WIDTH / 2.0))
                 .w(px(KNOB_WIDTH))
                 .h(px(HIT_HEIGHT))
-                .rounded(px(KNOB_RADIUS))
+                .rounded_full()
                 .bg(rgb(theme::TEXT_BRIGHT)),
         )
 }

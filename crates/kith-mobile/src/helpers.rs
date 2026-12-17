@@ -124,6 +124,12 @@ pub struct Verb {
 }
 
 #[uniffi::export]
+fn excluded_sentence(names: Vec<String>) -> Option<String> {
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    kith_core::excluded_sentence(&names)
+}
+
+#[uniffi::export]
 fn notice_sentence(notice: Notice) -> String {
     let notice: kith_core::Notice = notice.into_core();
     notice.sentence()

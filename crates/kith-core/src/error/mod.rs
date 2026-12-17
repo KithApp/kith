@@ -1,5 +1,6 @@
 mod sentence;
 mod too_large;
+mod trust;
 
 use std::{error::Error as StdError, fmt, io, panic::Location};
 
@@ -205,6 +206,9 @@ pub(crate) fn is_unreachable(error: &(dyn StdError + 'static)) -> bool {
 }
 
 fn reason(action: &str, error: &(dyn StdError + 'static)) -> Option<&'static str> {
+    if let Some(reason) = trust::reason(error) {
+        return Some(reason);
+    }
     match cause(error)? {
         Cause::Offline => Some(UNREACHABLE),
         Cause::Api(status, kind) => api_reason(action, status, kind),

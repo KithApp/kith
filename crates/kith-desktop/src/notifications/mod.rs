@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use gpui::{App, Global};
 use kith_core::{NotificationMode, NotificationRules};
+use rustc_hash::FxHashMap;
 
 use crate::icons::{self, Icon};
 
@@ -26,6 +27,29 @@ pub struct Post {
     pub title: String,
     pub body: Arc<str>,
     pub avatar: Option<(Arc<str>, Arc<[u8]>)>,
+}
+
+#[derive(Default)]
+pub struct Announced(FxHashMap<Arc<str>, bool>);
+
+impl Announced {
+    pub fn add(&mut self, room_id: Arc<str>) {
+        self.0.entry(room_id).or_default();
+    }
+
+    pub fn take_read(&mut self, is_unread: impl Fn(&str) -> bool) -> Vec<Arc<str>> {
+        let mut read = Vec::new();
+        self.0.retain(|room_id, seen_unread| {
+            let unread = is_unread(room_id);
+            let done = *seen_unread && !unread;
+            *seen_unread |= unread;
+            if done {
+                read.push(room_id.clone());
+            }
+            !done
+        });
+        read
+    }
 }
 
 pub const MODES: [NotificationMode; 3] = [
@@ -120,6 +144,16 @@ mod tests {
             Some(Some(NotificationMode::Mute))
         );
         assert_eq!(shared_mode(&rules, [].into_iter()), None);
+    }
+
+    #[test]
+    fn a_notification_goes_once_its_room_was_unread_and_is_read() {
+        let mut announced = Announced::default();
+        announced.add("!a:x.org".into());
+        assert!(announced.take_read(|_| false).is_empty());
+        assert!(announced.take_read(|_| true).is_empty());
+        assert_eq!(announced.take_read(|_| false), ["!a:x.org".into()]);
+        assert!(announced.take_read(|_| false).is_empty());
     }
 
     #[test]

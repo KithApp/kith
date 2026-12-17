@@ -179,9 +179,9 @@ impl GifBrowser {
         let mut tags = self.tile_tags(&gif);
         tags.extend(note.map(|(label, _)| label.into()));
         let content = match self.previews.get(&gif.src) {
-            Some(Preview::Ready(player)) => {
-                picture(player.shown(), ObjectFit::Cover).into_any_element()
-            }
+            Some(Preview::Ready(player)) => picture(player.shown(), ObjectFit::Cover)
+                .rounded(px(theme::RADIUS))
+                .into_any_element(),
             Some(Preview::Failed) => placeholder("No preview"),
             _ if gif.unavailable => placeholder("Unavailable"),
             _ => div().into_any_element(),

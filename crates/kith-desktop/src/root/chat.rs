@@ -85,6 +85,7 @@ fn apply(
         Event::RecoveryKey(key) => chat.recovery_key(key, cx),
         Event::Recovered(error) => chat.recovered(error.map(|error| errors::sentence(&error)), cx),
         Event::Typing { room_id, users } => chat.typing_changed(&room_id, users, cx),
+        Event::Excluded { room_id, users } => chat.excluded_changed(&room_id, users, cx),
         Event::Thread(event) => chat.thread_event(event, cx),
         Event::Message(event) => chat.message_event(event, cx),
         Event::Media(event) => return chat.media_event(event, cx).map(Notice::Info),

@@ -4,6 +4,7 @@ A **room** is where people write and talk. A **space** groups rooms, and its **c
 
 ## Create
 
+- **Room:** press ++ctrl+n++ and choose **Create a room**. It is encrypted and only people you invite can join. Choose **Invite people** in the new room to add them.
 - **Space:** press ++ctrl+n++ and choose **Create a space**. It starts with a general room.
 - **Room or category:** right-click the space, or press and hold it on the phone, and choose **Create room** or **Create category**.
 

@@ -386,7 +386,7 @@ fn keycaps(keys: &'static str) -> AnyElement {
             }
             div()
                 .px(px(KEY_PADDING))
-                .rounded(px(theme::RADIUS))
+                .rounded(px(theme::SMALL_RADIUS))
                 .bg(rgb(theme::FIELD))
                 .text_size(px(theme::SMALL_TEXT_SIZE))
                 .text_color(rgb(theme::TEXT_SECONDARY))

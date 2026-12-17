@@ -4,7 +4,6 @@ Kith supports version 1.19 of the [Matrix spec](https://spec.matrix.org/v1.19/),
 
 - Push notifications on iOS. Messages only arrive there while Kith runs.
 - Looking into Matrix as a guest without an account.
-- Leaving out devices that their owner has not verified. Kith still sends them encrypted messages, and marks messages that come from them.
 
 ## Beyond the spec
 

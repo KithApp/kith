@@ -58,6 +58,13 @@ struct EncryptionPage: View {
             }
             MessageKeys(state: state, place: $place)
             SettingsGroup("Advanced") {
+                if let on = model.verifiedOnly {
+                    SwitchRow(
+                        "Only send to verified devices",
+                        on: on,
+                        detail: "Encrypted messages only go to devices their owner has verified. Turn this off if you need to reach an old app or a bot. Kith reconnects when you change it."
+                    ) { client.security(command: .setVerifiedOnly(value: $0)) }
+                }
                 if model.recovery == .enabled {
                     ActionRow(
                         "Change recovery key",

@@ -19,6 +19,7 @@ import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.members.MembersPane
 import dev.alessiodam.kith.members.memberRows
 import dev.alessiodam.kith.search.SearchPane
+import dev.alessiodam.kith.rooms.presenceColor
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.ChatModel
 import dev.alessiodam.kith.state.Overlay
@@ -85,7 +86,10 @@ private fun ChatPane(state: AppState, chat: ChatModel) {
             .background(Palette.Background),
     ) {
         val room = chat.room
-        val picture = @Composable { Avatar(room.directUser ?: room.id, room.avatar, Sizes.AvatarList) }
+        val presence = room.directUser?.let { presenceColor(state.people.presence[it]?.presence) }
+        val picture = @Composable {
+            Avatar(room.directUser ?: room.id, room.avatar, Sizes.AvatarList, presence = presence)
+        }
         Header(
             roomTitle(chat),
             detail = room.topic,

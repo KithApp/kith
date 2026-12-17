@@ -188,7 +188,8 @@ fn runs<'a>(
                 span,
                 text: match mention {
                     Some(user) => {
-                        let name = nicknames.get(user).unwrap_or(&span.text);
+                        let written = span.text.strip_prefix('@').unwrap_or(&span.text);
+                        let name = nicknames.get(user).map_or(written, |name| name);
                         format!("@{name}")
                     }
                     None => scripted(&span.text, style),

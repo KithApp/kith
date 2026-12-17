@@ -177,7 +177,7 @@ impl Call {
         }
     }
 
-    fn is_active(&self) -> bool {
+    pub fn is_active(&self) -> bool {
         self.leave.is_some() && !self.task.is_finished()
     }
 

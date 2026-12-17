@@ -38,6 +38,7 @@ final class ChatModel {
     private(set) var pins: Set<String> = []
     private(set) var canPin = false
     private(set) var typing: [NamePair] = []
+    private(set) var excluded: [NamePair] = []
     private(set) var side: Side?
     private(set) var pinned: [TextRow] = []
     private(set) var threads: [ThreadEntry]?
@@ -77,6 +78,7 @@ final class ChatModel {
         case .members(_, let listing): members.loaded(listing)
         case .server(let value): members.handle(value)
         case .typing(_, let users): typing = users
+        case .excluded(_, let users): excluded = users
         case .timelineFocus(_, let eventId): main.focused(eventId)
         case .newerLoaded(_, let end): main.newerLoaded(end)
         case .pinnedTimeline(_, let changes):

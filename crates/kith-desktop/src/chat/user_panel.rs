@@ -46,8 +46,6 @@ impl ChatView {
             .h(px(HEIGHT))
             .pl(px(PADDING))
             .pr(px(GAP))
-            .border_t_1()
-            .border_color(rgb(theme::LINE))
             .bg(rgb(theme::FIELD))
             .child(
                 div()

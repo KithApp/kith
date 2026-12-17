@@ -249,6 +249,7 @@ fn render_answer(
                     .left_0()
                     .h_full()
                     .w(relative(answer.share))
+                    .rounded(px(theme::RADIUS))
                     .bg(rgb(bar)),
             )
         })

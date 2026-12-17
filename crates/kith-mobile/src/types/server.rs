@@ -152,6 +152,7 @@ record! {
 choice! {
     in ServerCommand {
         CreateServer { name: String, avatar: Option<String>, public: bool },
+        CreateRoom { name: String, topic: String, encrypted: bool, voice: bool, version: Option<String>, creators: Vec<String> },
         CreateChannel { space_id: String, parent: Option<String>, name: String, topic: String, kind: ChannelKind, encrypted: bool, voice: bool, version: Option<String>, creators: Vec<String> },
         LoadEventLevels(value: String),
         SetEventLevel { room_id: String, slot: LevelSlot, level: Option<i64> },

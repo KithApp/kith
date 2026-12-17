@@ -56,9 +56,11 @@ pub fn render_video(
         .filter(|player| !player.fullscreen && player.has_picture)
         .map(|player| player.picture.clone().into_any_element())
         .or_else(|| match view.media.get(&video.poster.as_ref()?.key, true) {
-            Some(MediaState::Ready(source)) => {
-                Some(picture(source.clone(), ObjectFit::Contain).into_any_element())
-            }
+            Some(MediaState::Ready(source)) => Some(
+                picture(source.clone(), ObjectFit::Contain)
+                    .rounded(px(theme::RADIUS))
+                    .into_any_element(),
+            ),
             _ => None,
         });
     let overlay = match player {
@@ -121,6 +123,7 @@ pub fn render_video(
                 .left_0()
                 .right_0()
                 .bottom_0()
+                .rounded_b(px(theme::RADIUS))
                 .when(hide_bar, |bar| {
                     bar.invisible().group_hover(GROUP, |style| style.visible())
                 }),

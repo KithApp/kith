@@ -19,6 +19,14 @@ Verifying proves that a device or a person is who they claim to be. Both sides s
 - **Your own device:** choose **Verify** under **Settings**, **Sessions**. Remove sessions there that you don't know.
 - **Another person:** right-click them and choose **Verify**. Do it while you meet or talk to them.
 
+## Who can read your messages
+
+Kith only sends encrypted messages to devices that their owner has verified. So a device that somebody added to an account without permission gets nothing. A line below the message field names the people who have such a device.
+
+Your own device has to be verified too before you can write in encrypted rooms.
+
+Some old apps and bots can't verify themselves. To reach them, turn off **Only send to verified devices** under **Settings**, **Encryption**, **Advanced**. This counts for all rooms of your account on this device.
+
 ## Export your keys
 
 **Export keys** saves your message keys to a file, protected with a passphrase. **Import keys** reads such a file, also from Element and other Matrix apps.

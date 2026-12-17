@@ -1,14 +1,14 @@
 use std::{path::Path, sync::Arc};
 
 use matrix_sdk::{
-    Client,
+    Client, Room,
     ruma::{
         OwnedUserId, RoomVersionId, SpaceChildOrder,
         api::client::room::{
             Visibility,
             create_room::v3::{Request, RoomPreset},
         },
-        events::space::child::SpaceChildEventContent,
+        events::{AnyInitialStateEvent, space::child::SpaceChildEventContent},
         room::JoinRule,
         room_version_rules::AuthorizationRules,
         serde::Raw,
@@ -107,7 +107,6 @@ pub(crate) async fn channel(
     let public = new
         .public
         .unwrap_or_else(|| space.join_rule() == Some(JoinRule::Public));
-    let mut request_invites = Vec::new();
     let mut initial_state = vec![state(
         "m.space.parent",
         parent.room_id().as_str(),
@@ -123,14 +122,33 @@ pub(crate) async fn channel(
             }),
         ));
     }
-    let category = new.kind == ChannelKind::Category;
-    if new.encrypted && !category {
-        initial_state.push(state(
-            "m.room.encryption",
-            "",
-            json!({ "algorithm": MEGOLM }),
-        ));
+    let room = create(client, new, public, initial_state).await?;
+    let siblings = structure::children(client, &parent).await?;
+    let mut content = SpaceChildEventContent::new(vec![server]);
+    if siblings.iter().all(|child| child.order().is_some()) {
+        let last = siblings.last().and_then(|child| child.order());
+        content.order = order::between(last, None).and_then(|key| SpaceChildOrder::parse(key).ok());
     }
+    parent
+        .send_state_event_for_key(room.room_id(), content)
+        .await
+        .map_err(|error| Error::matrix(action)(&error))?;
+    Ok(room.room_id().as_str().into())
+}
+
+pub(crate) async fn room(client: &Client, new: NewChannel) -> Result<Arc<str>, Error> {
+    let public = new.public.unwrap_or(false);
+    let room = create(client, new, public, Vec::new()).await?;
+    Ok(room.room_id().as_str().into())
+}
+
+async fn create(
+    client: &Client,
+    new: NewChannel,
+    public: bool,
+    initial_state: Vec<Raw<AnyInitialStateEvent>>,
+) -> Result<Room, Error> {
+    let action = "create the room";
     let version = match &new.version {
         Some(version) => Some(
             RoomVersionId::try_from(&**version).map_err(|error| Error::matrix(action)(&error))?,
@@ -143,18 +161,38 @@ pub(crate) async fn channel(
             .map_or(AuthorizationRules::V11, |rules| rules.authorization),
         None => default_rules(client).await,
     };
+    let mut request = request(new, public, initial_state, &rules);
+    request.room_version = version;
+    client
+        .create_room(request)
+        .await
+        .map_err(|error| Error::matrix(action)(&error))
+}
+
+fn request(
+    new: NewChannel,
+    public: bool,
+    mut initial_state: Vec<Raw<AnyInitialStateEvent>>,
+    rules: &AuthorizationRules,
+) -> Request {
+    let category = new.kind == ChannelKind::Category;
+    if new.encrypted && !category {
+        initial_state.push(state(
+            "m.room.encryption",
+            "",
+            json!({ "algorithm": MEGOLM }),
+        ));
+    }
+    let mut request = Request::new();
     let mut creation = json!({});
     if rules.explicitly_privilege_room_creators && !new.creators.is_empty() {
         creation["additional_creators"] = json!(new.creators);
-        request_invites.extend(
-            new.creators
-                .iter()
-                .filter_map(|creator| OwnedUserId::try_from(&**creator).ok()),
-        );
+        request.invite = new
+            .creators
+            .iter()
+            .filter_map(|creator| OwnedUserId::try_from(&**creator).ok())
+            .collect();
     }
-    let mut request = Request::new();
-    request.room_version = version;
-    request.invite = request_invites;
     request.name = Some(new.name);
     request.topic = Some(new.topic).filter(|topic| !topic.trim().is_empty());
     request.initial_state = initial_state;
@@ -167,7 +205,7 @@ pub(crate) async fn channel(
             creation["type"] = VOICE_ROOM_TYPE.into();
         }
         request.power_level_content_override = Some(raw(json!({
-            "events": event_levels(&rules),
+            "events": event_levels(rules),
         })));
     }
     if creation
@@ -176,21 +214,7 @@ pub(crate) async fn channel(
     {
         request.creation_content = Some(raw(creation));
     }
-    let room = client
-        .create_room(request)
-        .await
-        .map_err(|error| Error::matrix(action)(&error))?;
-    let siblings = structure::children(client, &parent).await?;
-    let mut content = SpaceChildEventContent::new(vec![server]);
-    if siblings.iter().all(|child| child.order().is_some()) {
-        let last = siblings.last().and_then(|child| child.order());
-        content.order = order::between(last, None).and_then(|key| SpaceChildOrder::parse(key).ok());
-    }
-    parent
-        .send_state_event_for_key(room.room_id(), content)
-        .await
-        .map_err(|error| Error::matrix(action)(&error))?;
-    Ok(room.room_id().as_str().into())
+    request
 }
 
 async fn default_rules(client: &Client) -> AuthorizationRules {
@@ -248,5 +272,29 @@ mod tests {
             event_levels(&AuthorizationRules::V12)["m.room.tombstone"],
             150
         );
+    }
+
+    #[test]
+    fn a_room_without_a_space_is_encrypted_and_invite_only() {
+        let new = NewChannel {
+            name: "Friends".into(),
+            topic: String::new(),
+            kind: ChannelKind::Room,
+            encrypted: true,
+            voice: false,
+            version: None,
+            creators: Vec::new(),
+            public: None,
+        };
+        let request = request(new, false, Vec::new(), &AuthorizationRules::V11);
+        assert_eq!(request.preset, Some(RoomPreset::PrivateChat));
+        let states: Vec<Value> = request
+            .initial_state
+            .iter()
+            .map(|state| state.deserialize_as_unchecked().unwrap())
+            .collect();
+        assert_eq!(states.len(), 1);
+        assert_eq!(states[0]["type"], "m.room.encryption");
+        assert_eq!(states[0]["content"]["algorithm"], MEGOLM);
     }
 }

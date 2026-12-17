@@ -1,7 +1,8 @@
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, Context, FontWeight, IntoElement, ListScrollEvent, canvas, div, prelude::*, px, rgb,
+    AnyElement, Context, FontWeight, IntoElement, ListScrollEvent, canvas, div, linear_color_stop,
+    linear_gradient, prelude::*, px, rgb,
 };
 
 use crate::{
@@ -16,6 +17,7 @@ use super::{
     notice_runs,
 };
 
+const FADE_HEIGHT: f32 = 20.0;
 const BAR_HEIGHT: f32 = 28.0;
 const BAR_GAP: f32 = 6.0;
 const UNREAD_LABEL: &str = "New messages";
@@ -267,9 +269,25 @@ pub fn overlay(
         .min_h_0()
         .children(view.arrival_probe(cx))
         .child(timeline)
+        .child(top_fade())
         .children(unread_bar)
         .children(present_bar)
         .into_any_element()
+}
+
+fn top_fade() -> impl IntoElement {
+    let background = rgb(theme::BACKGROUND);
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .h(px(FADE_HEIGHT))
+        .bg(linear_gradient(
+            180.0,
+            linear_color_stop(background, 0.0),
+            linear_color_stop(background.alpha(0.0), 1.0),
+        ))
 }
 
 fn bar(

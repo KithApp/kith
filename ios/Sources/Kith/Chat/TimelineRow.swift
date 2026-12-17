@@ -14,7 +14,7 @@ struct TimelineRow: View {
             if older.flatMap({ hiddenReason($0, blocks) }) == nil {
                 HiddenLine(reason: reason) { blocks.show(hiddenRun(newestFirst, index, blocks)) }
             } else {
-                Color.clear.frame(height: 0)
+                Color.clear.frame(height: Sizes.line)
             }
         } else {
             VStack(alignment: .leading, spacing: 0) {

@@ -24,6 +24,7 @@ use pending::PendingLogin;
 
 pub(crate) enum Signal {
     CallMoved(Departure),
+    Reopen,
     PreviewSound(Option<Vec<i16>>),
     VerificationStarted(OwnedRoomId),
     VerificationEnded(OwnedRoomId),
@@ -115,6 +116,13 @@ impl Engine {
             Signal::VerificationEnded(room_id) => {
                 if let Some(open) = &mut self.session {
                     open.verification_ended(&room_id).await;
+                }
+            }
+            Signal::Reopen => {
+                self.close_session().await;
+                self.restore().await;
+                if let Some(open) = &self.session {
+                    open.security(crate::SecurityCommand::LoadDevices);
                 }
             }
             Signal::LoggedIn { account, client } => {

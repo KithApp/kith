@@ -54,6 +54,7 @@ choice! {
         ExportKeys { path: String, passphrase: String },
         ImportKeys { path: String, passphrase: String },
         SetKeyBackup(value: bool),
+        SetVerifiedOnly(value: bool),
         Accept(value: VerificationId),
         UseEmoji(value: VerificationId),
         ScanCode { id: VerificationId, code: Vec<u8> },
@@ -70,7 +71,7 @@ choice! {
     out SecurityEvent {
         SavedKey(value: Option<String>),
         Devices(value: Vec<Device>),
-        Keys { saved: bool, backup: bool },
+        Keys { saved: bool, backup: bool, verified_only: bool },
         QrLoginOffered(value: bool),
         LoginCode(value: LoginCode),
         ScanFrame(value: ScanFrame),

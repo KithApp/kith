@@ -119,6 +119,7 @@ choice! {
         PinnedTimeline { room_id: String, changes: Vec<TimelineChange> },
         Members { room_id: String, listing: MemberListing },
         Typing { room_id: String, users: Vec<NamePair> },
+        Excluded { room_id: String, users: Vec<NamePair> },
         Recovery(value: RecoveryStatus),
         RecoveryKey(value: String),
         Notification { direct: bool, room_id: String, sender_id: String, sender_name: String, room_name: String, body: String, avatar: Option<KeyedBytes>, thread_id: Option<String>, quiet: bool, invite: bool },

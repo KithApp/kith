@@ -1,7 +1,9 @@
 use gpui::{Context, Div, FontWeight, SharedString, div, prelude::*, px, rgb};
 
 use crate::{
-    call, icons, people, theme,
+    call, icons, people,
+    profile::{self, ProfileStore},
+    theme,
     ui::{icon_button, tooltip},
 };
 
@@ -23,8 +25,6 @@ pub fn bar(view: &ChatView, cx: &mut Context<ChatView>) -> Div {
         .h(px(HEIGHT))
         .overflow_hidden()
         .px(px(PADDING))
-        .border_b_1()
-        .border_color(rgb(theme::LINE))
         .when(view.is_compact(), |this| {
             this.child(
                 icon_button("header-rooms", icons::MENU, "Rooms")
@@ -55,7 +55,14 @@ pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> Div {
         div()
             .flex_none()
             .mr(px(AVATAR_GAP - GAP))
-            .child(view.avatars.render(&avatar, AVATAR_SIZE))
+            .child(profile::with_dot(
+                view.avatars.render(&avatar, AVATAR_SIZE),
+                AVATAR_SIZE,
+                room.direct_user
+                    .as_deref()
+                    .and_then(|user| cx.global::<ProfileStore>().presence(user)),
+                theme::BACKGROUND,
+            ))
     });
     bar.children(avatar)
         .child(title(name.clone()))

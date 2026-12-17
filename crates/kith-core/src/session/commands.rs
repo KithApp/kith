@@ -20,7 +20,7 @@ use crate::{
     room::preview,
     search::{Search, SearchRequest},
     secrets::{self, SecretKind},
-    security::{self, SecurityCommand},
+    security::{self, SecurityCommand, SecurityEvent},
     spaces,
     working::{Labelled, Unfinished, Working},
 };
@@ -304,6 +304,16 @@ impl Session {
     }
 
     pub fn security(&self, command: SecurityCommand) {
+        let in_call = self.call.as_ref().is_some_and(|call| call.is_active());
+        if in_call && matches!(command, SecurityCommand::SetVerifiedOnly(_)) {
+            let error = Error::Refused {
+                action: "change this during a call",
+                reason: "Leave the call first.",
+            };
+            let failed = Event::Security(SecurityEvent::Failed(error));
+            let _ = self.verifier.events.send(failed);
+            return;
+        }
         security::spawn(
             self.client.clone(),
             self.auth.clone(),

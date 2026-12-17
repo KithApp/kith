@@ -61,7 +61,7 @@ impl ServerPanel {
                         div()
                             .flex()
                             .flex_col()
-                            .gap(px(1.0))
+                            .gap(px(theme::CARD_GAP))
                             .children(known.into_iter().enumerate().map(
                                 |(index, (address, main))| {
                                     self.render_address(index, address, main, may_edit, cx)

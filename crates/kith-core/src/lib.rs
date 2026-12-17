@@ -70,6 +70,7 @@ mod push;
 mod qr_login;
 mod quiet;
 mod read_marker;
+mod recipients;
 mod reports;
 mod revisions;
 mod rich_text;
@@ -184,6 +185,7 @@ pub use profile::{
     ProfileSupport, UserCard,
 };
 pub use qr_login::{QrLoginCommand, QrLoginEvent};
+pub use recipients::excluded_sentence;
 pub use reports::{
     Crash, Handled, report_crash, report_error, set_crash_reports, set_system_details,
     watch_for_crashes,

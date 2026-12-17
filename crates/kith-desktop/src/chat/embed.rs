@@ -198,7 +198,7 @@ pub fn render(
     };
     let image = source.map(|image| {
         let (width, height) = media::fit(ready.size, media::max_width(index));
-        let picture = crate::ui::picture(image, ObjectFit::Contain);
+        let picture = crate::ui::picture(image, ObjectFit::Contain).rounded(px(theme::RADIUS));
         let url = ready.url.clone();
         div()
             .id("embed-image")
