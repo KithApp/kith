@@ -3,7 +3,6 @@ package dev.alessiodam.kith.members
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +53,7 @@ private const val MINUTE_MS = 60_000L
 private const val HOUR_MS = 60 * MINUTE_MS
 private const val DAY_MS = 24 * HOUR_MS
 private const val ABOUT_SEPARATOR = " · "
+private val BannerOverlap = 28.dp
 private val LabelWidth = 116.dp
 private val ChipIcon = 16.dp
 private val RoomsHeight = 168.dp
@@ -88,18 +88,12 @@ fun ProfileSheet(
             verticalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
         ) {
             val banner = card?.banner
-            Box {
-                banner?.let { Banner(it, Modifier.padding(bottom = Sizes.AvatarCard / 2)) }
+            Column(verticalArrangement = Arrangement.spacedBy(-BannerOverlap)) {
+                banner?.let { Banner(it) }
                 Row(
-                    if (banner == null) {
-                        Modifier
-                    } else {
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(horizontal = Sizes.FieldPadding)
-                    },
+                    Modifier.padding(horizontal = if (banner == null) 0.dp else Sizes.FieldPadding),
                     horizontalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
-                    verticalAlignment = Alignment.Bottom,
+                    verticalAlignment = if (banner == null) Alignment.Bottom else Alignment.Top,
                 ) {
                     Avatar(
                         userId,
@@ -112,6 +106,7 @@ fun ProfileSheet(
                         Text(
                             it,
                             Modifier
+                                .padding(top = if (banner == null) 0.dp else BannerOverlap + Sizes.Gap)
                                 .background(Palette.Selected, Shapes.Bubble)
                                 .padding(horizontal = Sizes.FieldPadding, vertical = Sizes.Gap),
                         )

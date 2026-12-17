@@ -5,6 +5,7 @@ private let maxListed = 4
 private let minuteMs: UInt64 = 60_000
 private let hourMs = 60 * minuteMs
 private let dayMs = 24 * hourMs
+private let bannerOverlap: CGFloat = 28
 private let labelWidth: CGFloat = 116
 private let chipIcon: CGFloat = 16
 private let aboutSeparator = " · "
@@ -47,11 +48,11 @@ struct ProfileSheet: View {
         let presence = people.presence[userId]
         return Group {
             VStack(alignment: .leading, spacing: Sizes.fieldPadding) {
-                ZStack(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: -bannerOverlap) {
                     if let banner = card?.banner {
-                        Banner(media: banner).padding(.bottom, Sizes.avatarCard / 2)
+                        Banner(media: banner)
                     }
-                    HStack(alignment: .bottom, spacing: Sizes.fieldPadding) {
+                    HStack(alignment: card?.banner == nil ? .bottom : .top, spacing: Sizes.fieldPadding) {
                         Avatar(
                             userId,
                             card.flatMap { $0.roomAvatar ?? $0.avatar } ?? avatar,
@@ -64,6 +65,7 @@ struct ProfileSheet: View {
                                 .padding(.horizontal, Sizes.fieldPadding)
                                 .padding(.vertical, Sizes.gap)
                                 .background(Palette.selected, in: Shapes.bubble)
+                                .padding(.top, card?.banner == nil ? 0 : bannerOverlap + Sizes.gap)
                         }
                     }
                     .padding(.horizontal, card?.banner == nil ? 0 : Sizes.fieldPadding)

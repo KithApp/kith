@@ -22,6 +22,7 @@ use super::{
 
 pub const WIDTH: f32 = 300.0;
 const AVATAR_SIZE: f32 = 72.0;
+const BANNER_OVERLAP: f32 = 28.0;
 const NAME_SIZE: f32 = 18.0;
 const GLOW_HEIGHT: f32 = 96.0;
 const GLOW_OPACITY: f32 = 0.35;
@@ -175,6 +176,7 @@ pub fn body(
     .flatten()
     .collect::<Vec<_>>();
     let status = presence.and_then(|line| line.status.clone());
+    let has_banner = view.banner.is_some();
     div()
         .relative()
         .flex()
@@ -182,8 +184,8 @@ pub fn body(
         .gap(px(SECTION_GAP))
         .w(px(WIDTH))
         .p(px(PADDING))
-        .when(view.banner.is_some(), |this| {
-            this.pt(px(banner::HEIGHT - AVATAR_SIZE / 2.0))
+        .when(has_banner, |this| {
+            this.pt(px(banner::HEIGHT - BANNER_OVERLAP))
         })
         .rounded(px(theme::PANEL_RADIUS))
         .bg(rgb(theme::SURFACE))
@@ -202,7 +204,13 @@ pub fn body(
             div()
                 .relative()
                 .flex()
-                .items_end()
+                .map(|this| {
+                    if has_banner {
+                        this.items_start()
+                    } else {
+                        this.items_end()
+                    }
+                })
                 .gap(px(SECTION_GAP))
                 .child(presence::with_dot(
                     avatars.render(&view.avatar, AVATAR_SIZE),
@@ -210,7 +218,10 @@ pub fn body(
                     presence.map(|line| line.presence),
                     theme::SURFACE,
                 ))
-                .children(status.map(status_bubble)),
+                .children(status.map(|status| {
+                    status_bubble(status)
+                        .when(has_banner, |this| this.mt(px(BANNER_OVERLAP + ROW_GAP)))
+                })),
         )
         .child(identity(view, user_id, nickname, presence))
         .when(!chips.is_empty(), |this| {
