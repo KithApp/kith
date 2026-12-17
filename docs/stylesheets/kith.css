@@ -190,6 +190,10 @@
   border-top: 0.05rem solid var(--md-default-fg-color--lightest);
 }
 
+.kith-platform:first-child {
+  border-top: 0;
+}
+
 .kith-platforms .kith-own {
   background: var(--md-code-bg-color);
 }

@@ -10,6 +10,20 @@ hide:
 A calm Matrix client for text, voice and video. Spaces, rooms, direct messages, calls and screen sharing in one small app.
 { .kith-lead }
 
+<div class="kith-platforms" markdown>
+<div class="kith-platform" markdown>
+:material-forum:
+
+<div markdown>
+**Join the Kith space**
+
+Questions, ideas and news at `#kith:alessiodam.dev` on Matrix
+</div>
+
+[Join](https://matrix.to/#/%23kith%3Aalessiodam.dev){ .md-button .md-button--primary }
+</div>
+</div>
+
 ## Download
 
 <div class="kith-platforms" markdown>

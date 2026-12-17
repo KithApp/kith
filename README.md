@@ -30,6 +30,10 @@ curl -fsSL https://kith.alessiodam.dev/install.sh | sh
 
 The site also has the [guide](https://kith.alessiodam.dev/start/) and shows how to [build Kith from source](https://kith.alessiodam.dev/build/). [Matrix support](https://kith.alessiodam.dev/matrix/) lists the spec version and the proposals that Kith uses.
 
+## Community
+
+Join the Matrix space **[#kith:alessiodam.dev](https://matrix.to/#/%23kith%3Aalessiodam.dev)** for questions, ideas and news.
+
 ## Contributing
 
 Bug reports, ideas and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to start.
