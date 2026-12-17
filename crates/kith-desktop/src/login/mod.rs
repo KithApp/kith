@@ -25,6 +25,17 @@ pub use unlock::UnlockView;
 
 const CONTEXT: &str = "Login";
 const SUGGESTED_HOMESERVER: &str = "unredacted.org";
+const SUGGESTED_HOMESERVER_RULES: [(&str, &str); 3] = [
+    (
+        "Rules",
+        "https://unredacted.org/services/si/matrix/#:~:text=Chat%20service%20rules",
+    ),
+    (
+        "Terms of service",
+        "https://unredacted.org/terms-of-service/",
+    ),
+    ("Privacy policy", "https://unredacted.org/privacy-policy/"),
+];
 const PASSWORDS_DIFFER: &str = "The two passwords are not the same.";
 const RESET_DONE: &str = "Your password is changed. Log in with the new one.";
 

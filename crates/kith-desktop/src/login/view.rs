@@ -15,7 +15,7 @@ use crate::{
 
 use super::{
     Busy, CONTEXT, DeviceCode, FocusNext, FocusPrevious, LoginView, Page, SUGGESTED_HOMESERVER,
-    takes_new_accounts,
+    SUGGESTED_HOMESERVER_RULES, takes_new_accounts,
 };
 
 const WIDTH: f32 = 380.0;
@@ -85,6 +85,9 @@ impl LoginView {
                 .child(field("Username", &self.user))
                 .child(field("Password", &self.password))
                 .child(field("Password again", &self.repeat))
+                .when(&*methods.homeserver == SUGGESTED_HOMESERVER, |this| {
+                    this.child(render_rules())
+                })
                 .child(self.submit_button("Create account", cx)),
             Page::Reset => form
                 .child(field("Email", &self.email))
@@ -363,6 +366,30 @@ fn render_code(code: &DeviceCode) -> Div {
                 .w_full()
                 .on_click(move |_, _, cx| cx.open_url(&url))
         }))
+}
+
+fn render_rules() -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(LABEL_GAP))
+        .child(
+            div()
+                .whitespace_normal()
+                .text_color(rgb(theme::MUTED))
+                .child(format!(
+                    "{SUGGESTED_HOMESERVER} has its own rules. Read them before you create an account."
+                )),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(px(GAP))
+                .children(SUGGESTED_HOMESERVER_RULES.map(|(label, url)| {
+                    link(label, label).on_click(move |_, _, cx| cx.open_url(url))
+                })),
+        )
 }
 
 fn on_server(methods: &LoginMethods) -> SharedString {

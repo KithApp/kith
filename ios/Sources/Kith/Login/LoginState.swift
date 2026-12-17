@@ -5,6 +5,11 @@ private let passwordsDiffer = "The two passwords are not the same."
 private let resetDone = "Your password is changed. Log in with the new one."
 
 let suggestedHomeserver = "unredacted.org"
+let suggestedHomeserverRules = [
+    (label: "Rules", url: "https://unredacted.org/services/si/matrix/#:~:text=Chat%20service%20rules"),
+    (label: "Terms of service", url: "https://unredacted.org/terms-of-service/"),
+    (label: "Privacy policy", url: "https://unredacted.org/privacy-policy/"),
+]
 
 extension LoginMethods {
     var takesNewAccounts: Bool { registration || oauth }

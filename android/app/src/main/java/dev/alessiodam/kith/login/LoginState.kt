@@ -17,6 +17,11 @@ private const val PASSWORDS_DIFFER = "The two passwords are not the same."
 private const val RESET_DONE = "Your password is changed. Log in with the new one."
 
 const val SUGGESTED_HOMESERVER = "unredacted.org"
+val SuggestedHomeserverRules = listOf(
+    "Rules" to "https://unredacted.org/services/si/matrix/#:~:text=Chat%20service%20rules",
+    "Terms of service" to "https://unredacted.org/terms-of-service/",
+    "Privacy policy" to "https://unredacted.org/privacy-policy/",
+)
 
 val LoginMethods.takesNewAccounts get() = registration || oauth
 

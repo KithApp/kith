@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -133,7 +134,21 @@ private fun RegisterForm(state: LoginState, methods: LoginMethods) {
     UserField("Username", state.user, ContentType.NewUsername)
     PasswordField("Password", state.password, ContentType.NewPassword)
     PasswordField("Password again", state.repeat, ContentType.NewPassword, state::submit)
+    if (methods.homeserver == SUGGESTED_HOMESERVER) {
+        HomeserverRules()
+    }
     Submit(state, "Create account")
+}
+
+@Composable
+private fun HomeserverRules() {
+    Text(
+        "$SUGGESTED_HOMESERVER has its own rules. Read them before you create an account.",
+        color = Palette.Muted,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Sizes.Padding)) {
+        SuggestedHomeserverRules.forEach { (label, url) -> PageLink(label, url) }
+    }
 }
 
 @Composable

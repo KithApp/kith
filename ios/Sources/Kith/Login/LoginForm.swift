@@ -100,7 +100,27 @@ private struct RegisterForm: View {
             UserField(title: "Username", user: $state.user, keyboard: .name)
             PasswordField(title: "Password", password: $state.password, type: .newPassword)
             PasswordField(title: "Password again", password: $state.repeated, type: .newPassword, onDone: state.submit)
+            if methods.homeserver == suggestedHomeserver { HomeserverRules() }
             Submit(state: state, label: "Create account")
+        }
+    }
+}
+
+private struct HomeserverRules: View {
+    var body: some View {
+        KithText(
+            "\(suggestedHomeserver) has its own rules. Read them before you create an account.",
+            color: Palette.muted
+        )
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Sizes.padding) { links }
+            VStack(alignment: .leading, spacing: 0) { links }
+        }
+    }
+
+    private var links: some View {
+        ForEach(suggestedHomeserverRules, id: \.label) { page in
+            PageLink(name: page.label, url: page.url)
         }
     }
 }
