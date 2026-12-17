@@ -42,6 +42,31 @@ struct LoginStateTests {
         #expect(client.calls == ["register"])
     }
 
+    @Test func theSuggestedHomeserverOpensRegistrationOnlyIfItTakesNewAccounts() {
+        let state = LoginState(client)
+        state.registerAtSuggested()
+        #expect(client.calls == ["discoverLogin"])
+        #expect(state.homeserver == suggestedHomeserver)
+        state.discovered(methods)
+        #expect(state.page == .register)
+        state.changeHomeserver()
+        state.registerAtSuggested()
+        var closed = methods
+        closed.registration = false
+        state.discovered(closed)
+        #expect(state.page == .logIn)
+        #expect(state.error == "localhost takes no new accounts right now. Try another homeserver.")
+    }
+
+    @Test func anotherHomeserverAfterAFailedSuggestionOpensLogIn() {
+        let state = LoginState(client)
+        state.registerAtSuggested()
+        state.failed("Offline")
+        state.submit()
+        state.discovered(methods)
+        #expect(state.page == .logIn)
+    }
+
     @Test func backLeavesOneStepAtATime() {
         let state = LoginState(client)
         state.discovered(methods)

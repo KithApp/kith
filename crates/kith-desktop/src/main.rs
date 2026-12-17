@@ -109,6 +109,7 @@ fn main() -> ExitCode {
         client.set_privacy(settings.read_receipts, settings.typing_notices);
         client.set_shows_notifications(settings.notifications);
         kith_core::set_rings(settings.call_sounds);
+        kith_core::set_shows_room_changes(settings.show_room_changes);
         client.set_hides_address(settings.hide_address_in_calls, settings.hide_address);
         client.set_call_devices(settings.device_choice());
         settings::install(settings, cx);

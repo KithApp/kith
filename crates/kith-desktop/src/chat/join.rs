@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, App, Context, Div, Entity, FontWeight, SharedString, Stateful, Subscription,
     Window, div, prelude::*, px, rgb,
 };
-use kith_core::{ExploreCommand, MembershipChange, Person, Places, RoomCommand};
+use kith_core::{ExploreCommand, MembershipChange, Person, Places, RoomCommand, RoomPreview};
 
 use crate::{
     avatar::Avatar,
@@ -222,13 +222,22 @@ impl ChatView {
         &self.joining
     }
 
+    pub fn joining_preview(&self, address: &str) -> Option<&RoomPreview> {
+        self.joining_previews.get(address).map(|preview| &**preview)
+    }
+
+    fn stop_joining(&mut self, address: &str) -> Option<Box<RoomPreview>> {
+        self.joining.retain(|pending| &**pending != address);
+        self.joining_previews.remove(address)
+    }
+
     pub fn join_finished(
         &mut self,
         address: &Arc<str>,
         room_id: &Arc<str>,
         cx: &mut Context<Self>,
     ) -> Option<SharedString> {
-        self.joining.retain(|pending| pending != address);
+        let preview = self.stop_joining(address);
         self.save_places(cx);
         cx.notify();
         if self.explore.is_some() {
@@ -239,13 +248,22 @@ impl ChatView {
             .iter()
             .find(|room| &room.id == room_id)
             .map(|room| room.name.clone())
+            .or_else(|| preview.map(|preview| preview.name.clone()))
             .unwrap_or_else(|| address.clone());
         Some(format!("Joined {name}").into())
     }
 
     pub fn join_dropped(&mut self, address: &Arc<str>, cx: &mut Context<Self>) {
-        self.joining.retain(|pending| pending != address);
+        self.stop_joining(address);
         self.save_places(cx);
+        cx.notify();
+    }
+
+    pub fn join_cancelled(&mut self, cx: &mut Context<Self>) {
+        self.pending_open = None;
+        if let Some(dialog) = self.join_dialog.as_mut() {
+            dialog.status = Status::Idle;
+        }
         cx.notify();
     }
 

@@ -21,11 +21,11 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.Choices
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Keyboards
 import dev.alessiodam.kith.ui.ListRow
 import dev.alessiodam.kith.ui.Note
+import dev.alessiodam.kith.ui.Spinner
 
 @Composable
 fun NetworkSearch(state: AppState, network: Network, onDone: () -> Unit) {
@@ -55,7 +55,7 @@ fun NetworkSearch(state: AppState, network: Network, onDone: () -> Unit) {
         }
         Button("Find", find, enabled = fields.isNotEmpty())
         when (val found = directory.onNetwork) {
-            null -> if (directory.searchingNetwork) Dots()
+            null -> if (directory.searchingNetwork) Spinner()
             is FoundAnswer.Failed -> Note(found.problem.message, color = Palette.Error)
             is FoundAnswer.Loaded -> {
                 if (found.value.isEmpty()) {

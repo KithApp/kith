@@ -36,6 +36,7 @@ fun Header(
     backLabel: String = "Back",
     onTitle: (() -> Unit)? = null,
     titleFills: Boolean = true,
+    picture: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Column(
@@ -52,6 +53,7 @@ fun Header(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             back?.let { IconButton(backIcon, backLabel, it) }
+            picture?.invoke()
             val press = onTitle?.let { Modifier.clickable(onClick = it) } ?: Modifier
             Column(
                 (if (titleFills) Modifier.weight(1f) else Modifier)

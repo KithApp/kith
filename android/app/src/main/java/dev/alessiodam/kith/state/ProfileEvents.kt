@@ -30,10 +30,7 @@ fun AppState.profileEvent(event: ProfileEvent) {
 
 fun AppState.nicknamesChanged(nicknames: Map<String, String>) {
     people.nicknames = nicknames
-    chat?.let { open ->
-        closeRoom()
-        openRoom(open.room.id)
-    }
+    reopenRoom()
 }
 
 fun AppState.ownPerson(own: OwnProfile) = OwnPerson(

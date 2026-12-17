@@ -317,7 +317,7 @@ impl Render for Root {
                 .gap(px(LOADING_GAP))
                 .text_color(rgb(theme::MUTED))
                 .child(logo::mark(LOADING_MARK_SIZE))
-                .child(skeleton::dots())
+                .child(skeleton::spinner(cx))
                 .child("Opening your account")
                 .into_any_element(),
             Screen::Unlock(unlock) => unlock.clone().into_any_element(),

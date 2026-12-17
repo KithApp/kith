@@ -44,7 +44,7 @@ impl ChatView {
         true
     }
 
-    fn restart_timeline(&mut self, event: Option<Arc<str>>) {
+    pub fn restart_timeline(&mut self, event: Option<Arc<str>>) {
         self.focus = Focus {
             event,
             window_active: self.focus.window_active,

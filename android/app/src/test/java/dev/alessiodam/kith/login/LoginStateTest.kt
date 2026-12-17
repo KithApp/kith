@@ -28,6 +28,32 @@ class LoginStateTest {
     }
 
     @Test
+    fun theSuggestedHomeserverOpensRegistrationOnlyIfItTakesNewAccounts() {
+        state.registerAtSuggested()
+        assertEquals(listOf("discoverLogin"), calls)
+        assertEquals(SUGGESTED_HOMESERVER, state.homeserver.text.toString())
+        state.discovered(methods)
+        assertEquals(LoginPage.Register, state.page)
+        state.changeHomeserver()
+        state.registerAtSuggested()
+        state.discovered(methods.copy(registration = false))
+        assertEquals(LoginPage.LogIn, state.page)
+        assertEquals(
+            "localhost takes no new accounts right now. Try another homeserver.",
+            state.error,
+        )
+    }
+
+    @Test
+    fun anotherHomeserverAfterAFailedSuggestionOpensLogIn() {
+        state.registerAtSuggested()
+        state.failed("Offline")
+        state.submit()
+        state.discovered(methods)
+        assertEquals(LoginPage.LogIn, state.page)
+    }
+
+    @Test
     fun backLeavesOneStepAtATime() {
         state.discovered(methods)
         state.show(LoginPage.Reset)

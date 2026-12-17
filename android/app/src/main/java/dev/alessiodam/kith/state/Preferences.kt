@@ -29,6 +29,7 @@ data class Choices(
     val compact: Boolean = false,
     val showAvatars: Boolean = true,
     val roundAvatars: Boolean = false,
+    val showRoomChanges: Boolean = true,
     val animateGifs: Boolean = true,
     val animations: Boolean = true,
     val muteSounds: Boolean = true,
@@ -93,6 +94,7 @@ class Preferences(context: Context) {
             putBoolean("compact", now.compact)
             putBoolean("show_avatars", now.showAvatars)
             putBoolean("round_avatars", now.roundAvatars)
+            putBoolean("show_room_changes", now.showRoomChanges)
             putBoolean("animate_gifs", now.animateGifs)
             putBoolean("animations", now.animations)
             putBoolean("mute_sounds", now.muteSounds)
@@ -122,6 +124,7 @@ class Preferences(context: Context) {
         compact = file.getBoolean("compact", given.compact),
         showAvatars = file.getBoolean("show_avatars", given.showAvatars),
         roundAvatars = file.getBoolean("round_avatars", given.roundAvatars),
+        showRoomChanges = file.getBoolean("show_room_changes", given.showRoomChanges),
         animateGifs = file.getBoolean("animate_gifs", given.animateGifs),
         animations = file.getBoolean("animations", given.animations),
         muteSounds = file.getBoolean("mute_sounds", given.muteSounds),

@@ -15,6 +15,7 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
@@ -29,6 +30,7 @@ import dev.alessiodam.kith.ui.ButtonKind
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Keyboards
 import dev.alessiodam.kith.ui.SecretField
+import dev.alessiodam.kith.ui.Separator
 import dev.alessiodam.kith.ui.SwitchRow
 import dev.alessiodam.kith.ui.Text
 
@@ -56,11 +58,34 @@ fun LoginForm(state: LoginState, onScan: () -> Unit) {
             if (!state.again) {
                 Button("Scan a QR code", onScan, Modifier.fillMaxWidth())
             }
+            NewHere(state)
         }
         state.page == LoginPage.LogIn -> LogInForm(state, methods)
         state.page == LoginPage.Register -> RegisterForm(state, methods)
         else -> ResetForm(state)
     }
+}
+
+@Composable
+private fun NewHere(state: LoginState) {
+    Separator(Modifier.padding(vertical = Sizes.Gap))
+    Column(verticalArrangement = Arrangement.spacedBy(Sizes.Gap / 2)) {
+        Text(
+            "No account yet?",
+            Modifier.semantics { heading() },
+            style = LocalType.current.title,
+        )
+        Text(
+            "Create one for free on $SUGGESTED_HOMESERVER. You can talk to people on any homeserver with it.",
+            color = Palette.Muted,
+        )
+    }
+    Button(
+        "Create an account on $SUGGESTED_HOMESERVER",
+        state::registerAtSuggested,
+        Modifier.fillMaxWidth(),
+        enabled = state.busy == LoginBusy.No,
+    )
 }
 
 @Composable

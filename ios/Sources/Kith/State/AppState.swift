@@ -123,9 +123,11 @@ final class AppState {
     }
 
     func change(_ update: (inout Choices) -> Void) {
+        let showedRoomChanges = preferences.now.showRoomChanges
         preferences.change(update)
         applyPrivacy()
         rooms.refresh()
+        if preferences.now.showRoomChanges != showedRoomChanges { reopenRoom() }
     }
 
     func mayNotify(_ event: Event) -> Bool {
@@ -147,6 +149,7 @@ final class AppState {
     }
 
     func applyPrivacy() {
+        client.setShowsRoomChanges(shows: preferences.now.showRoomChanges)
         client.setPrivacy(
             readReceipts: preferences.now.readReceipts,
             typing: preferences.now.typingNotices

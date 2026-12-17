@@ -24,6 +24,7 @@ pub use qr::{QrClosed, QrDialog};
 pub use unlock::UnlockView;
 
 const CONTEXT: &str = "Login";
+const SUGGESTED_HOMESERVER: &str = "unredacted.org";
 const PASSWORDS_DIFFER: &str = "The two passwords are not the same.";
 const RESET_DONE: &str = "Your password is changed. Log in with the new one.";
 
@@ -170,8 +171,18 @@ impl LoginView {
             }
         }
         self.with_password = !methods.sso_preferred;
-        self.methods = Some(methods);
         self.busy = Busy::No;
+        if self.page == Page::Register && !takes_new_accounts(&methods) {
+            self.page = Page::LogIn;
+            self.error = Some(
+                format!(
+                    "{} takes no new accounts right now. Try another homeserver.",
+                    methods.homeserver
+                )
+                .into(),
+            );
+        }
+        self.methods = Some(methods);
         self.focus_first(window, cx);
         cx.notify();
     }
@@ -299,6 +310,9 @@ impl LoginView {
             return;
         }
         self.notice = None;
+        if self.methods.is_none() {
+            self.page = Page::LogIn;
+        }
         self.error = match &self.methods {
             None => self.discover(cx),
             Some(methods) => {
@@ -316,6 +330,17 @@ impl LoginView {
             self.busy = Busy::Waiting;
         }
         cx.notify();
+    }
+
+    fn register_at_suggested(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy != Busy::No {
+            return;
+        }
+        self.homeserver.update(cx, |input, cx| {
+            input.set_text(SUGGESTED_HOMESERVER, window, cx);
+        });
+        self.submit(window, cx);
+        self.page = Page::Register;
     }
 
     fn discover(&self, cx: &Context<Self>) -> Result<(), &'static str> {
@@ -375,4 +400,8 @@ impl LoginView {
             .reset_password(homeserver, email, password, self.log_out_devices);
         Ok(())
     }
+}
+
+fn takes_new_accounts(methods: &LoginMethods) -> bool {
+    methods.registration || methods.oauth
 }

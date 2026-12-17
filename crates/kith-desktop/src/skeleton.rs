@@ -1,11 +1,11 @@
 use std::{borrow::Cow, ops::Range, time::Duration};
 
 use gpui::{
-    AnyElement, AssetSource, Easing, Result, SharedString, Svg, TimedTransformation,
+    AnyElement, App, AssetSource, Easing, Result, SharedString, Svg, TimedTransformation,
     Transformation, div, prelude::*, px, rgb, svg,
 };
 
-use crate::theme;
+use crate::{motion, theme};
 
 const PERIOD: Duration = Duration::from_millis(1800);
 const MAX_FPS: f32 = 20.0;
@@ -20,8 +20,10 @@ const MEMBER_HEIGHT: f32 = 24.0;
 const MEMBER_PADDING: f32 = 12.0;
 const MEMBER_GAP: f32 = 8.0;
 const MEMBER_ROWS: usize = 12;
-const DOTS_WIDTH: f32 = 40.0;
-const DOTS_HEIGHT: f32 = 8.0;
+const MEMBER_NAME_HEIGHT: f32 = 8.0;
+const SPINNER_SIZE: f32 = 20.0;
+const SPINNER_TURN: Duration = Duration::from_millis(900);
+const SPINNER_MAX_FPS: f32 = 60.0;
 
 const SHAPES: [(&str, &[u8]); 7] = [
     (
@@ -49,13 +51,13 @@ const SHAPES: [(&str, &[u8]); 7] = [
         br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 24"><rect width="24" height="24" rx="2"/><rect x="32" y="8" width="56" height="8"/></svg>"#,
     ),
     (
-        "skeleton/dots.svg",
-        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 8"><rect width="8" height="8"/><rect x="16" width="8" height="8"/><rect x="32" width="8" height="8"/></svg>"#,
+        "skeleton/spinner.svg",
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="3"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg>"#,
     ),
 ];
 const MESSAGES: Range<usize> = 0..3;
 const MEMBERS: Range<usize> = 3..6;
-const DOTS: usize = 6;
+const SPINNER: usize = 6;
 
 const SVG_TEXT_FONT: &str = "fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf";
 
@@ -141,14 +143,19 @@ pub fn member_row(avatar: f32, height: f32) -> AnyElement {
         .child(
             div()
                 .w(px(MEMBER_WIDTH / 2.0))
-                .h(px(DOTS_HEIGHT))
+                .h(px(MEMBER_NAME_HEIGHT))
                 .bg(rgb(theme::FIELD)),
         )
         .into_any_element()
 }
 
-pub fn dots() -> Svg {
-    pulse(DOTS, theme::MUTED)
-        .w(px(DOTS_WIDTH))
-        .h(px(DOTS_HEIGHT))
+pub fn spinner(cx: &App) -> Svg {
+    let ring = pulse(SPINNER, theme::TEXT_SECONDARY).size(px(SPINNER_SIZE));
+    if !motion::enabled(cx) {
+        return ring;
+    }
+    ring.with_timed_transformation(
+        TimedTransformation::rotation(SPINNER_TURN, Transformation::default())
+            .with_max_fps(SPINNER_MAX_FPS),
+    )
 }

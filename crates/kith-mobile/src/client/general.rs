@@ -13,6 +13,10 @@ impl Client {
             .set_privacy(read_receipts.into_core(), typing.into_core());
     }
 
+    pub fn set_shows_room_changes(&self, shows: bool) {
+        kith_core::set_shows_room_changes(shows);
+    }
+
     pub fn set_ignored(&self, user_id: String, ignored: bool) {
         self.0.set_ignored(user_id.into_core(), ignored.into_core());
     }

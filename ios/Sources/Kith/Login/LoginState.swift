@@ -4,6 +4,12 @@ import SwiftUI
 private let passwordsDiffer = "The two passwords are not the same."
 private let resetDone = "Your password is changed. Log in with the new one."
 
+let suggestedHomeserver = "unredacted.org"
+
+extension LoginMethods {
+    var takesNewAccounts: Bool { registration || oauth }
+}
+
 enum LoginPage { case logIn, register, reset }
 
 enum LoginBusy { case no, waiting, browser }
@@ -69,6 +75,10 @@ final class LoginState {
         withPassword = !found.ssoPreferred
         methods = found
         busy = .no
+        if page == .register && !found.takesNewAccounts {
+            page = .logIn
+            error = "\(found.homeserver) takes no new accounts right now. Try another homeserver."
+        }
     }
 
     func showCode(_ shown: DeviceCode) { code = shown }
@@ -144,9 +154,17 @@ final class LoginState {
             case .reset: error = reset(server)
             }
         } else {
+            page = .logIn
             error = discover()
         }
         if error == nil { busy = .waiting }
+    }
+
+    func registerAtSuggested() {
+        guard busy == .no else { return }
+        homeserver = suggestedHomeserver
+        submit()
+        page = .register
     }
 
     private func whenIdle(_ act: (LoginMethods) -> Void) {

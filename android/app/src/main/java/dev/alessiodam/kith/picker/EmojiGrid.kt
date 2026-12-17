@@ -38,10 +38,10 @@ import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.IconButton
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.SectionLabel
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.fixedSize
 import dev.alessiodam.kith.ui.withColorCross
 import kotlinx.coroutines.Dispatchers
@@ -78,7 +78,7 @@ fun EmojiGrid(
     }
     val shown = sections
     when {
-        shown == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Dots() }
+        shown == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }
         shown.isEmpty() -> Note("No emoji match.")
         else -> Sections(shown, onPick, onLongPick)
     }

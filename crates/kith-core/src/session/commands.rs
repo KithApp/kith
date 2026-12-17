@@ -1,9 +1,12 @@
 use std::{sync::Arc, time::Duration};
 
+use matrix_sdk::Client;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    AccountCommand, Error, Event, GifCommand, MediaRef, account, avatar, emails,
+    AccountCommand, Error, Event, GifCommand, MediaRef, RoomEvent, account,
+    auth::CANCELLED,
+    avatar, emails,
     emoji::EmojiCommand,
     encryption,
     engine::Signal,
@@ -14,6 +17,7 @@ use crate::{
     notification_settings::NotificationCommand,
     people,
     profile::ProfileCommand,
+    room::preview,
     search::{Search, SearchRequest},
     secrets::{self, SecretKind},
     security::{self, SecurityCommand},
@@ -26,6 +30,20 @@ use super::{KLIPY_ACCOUNT, Session};
 const MEMBERSHIP_ACTION: &str = "finish that";
 const NO_ANSWER: &str = "the homeserver takes too long to answer, try again later";
 const FIRST_EVENTS_WAIT: Duration = Duration::from_secs(30);
+
+async fn introduce(
+    client: &Client,
+    address: &str,
+    events: &UnboundedSender<Event>,
+) -> Option<Arc<str>> {
+    let preview = preview::load(client, address).await.ok()?;
+    let name = preview.name.clone();
+    let _ = events.send(Event::Room(RoomEvent::Preview {
+        address: address.into(),
+        preview: Ok(Box::new(preview)),
+    }));
+    Some(name)
+}
 
 impl Session {
     pub fn set_ignored(&self, user_id: Arc<str>, ignored: bool, events: &UnboundedSender<Event>) {
@@ -170,14 +188,23 @@ impl Session {
         let label = change.label();
         tokio::spawn(async move {
             let direct_invite = membership::direct_invite(&client, &change).await;
+            let joined = change.joins().map(ToOwned::to_owned);
             let work = membership::apply(&client, &mentions, change);
-            let applied = match label {
-                Some(label) => match Working::limited(label, &events, work).await {
-                    Ok(applied) => applied,
-                    Err(Unfinished::Cancelled) => return,
-                    Err(Unfinished::TooLong) => Err(Error::text(MEMBERSHIP_ACTION, NO_ANSWER)),
-                },
-                None => work.await,
+            let finished = match (label, joined) {
+                (Some(label), Some(joined)) => {
+                    let name = introduce(&client, &joined, &events);
+                    Working::named_later(label, name, &events, work).await
+                }
+                (Some(label), None) => Working::limited(label, &events, work).await,
+                (None, _) => Ok(work.await),
+            };
+            let applied = match finished {
+                Ok(applied) => applied,
+                Err(Unfinished::Cancelled) => Err(Error::Refused {
+                    action: MEMBERSHIP_ACTION,
+                    reason: CANCELLED,
+                }),
+                Err(Unfinished::TooLong) => Err(Error::text(MEMBERSHIP_ACTION, NO_ANSWER)),
             };
             match applied {
                 Ok(Some(room_id)) => {

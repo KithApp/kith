@@ -34,7 +34,7 @@ struct VideoPage: View {
                 KithText("Couldn't play this video. Save it and try another app.", align: .center)
                     .padding(Sizes.padding)
             } else if current, player == nil {
-                Dots()
+                Spinner()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

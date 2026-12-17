@@ -42,10 +42,10 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Choices
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Glyph
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.Note
+import dev.alessiodam.kith.ui.Spinner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -97,7 +97,7 @@ fun GifGrid(
         when {
             gifs.isNotEmpty() -> Tiles(model, view, gifs, onPick, onLongPick)
             model.loading && view == GifView.Klipy ->
-                Box(Modifier.fillMaxSize(), Alignment.Center) { Dots() }
+                Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }
             else -> Note(emptyText(model, view, query.isNotBlank() || tag in names))
         }
     }

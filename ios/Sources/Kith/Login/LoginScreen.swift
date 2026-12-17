@@ -133,7 +133,7 @@ private struct LoginLinks: View {
             if state.page != .logIn {
                 TextLink("Back to log in") { state.show(.logIn) }
             } else {
-                if !state.again && (methods.registration || methods.oauth) {
+                if !state.again && methods.takesNewAccounts {
                     TextLink("Create an account") { state.show(.register) }
                 }
                 if methods.password && !state.withPassword {

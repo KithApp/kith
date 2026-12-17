@@ -12,9 +12,11 @@ import dev.alessiodam.kith.core.MembershipChange
 import dev.alessiodam.kith.core.NotificationMode
 import dev.alessiodam.kith.core.NotificationRules
 import dev.alessiodam.kith.core.RoomChange
+import dev.alessiodam.kith.core.RoomPreview
 import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.RoomSummary
 import dev.alessiodam.kith.core.SpaceSummary
+import dev.alessiodam.kith.rooms.Arriving
 import dev.alessiodam.kith.rooms.NavigationInput
 import dev.alessiodam.kith.rooms.RailPlace
 import dev.alessiodam.kith.rooms.RoomsView
@@ -139,8 +141,18 @@ class RoomsModel(
         all.firstOrNull { it.id == address || it.address == address }?.id
             ?: spaces.firstOrNull { it.id == address }?.id
 
-    fun joinFinished(id: String?) {
-        view = view.copy(joining = if (id == null) emptySet() else view.joining - id)
+    fun previewed(address: String, preview: RoomPreview) {
+        if (address in view.joining && preview.isSpace) {
+            val found = Arriving(address, preview.name, preview.avatar)
+            view = view.copy(arriving = view.arriving.filter { it.address != address } + found)
+        }
+    }
+
+    fun joinFinished(ids: Set<String>) {
+        view = view.copy(
+            joining = view.joining - ids,
+            arriving = view.arriving.filter { it.address !in ids },
+        )
         view.space?.let(client::loadChannels)
     }
 

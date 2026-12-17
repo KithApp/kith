@@ -140,7 +140,7 @@ div()
                                 .items_center()
                                 .justify_center()
                                 .text_color(rgb(theme::TEXT_SECONDARY))
-                                .child("Joining the room. This can take a few seconds in large spaces.")
+                                .child("Joining. This can take a few minutes in large rooms and spaces.")
                                 .into_any_element(),
                             (None, false) => self.render_main(timeline.into_any_element(), cx),
                         }),

@@ -71,7 +71,11 @@ fun AppScreen(state: AppState?, device: DeviceEvents?, problem: String?) {
                 LocalCall provides state.call,
                 LocalBlocks provides state.blocks,
                 LocalWorking provides state.working?.let { work ->
-                    Running(work.label, state.client::cancelWork.takeIf { work.canCancel })
+                    Running(
+                        work.label,
+                        work.sinceMs.toLong(),
+                        state.client::cancelWork.takeIf { work.canCancel },
+                    )
                 },
             ) {
                 Shown(state, device)

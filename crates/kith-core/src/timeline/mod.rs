@@ -2,7 +2,14 @@ mod edits;
 mod reading;
 mod sending;
 
-use std::{future::Future, pin::pin, sync::Arc};
+use std::{
+    future::Future,
+    pin::pin,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use futures_util::{Stream, future};
 use matrix_sdk::{
@@ -52,6 +59,12 @@ pub(crate) const SEND_ACTION: &str = "send the message";
 pub(crate) const UPLOAD_ACTION: &str = "upload the file";
 const HISTORY_PAGE_EVENTS: u16 = 50;
 const CONTEXT_EVENTS: u16 = 30;
+
+static SHOWS_ROOM_CHANGES: AtomicBool = AtomicBool::new(true);
+
+pub fn set_shows_room_changes(shows: bool) {
+    SHOWS_ROOM_CHANGES.store(shows, Ordering::Relaxed);
+}
 
 pub(crate) struct OpenRoom {
     reading: watch::Sender<Reading>,
@@ -273,7 +286,13 @@ impl Drop for OpenRoom {
 }
 
 pub(crate) fn shows_event(event: &AnySyncTimelineEvent, rules: &RoomVersionRules) -> bool {
-    let shown = match event {
+    shows_kind(event, SHOWS_ROOM_CHANGES.load(Ordering::Relaxed))
+        && (gallery::is_new(event) || default_event_filter(event, rules))
+}
+
+fn shows_kind(event: &AnySyncTimelineEvent, room_changes: bool) -> bool {
+    match event {
+        AnySyncTimelineEvent::State(_) if !room_changes => false,
         AnySyncTimelineEvent::State(state) => matches!(
             state.event_type(),
             StateEventType::RoomMember
@@ -292,8 +311,7 @@ pub(crate) fn shows_event(event: &AnySyncTimelineEvent, rules: &RoomVersionRules
                 | StateEventType::RoomTombstone
         ),
         AnySyncTimelineEvent::MessageLike(_) => true,
-    };
-    shown && (gallery::is_new(event) || default_event_filter(event, rules))
+    }
 }
 
 fn event_id(id: MessageId) -> Option<OwnedEventId> {
@@ -348,4 +366,38 @@ async fn forward(
     let diffs = steady::forward(&timeline, curtain, updates, (&read, &again), shown, send);
     let loaded = future::join(fetch_members_once(&timeline, &synced_members), diffs);
     future::select(pin!(send_receipts(&timeline, &read, reading)), pin!(loaded)).await;
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn hidden_room_changes_leave_only_messages() {
+        let event = |kind: &str, content, state_key: Option<&str>| {
+            let mut event = json!({
+                "type": kind,
+                "event_id": "$1",
+                "sender": "@bob:x.org",
+                "origin_server_ts": 1,
+                "content": content,
+            });
+            if let Some(state_key) = state_key {
+                event["state_key"] = state_key.into();
+            }
+            serde_json::from_value::<AnySyncTimelineEvent>(event).unwrap()
+        };
+        let joined = event(
+            "m.room.member",
+            json!({ "membership": "join" }),
+            Some("@bob:x.org"),
+        );
+        let text = json!({ "msgtype": "m.text", "body": "Hi" });
+        let message = event("m.room.message", text, None);
+        assert!(shows_kind(&joined, true));
+        assert!(!shows_kind(&joined, false));
+        assert!(shows_kind(&message, false));
+    }
 }

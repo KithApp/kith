@@ -5,6 +5,7 @@ private let itemHeight: CGFloat = 56
 private let markSize: CGFloat = 8
 private let markInset: CGFloat = 4
 private let countSize: CGFloat = 12
+private let joiningOpacity = 0.45
 
 struct Rail: View {
     let view: RoomsView
@@ -16,6 +17,7 @@ struct Rail: View {
                 ForEach(view.navigation.rail, id: \.place) { item in
                     RailTile(item: item, open: item.place == view.place, actions: actions)
                 }
+                ForEach(view.arriving, id: \.address) { ArrivingTile(space: $0) }
                 if !view.navigation.rail.isEmpty {
                     IconTile(icon: Icons.add, label: "Create or join a space", onClick: actions.addSpace)
                 }
@@ -83,6 +85,20 @@ private struct RailTile: View {
                 .background(Palette.rail, in: Circle())
                 .padding(markInset)
         }
+    }
+}
+
+private struct ArrivingTile: View {
+    let space: Arriving
+
+    var body: some View {
+        SpaceTile(name: space.name, media: space.avatar, open: false)
+            .frame(width: Sizes.avatarRail, height: Sizes.avatarRail)
+            .opacity(joiningOpacity)
+            .frame(maxWidth: .infinity)
+            .frame(height: itemHeight)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Joining \(space.name)")
     }
 }
 

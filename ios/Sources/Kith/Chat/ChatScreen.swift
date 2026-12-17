@@ -21,9 +21,15 @@ struct ChatScreen: View {
         chat.room.directUser.map { people?.name($0, chat.room.name) ?? chat.room.name } ?? chat.room.name
     }
 
+    private var picture: Avatar? {
+        let room = chat.room
+        guard room.isDirect || room.avatar != nil else { return nil }
+        return Avatar(room.directUser ?? room.id, room.avatar, size: Sizes.avatarList)
+    }
+
     private var pane: some View {
         VStack(spacing: 0) {
-            Header(title, detail: chat.room.topic, back: { state.closeRoom() }, actions: {
+            Header(title, detail: chat.room.topic, back: { state.closeRoom() }, picture: picture, actions: {
                 VoiceButton(state: state, chat: chat)
                 IconButton(Icons.members, "Members") { chat.show(.members) }
                 IconButton(Icons.more, "Room menu") { state.show(.chatMenu(chat)) }

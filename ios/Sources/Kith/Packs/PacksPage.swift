@@ -72,7 +72,7 @@ private struct PackList: View {
                     Note("No emoji packs here yet.")
                 }
             } else {
-                Dots().padding(Sizes.padding)
+                Spinner().padding(Sizes.padding)
             }
         }
         .overlay {

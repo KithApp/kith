@@ -3,6 +3,7 @@ use gpui::{
 };
 
 use crate::{
+    avatar::Avatar,
     icons::{self, Icon},
     theme,
     ui::tooltip,
@@ -22,6 +23,7 @@ const PADDING_Y: f32 = 10.0;
 const DOT_SIZE: f32 = 6.0;
 const ICON_SIZE: f32 = 20.0;
 const COUNT_PADDING: f32 = 3.0;
+const JOINING_OPACITY: f32 = 0.45;
 const DIRECT_TAG: &str = "DM";
 const ROOMS_TAG: &str = "#";
 
@@ -47,12 +49,23 @@ pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> impl IntoElement {
                 .map(|(index, item)| render_item(view, index, item, cx)),
         )
         .children(view.joining().iter().enumerate().map(|(index, address)| {
-            icon_tile(icons::CLOCK)
-                .id(("joining", index))
-                .text_color(rgb(theme::DIM))
-                .tooltip(tooltip(format!(
-                    "Joining {address}. Spaces on other homeservers can take a few minutes."
-                )))
+            let preview = view.joining_preview(address);
+            let name = preview.map_or(address, |preview| &preview.name);
+            let tile = match preview {
+                Some(preview) => {
+                    let avatar = Avatar::space(&preview.name, preview.avatar.clone());
+                    let radius = TILE_SIZE / 2.0;
+                    div()
+                        .flex_none()
+                        .ml(px(TILE_MARGIN))
+                        .opacity(JOINING_OPACITY)
+                        .child(view.avatars.render_tile(&avatar, TILE_SIZE, radius, None))
+                }
+                None => icon_tile(icons::CLOCK).text_color(rgb(theme::DIM)),
+            };
+            tile.id(("joining", index)).tooltip(tooltip(format!(
+                "Joining {name}. Large spaces on other homeservers can take a few minutes."
+            )))
         }))
         .child(
             icon_tile(icons::ADD)

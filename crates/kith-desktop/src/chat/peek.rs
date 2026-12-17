@@ -125,7 +125,7 @@ impl ChatView {
                         .on_click(cx.listener(|this, _, _, cx| this.peek_older(cx))),
                 )
             })
-            .when(peek.loading, |this| this.child(skeleton::dots()))
+            .when(peek.loading, |this| this.child(skeleton::spinner(cx)))
             .children(
                 peek.error
                     .clone()

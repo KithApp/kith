@@ -55,7 +55,7 @@ private struct Board: View {
                             .padding(.horizontal, Sizes.gap)
                     }
                 } else {
-                    Dots().padding(Sizes.padding)
+                    Spinner().padding(Sizes.padding)
                 }
             }
             .padding(.bottom, Sizes.gap)

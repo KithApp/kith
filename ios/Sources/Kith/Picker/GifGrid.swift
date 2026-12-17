@@ -45,7 +45,7 @@ struct GifGrid: View {
             if !gifs.isEmpty {
                 Tiles(model: model, view: view, gifs: gifs, onPick: onPick, onLongPick: onLongPick)
             } else if model.loading && view == .search {
-                Dots().frame(maxWidth: .infinity, maxHeight: .infinity)
+                Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Note(emptyText).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }

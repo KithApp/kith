@@ -25,11 +25,11 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
 import dev.alessiodam.kith.ui.Button
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Prompt
 import dev.alessiodam.kith.ui.SheetForm
 import dev.alessiodam.kith.ui.SpaceTile
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.Text
 
 enum class Step(val accept: String?, val note: String?) {
@@ -77,7 +77,7 @@ fun RoomCard(state: AppState, address: String, onClosed: () -> Unit) {
         danger = step == Step.Withdraw,
     ) { sheet ->
         when (answer) {
-            null -> Dots(Modifier.padding(vertical = Sizes.Padding))
+            null -> Spinner(Modifier.padding(vertical = Sizes.Padding))
             is PreviewAnswer.Failed -> Unit
             is PreviewAnswer.Loaded -> Preview(answer.value)
         }

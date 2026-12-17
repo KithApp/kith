@@ -47,7 +47,7 @@ pub struct RoomPreview {
     pub can_peek: bool,
 }
 
-pub(super) async fn load(client: &Client, address: &str) -> Result<RoomPreview, Error> {
+pub(crate) async fn load(client: &Client, address: &str) -> Result<RoomPreview, Error> {
     let (target, via) = parse_address(address).ok_or(Error::Refused {
         action: PREVIEW_ACTION,
         reason: NOT_AN_ADDRESS,

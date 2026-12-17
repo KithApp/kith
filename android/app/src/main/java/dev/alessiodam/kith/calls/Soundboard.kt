@@ -60,11 +60,11 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.DISABLED_ALPHA
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Glyph
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.MenuRow
 import dev.alessiodam.kith.ui.Sheet
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.SwitchRow
 import dev.alessiodam.kith.ui.Text
 import dev.alessiodam.kith.ui.fixedSize
@@ -97,7 +97,7 @@ fun SoundPanel(state: AppState, call: CallState, modifier: Modifier) {
         val board = model.board
         when {
             editor != null -> SoundEditorPane(state, call, editor)
-            board == null -> Dots(Modifier.align(Alignment.Center))
+            board == null -> Spinner(Modifier.align(Alignment.Center))
             else -> Board(state, call, board) {
                 adding = it
                 picker.launch(SoundTypes)

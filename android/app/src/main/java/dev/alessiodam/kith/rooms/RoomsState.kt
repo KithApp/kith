@@ -18,12 +18,16 @@ data class OwnPerson(
 )
 
 @Immutable
+data class Arriving(val address: String, val name: String, val avatar: MediaRef?)
+
+@Immutable
 data class RoomsView(
     val navigation: Navigation = Navigation(),
     val place: RailPlace = RailPlace.Direct,
     val openRoom: String? = null,
     val loading: Boolean = false,
     val joining: Set<String> = emptySet(),
+    val arriving: List<Arriving> = emptyList(),
     val own: OwnPerson? = null,
     val connection: Connection = Connection.ONLINE,
     val recovery: RecoveryStatus = RecoveryStatus.UNKNOWN,

@@ -13,7 +13,10 @@ use crate::{
     ui::{ButtonKind, button, switch},
 };
 
-use super::{Busy, CONTEXT, DeviceCode, FocusNext, FocusPrevious, LoginView, Page};
+use super::{
+    Busy, CONTEXT, DeviceCode, FocusNext, FocusPrevious, LoginView, Page, SUGGESTED_HOMESERVER,
+    takes_new_accounts,
+};
 
 const WIDTH: f32 = 380.0;
 const SECTION_GAP: f32 = 32.0;
@@ -65,7 +68,8 @@ impl LoginView {
             }
             return form
                 .child(field("Homeserver", &self.homeserver))
-                .child(self.submit_button("Continue", cx));
+                .child(self.submit_button("Continue", cx))
+                .child(self.render_new_here(cx));
         };
         match self.page {
             Page::LogIn => self.render_log_in(form, methods, cx),
@@ -101,6 +105,50 @@ impl LoginView {
                 )
                 .child(self.submit_button("Send the link", cx)),
         }
+    }
+
+    fn render_new_here(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(GAP))
+            .mt(px(GAP))
+            .pt(px(SECTION_GAP))
+            .border_t_1()
+            .border_color(rgb(theme::LINE))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(TITLE_GAP))
+                    .child(
+                        div()
+                            .text_size(px(theme::TITLE_TEXT_SIZE))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT_BRIGHT))
+                            .child("No account yet?"),
+                    )
+                    .child(
+                        div()
+                            .whitespace_normal()
+                            .text_color(rgb(theme::MUTED))
+                            .child(format!(
+                                "Create one for free on {SUGGESTED_HOMESERVER}. You can talk to people on any homeserver with it."
+                            )),
+                    ),
+            )
+            .child(
+                button(
+                    "register-suggested",
+                    format!("Create an account on {SUGGESTED_HOMESERVER}"),
+                    ButtonKind::Plain,
+                )
+                .w_full()
+                .when(self.busy != Busy::No, |this| {
+                    this.opacity(BUSY_OPACITY).cursor_default()
+                })
+                .on_click(cx.listener(|this, _, window, cx| this.register_at_suggested(window, cx))),
+            )
     }
 
     fn render_log_in(&self, form: Div, methods: &LoginMethods, cx: &mut Context<Self>) -> Div {
@@ -209,7 +257,7 @@ impl LoginView {
         };
         match self.page {
             Page::LogIn => {
-                if !again && (methods.registration || methods.oauth) {
+                if !again && takes_new_accounts(methods) {
                     add("to-register", "Create an account", Page::Register);
                 }
                 if methods.password && !self.with_password {

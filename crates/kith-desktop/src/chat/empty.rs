@@ -78,7 +78,7 @@ impl ChatView {
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .child(skeleton::dots())
+                .child(skeleton::spinner(cx))
                 .into_any_element();
         }
         let in_space = self.place.space().is_some();

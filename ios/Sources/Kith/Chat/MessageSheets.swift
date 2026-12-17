@@ -74,7 +74,7 @@ struct SourceSheet: View {
                 }
                 KithButton("Copy") { sheet.close { state.copy(json) } }.padding(Sizes.fieldPadding)
             } else {
-                Dots().padding(Sizes.padding)
+                Spinner().padding(Sizes.padding)
             }
         }
     }
@@ -260,7 +260,7 @@ struct PeekSheet: View {
                 KithButton("Older messages", kind: .quiet) { model.load() }
             }
             if model.loading {
-                Dots().padding(Sizes.padding)
+                Spinner().padding(Sizes.padding)
             } else if model.messages.isEmpty {
                 Note("There are no messages to show.")
             }

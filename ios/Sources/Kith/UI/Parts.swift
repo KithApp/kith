@@ -58,16 +58,23 @@ struct Separator: View {
     }
 }
 
-struct Dots: View {
-    private let size: CGFloat = 8
+struct Spinner: View {
+    var size: CGFloat = 24
+    @State private var turned = false
 
     var body: some View {
-        HStack(spacing: size) {
-            ForEach(0..<3, id: \.self) { _ in
-                Palette.dim.frame(width: size, height: size)
-            }
+        let width = size / 8
+        ZStack {
+            Circle().stroke(Palette.textSecondary.opacity(0.25), lineWidth: width)
+            Circle()
+                .trim(from: 0, to: 0.25)
+                .stroke(Palette.textSecondary, style: StrokeStyle(lineWidth: width, lineCap: .round))
+                .rotationEffect(.degrees(turned ? 270 : -90))
+                .animation(Motion.spin, value: turned)
         }
-        .pulsing()
+        .padding(width / 2)
+        .frame(width: size, height: size)
+        .onAppear { turned = true }
         .accessibilityElement()
         .accessibilityLabel("Loading")
     }

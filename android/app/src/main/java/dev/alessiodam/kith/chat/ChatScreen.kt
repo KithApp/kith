@@ -30,6 +30,8 @@ import dev.alessiodam.kith.state.shownName
 import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
+import dev.alessiodam.kith.theme.Sizes
+import dev.alessiodam.kith.ui.Avatar
 import dev.alessiodam.kith.ui.Header
 import dev.alessiodam.kith.ui.IconButton
 import dev.alessiodam.kith.ui.Line
@@ -82,7 +84,14 @@ private fun ChatPane(state: AppState, chat: ChatModel) {
             .fillMaxSize()
             .background(Palette.Background),
     ) {
-        Header(roomTitle(chat), detail = chat.room.topic, back = state::closeRoom) {
+        val room = chat.room
+        val picture = @Composable { Avatar(room.directUser ?: room.id, room.avatar, Sizes.AvatarList) }
+        Header(
+            roomTitle(chat),
+            detail = room.topic,
+            back = state::closeRoom,
+            picture = picture.takeIf { room.isDirect || room.avatar != null },
+        ) {
             VoiceButton(state, chat)
             IconButton(Icons.Members, "Members", { chat.show(Side.Members) })
             IconButton(Icons.More, "Room menu", { state.overlay = Overlay.ChatMenu(chat) })

@@ -105,6 +105,13 @@ extension AppState {
         if let partner = room.partner { transfersSeen(partner) }
     }
 
+    func reopenRoom() {
+        if let open = chat {
+            closeRoom()
+            openRoom(open.room.id)
+        }
+    }
+
     func closeRoom() {
         player.stop()
         chat?.storeDrafts()

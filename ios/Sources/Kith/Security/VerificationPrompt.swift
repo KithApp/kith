@@ -89,7 +89,7 @@ struct VerificationPrompt: View {
 
     private func waiting(_ title: String, _ hint: String) -> some View {
         Prompt(title, accept: "Cancel", hint: hint, plain: true, cancel: nil, onAccept: cancel, onClose: cancel) {
-            Dots().frame(maxWidth: .infinity)
+            Spinner().frame(maxWidth: .infinity)
         }
     }
 

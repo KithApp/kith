@@ -2,6 +2,7 @@ package dev.alessiodam.kith.state
 
 import android.os.Build
 import dev.alessiodam.kith.chat.dateFound
+import dev.alessiodam.kith.core.PreviewAnswer
 import dev.alessiodam.kith.core.RoomEvent
 import dev.alessiodam.kith.spaces.Advanced
 
@@ -10,10 +11,12 @@ fun AppState.roomEvent(event: RoomEvent) {
     when (event) {
         is RoomEvent.DateFound -> dateFound(event.roomId, event.found)
         is RoomEvent.Failed -> failed(event.value)
-        is RoomEvent.Preview ->
+        is RoomEvent.Preview -> {
             if ((overlay as? Overlay.RoomCard)?.address == event.address) {
                 card = event.preview
             }
+            (event.preview as? PreviewAnswer.Loaded)?.let { rooms.previewed(event.address, it.value) }
+        }
         is RoomEvent.Versions -> if (overlay is Overlay.Create) {
             advanced = Advanced(event)
         }

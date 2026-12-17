@@ -233,6 +233,7 @@ impl SettingsView {
             .set_privacy(settings.read_receipts, settings.typing_notices);
         self.client.set_shows_notifications(settings.notifications);
         kith_core::set_rings(settings.call_sounds);
+        kith_core::set_shows_room_changes(settings.show_room_changes);
         self.client
             .set_hides_address(settings.hide_address_in_calls, settings.hide_address);
         self.status = settings

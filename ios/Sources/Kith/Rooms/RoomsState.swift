@@ -9,12 +9,19 @@ struct OwnPerson: Equatable {
     var status: String?
 }
 
+struct Arriving: Equatable {
+    let address: String
+    let name: String
+    let avatar: MediaRef?
+}
+
 struct RoomsView: Equatable {
     var navigation = Navigation()
     var place = RailPlace.direct
     var openRoom: String?
     var loading = false
     var joining: Set<String> = []
+    var arriving: [Arriving] = []
     var own: OwnPerson?
     var connection = Connection.online
     var recovery = RecoveryStatus.unknown

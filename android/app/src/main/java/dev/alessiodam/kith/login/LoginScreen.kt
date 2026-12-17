@@ -161,7 +161,7 @@ private fun LoginLinks(state: LoginState) {
         if (state.page != LoginPage.LogIn) {
             TextLink("Back to log in", { state.show(LoginPage.LogIn) })
         } else {
-            if (!state.again && (methods.registration || methods.oauth)) {
+            if (!state.again && methods.takesNewAccounts) {
                 TextLink("Create an account", { state.show(LoginPage.Register) })
             }
             if (methods.password && !state.withPassword) {

@@ -134,6 +134,14 @@ impl SettingsView {
                             cx,
                         ),
                         toggle(
+                            "room-changes",
+                            "Show room changes",
+                            "Lines like who joined or left, and which settings of the room changed.",
+                            settings.show_room_changes,
+                            |s| &mut s.show_room_changes,
+                            cx,
+                        ),
+                        toggle(
                             "animate",
                             "Animate GIFs",
                             "Play GIFs in the chat. When off they show their first frame.",

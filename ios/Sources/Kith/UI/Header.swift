@@ -9,6 +9,7 @@ struct Header<Actions: View>: View {
     var backLabel = "Back"
     var onTitle: (() -> Void)?
     var titleFills = true
+    var picture: Avatar?
     let actions: Actions
 
     init(
@@ -20,6 +21,7 @@ struct Header<Actions: View>: View {
         backLabel: String = "Back",
         onTitle: (() -> Void)? = nil,
         titleFills: Bool = true,
+        picture: Avatar? = nil,
         @ViewBuilder actions: () -> Actions = { EmptyView() }
     ) {
         self.title = title
@@ -30,6 +32,7 @@ struct Header<Actions: View>: View {
         self.backLabel = backLabel
         self.onTitle = onTitle
         self.titleFills = titleFills
+        self.picture = picture
         self.actions = actions()
     }
 
@@ -37,6 +40,7 @@ struct Header<Actions: View>: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 if let back { IconButton(backIcon, backLabel, onClick: back) }
+                picture
                 if let onTitle {
                     titles.pressable(action: onTitle)
                 } else {

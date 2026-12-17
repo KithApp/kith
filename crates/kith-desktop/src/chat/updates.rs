@@ -1,4 +1,4 @@
-use gpui::{Context, px};
+use gpui::{Context, FollowMode, px};
 use kith_core::{Applied, ListChange, ListKind, TimelineItem};
 
 use crate::settings::Settings;
@@ -16,12 +16,29 @@ impl ChatView {
             settings.show_unjoined_channels,
             settings.hide_muted_rooms,
         );
+        let show_room_changes = settings.show_room_changes;
+        if std::mem::replace(&mut self.show_room_changes, show_room_changes) != show_room_changes {
+            self.reload_timeline(cx);
+        }
         timeline::refresh_times(&mut self.rows, &self.zone, clock_24h);
         self.show_unjoined_channels = show_unjoined;
         self.hide_muted_rooms = hide_muted;
         self.rebuild_navigation();
         self.list_state.remeasure();
         cx.notify();
+    }
+
+    fn reload_timeline(&mut self, cx: &mut Context<Self>) {
+        let Some(room_id) = self.open_room_id() else {
+            return;
+        };
+        self.store_draft(cx);
+        self.close_thread(cx);
+        self.refocus_composer = false;
+        self.restart_timeline(None);
+        self.list_state.set_follow_mode(FollowMode::Tail);
+        self.client.close_room();
+        self.client.open_room(room_id);
     }
 
     pub fn apply_timeline(

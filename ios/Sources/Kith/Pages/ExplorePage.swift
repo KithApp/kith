@@ -45,7 +45,7 @@ struct ExplorePage: View {
                         }
                     }
                     if directory.loading {
-                        Dots().padding(Sizes.padding)
+                        Spinner().padding(Sizes.padding)
                     } else if let problem = directory.problem {
                         Note(problem, color: Palette.error)
                     } else if directory.rooms.isEmpty {
@@ -106,7 +106,7 @@ private struct SpacePreview: View {
                     }
                 }
             } else {
-                Dots().padding(Sizes.padding)
+                Spinner().padding(Sizes.padding)
             }
         }
     }

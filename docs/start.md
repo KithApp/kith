@@ -9,7 +9,7 @@ The first time you open Kith, it asks if it may send [anonymous problem reports]
 1. Enter your **homeserver**. That is the server your account lives on, like `matrix.org`. It is the part of your Matrix ID after the colon: `@alice:matrix.org`.
 2. Kith asks the homeserver how you can log in, and shows those ways: your browser, a password, a code or a QR code.
 
-**No account yet?** Enter the homeserver you want to join, then choose **Create an account**. `matrix.org` is open to everyone. Some homeservers don't accept new accounts or ask for a token from their admin.
+**No account yet?** Choose **Create an account on unredacted.org** and pick a username and password. To join another homeserver, like `matrix.org`, enter it instead and choose **Create an account** on the next page. Some homeservers don't accept new accounts or ask for a token from their admin.
 
 **Already logged in on another device?** If your homeserver supports it, choose **Log in with a QR code** and scan it with Kith or Element X there. The new device is logged in and verified in one go.
 

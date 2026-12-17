@@ -31,7 +31,29 @@ struct LoginForm: View {
             }
             Submit(state: state, label: "Continue")
             KithButton("Scan a QR code", wide: true, onClick: onScan)
+            NewHere(state: state)
         }
+    }
+}
+
+private struct NewHere: View {
+    let state: LoginState
+
+    var body: some View {
+        Separator().padding(.vertical, Sizes.gap)
+        VStack(alignment: .leading, spacing: Sizes.gap / 2) {
+            KithText("No account yet?", style: .title).accessibilityAddTraits(.isHeader)
+            KithText(
+                "Create one for free on \(suggestedHomeserver). You can talk to people on any homeserver with it.",
+                color: Palette.muted
+            )
+        }
+        KithButton(
+            "Create an account on \(suggestedHomeserver)",
+            enabled: state.busy == .no,
+            wide: true,
+            onClick: state.registerAtSuggested
+        )
     }
 }
 

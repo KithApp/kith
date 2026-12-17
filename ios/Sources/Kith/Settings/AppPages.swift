@@ -127,6 +127,12 @@ struct AppearancePage: View {
                 )
                 ChoiceToggle(
                     state,
+                    "Show room changes",
+                    "Lines like who joined or left, and which settings of the room changed.",
+                    \.showRoomChanges
+                )
+                ChoiceToggle(
+                    state,
                     "Animate GIFs",
                     "Play GIFs in the chat. When off they show their first frame.",
                     \.animateGifs

@@ -54,7 +54,7 @@ struct RoomCard: View {
         let step = preview.map(stepFor)
         Sheet(title: title(answer), onClosed: onClosed) { sheet in
             VStack(alignment: .leading, spacing: Sizes.fieldPadding) {
-                if answer == nil { Dots() }
+                if answer == nil { Spinner() }
                 if let problem = problem(answer) { KithText(problem, style: .label) }
                 if let preview { PreviewCard(preview: preview) }
                 if let note = step?.note { KithText(note, style: .label) }

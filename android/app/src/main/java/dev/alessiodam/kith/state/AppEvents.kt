@@ -212,12 +212,12 @@ class AppEvents(private val state: AppState) {
                 state.followed = null
                 client.policy(PolicyCommand.Subscribe(event.roomId))
             } else {
-                state.rooms.joinFinished(event.roomId)
+                state.rooms.joinFinished(setOfNotNull(event.roomId, event.address))
                 state.openWhenJoined(event.roomId)
             }
             is Event.MembershipFailed -> {
                 state.pendingOpen = null
-                state.rooms.joinFinished(null)
+                state.rooms.joinFinished(event.address?.let(::setOf) ?: state.rooms.view.joining)
                 state.failed(event.error)
             }
             else -> return false

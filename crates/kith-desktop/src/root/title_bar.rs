@@ -1,12 +1,14 @@
+use std::time::Duration;
+
 use gpui::{
     AnyElement, Context, CursorStyle, Decorations, Div, EventEmitter, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, ResizeEdge, SharedString, Stateful, Tiling, Window,
+    MouseMoveEvent, MouseUpEvent, Pixels, ResizeEdge, SharedString, Stateful, Task, Tiling, Window,
     WindowControlArea, canvas, div, prelude::*, px, rgb,
 };
 
 use kith_core::Work;
 
-use crate::{icons, logo, skeleton, theme, ui::tooltip};
+use crate::{chat::player::duration_label, icons, logo, skeleton, theme, ui::tooltip};
 
 const HEIGHT: f32 = 32.0;
 const PADDING: f32 = 14.0;
@@ -18,6 +20,9 @@ const CLOSE_SIZE: f32 = 15.0;
 const GAP: f32 = 8.0;
 const EDGE: f32 = 4.0;
 const CORNER: f32 = 10.0;
+const WORKING_SIZE: f32 = 14.0;
+const TICK: Duration = Duration::from_secs(1);
+const SHOW_TIME_AFTER_MS: u64 = 5_000;
 
 pub struct CloseWindow;
 pub struct CancelWork;
@@ -26,10 +31,21 @@ pub struct CancelWork;
 pub struct TitleBar {
     pressed: bool,
     working: Option<Work>,
+    ticking: Option<Task<()>>,
 }
 
 impl TitleBar {
     pub fn set_working(&mut self, working: Option<Work>, cx: &mut Context<Self>) {
+        self.ticking = working.is_some().then(|| {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(TICK).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        return;
+                    }
+                }
+            })
+        });
         self.working = working;
         cx.notify();
     }
@@ -110,12 +126,20 @@ fn render_work(work: &Work, cx: &mut Context<TitleBar>) -> Div {
         .pl(px(PADDING))
         .text_size(px(theme::LABEL_TEXT_SIZE))
         .text_color(rgb(theme::TEXT_BRIGHT))
-        .child(skeleton::dots())
+        .child(skeleton::spinner(cx).size(px(WORKING_SIZE)))
         .child(
             div()
                 .truncate()
                 .child(SharedString::from(work.label.clone())),
         )
+        .when(work.elapsed_ms() >= SHOW_TIME_AFTER_MS, |this| {
+            this.child(
+                div()
+                    .flex_none()
+                    .text_color(rgb(theme::TEXT_SECONDARY))
+                    .child(duration_label(Some(work.elapsed_ms()))),
+            )
+        })
         .when(work.can_cancel, |this| {
             this.child(
                 div()
@@ -222,7 +246,6 @@ fn window_button(id: &'static str, label: &'static str, area: WindowControlArea)
         .h_full()
         .text_color(rgb(theme::TEXT_SECONDARY))
         .hover(|style| style.bg(rgb(theme::SELECTED)))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .tooltip(tooltip(label))
 }
 

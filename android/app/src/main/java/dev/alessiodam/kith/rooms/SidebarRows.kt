@@ -165,6 +165,8 @@ private fun RoomItem(
                     Sizes.AvatarList,
                     presence = presence,
                 )
+                room.avatar != null && !room.voice ->
+                    Avatar(room.id, room.avatar, Sizes.AvatarList)
                 room.voice || room.live -> Glyph(Icons.Volume, size = MarkSize, color = symbol)
                 else -> Line("#", color = symbol)
             }

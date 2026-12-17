@@ -86,7 +86,7 @@ private struct End: View {
         } else if query.isEmpty {
             Note("You can also type from:name, in:room, before:2026-12-01 or after:2026-11-01.")
         } else if model.loading {
-            Dots().padding(Sizes.padding)
+            Spinner().padding(Sizes.padding)
         } else if model.hits.isEmpty && model.more {
             Note("Nothing in the newest messages. Older ones are not searched yet.")
             KithButton("Keep looking") { model.loadMore() }.padding(Sizes.fieldPadding)

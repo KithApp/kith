@@ -44,9 +44,9 @@ import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.IconButton
 import dev.alessiodam.kith.ui.Line
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.Text
 import dev.alessiodam.kith.ui.moves
 import kotlin.math.abs
@@ -217,7 +217,7 @@ private fun Zoomable(
             }
             val landed by remember(flight) { derivedStateOf { flight.share == 1f } }
             if (picture == Picture.Loading && landed) {
-                Dots()
+                Spinner()
             } else if (picture == Picture.Failed) {
                 Text("Couldn't load this image.")
             }

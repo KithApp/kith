@@ -5,12 +5,14 @@ use crate::{
     ui::{icon_button, tooltip},
 };
 
-use super::{ChatView, invites::Page, side::SideView};
+use super::{ChatView, invites::Page, navigation, side::SideView};
 
 pub const HEIGHT: f32 = 48.0;
 const PADDING: f32 = 20.0;
 const GAP: f32 = 4.0;
 const TITLE_GAP: f32 = 14.0;
+const AVATAR_SIZE: f32 = 24.0;
+const AVATAR_GAP: f32 = 10.0;
 
 pub fn bar(view: &ChatView, cx: &mut Context<ChatView>) -> Div {
     div()
@@ -49,7 +51,14 @@ pub fn render(view: &ChatView, cx: &mut Context<ChatView>) -> Div {
     };
     let pinned = view.pins.count();
     let side = view.side_view();
-    bar.child(title(name.clone()))
+    let avatar = navigation::room_avatar(room).map(|avatar| {
+        div()
+            .flex_none()
+            .mr(px(AVATAR_GAP - GAP))
+            .child(view.avatars.render(&avatar, AVATAR_SIZE))
+    });
+    bar.children(avatar)
+        .child(title(name.clone()))
         .child(
             div()
                 .id("room-topic")

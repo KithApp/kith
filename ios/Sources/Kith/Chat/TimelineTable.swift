@@ -157,7 +157,7 @@ struct TimelineTable: UIViewRepresentable {
         private func content(_ key: String, _ index: Int, _ shown: TimelineTable) -> some View {
             Group {
                 if key == olderKey {
-                    Dots().frame(maxWidth: .infinity, minHeight: Sizes.row)
+                    Spinner().frame(maxWidth: .infinity, minHeight: Sizes.row)
                 } else if key == startKey {
                     transfers(shown.placed.first, shown.state)
                 } else if let row = byKey[key] {

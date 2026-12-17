@@ -123,7 +123,7 @@ impl ChatView {
         let open = viewer.open.value();
         let images = self.media.ready(&viewer.key).collect::<Vec<_>>();
         let content = if images.is_empty() {
-            skeleton::dots().into_any_element()
+            skeleton::spinner(cx).into_any_element()
         } else {
             render_picture(images, viewer.size, viewer.thumbnail.clone(), open)
         };

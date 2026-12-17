@@ -169,11 +169,15 @@ class AppState(
     private var shown = false
 
     fun change(update: (Choices) -> Choices) {
+        val showedRoomChanges = preferences.now.showRoomChanges
         preferences.change(update)
         applyPrivacy()
         applyDeviceChoices()
         followPush()
         rooms.refresh()
+        if (preferences.now.showRoomChanges != showedRoomChanges) {
+            reopenRoom()
+        }
     }
 
     init {
@@ -181,6 +185,7 @@ class AppState(
     }
 
     private fun applyDeviceChoices() {
+        client.setShowsRoomChanges(preferences.now.showRoomChanges)
         client.setQuietBesideComputer(preferences.now.quietBesideComputer)
         client.setHidesAddress(preferences.now.hidesAddressInCalls, preferences.now.hidesAddress)
     }

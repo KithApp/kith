@@ -1,12 +1,12 @@
 use std::{sync::Arc, time::Duration};
 
 use matrix_sdk::{
-    Client, Room, RoomState,
+    Client, HttpError, Room, RoomState,
     config::RequestConfig,
     deserialized_responses::SyncOrStrippedState,
     ruma::{
-        OwnedRoomId, OwnedRoomOrAliasId, OwnedServerName, OwnedUserId, RoomId, RoomOrAliasId, UInt,
-        UserId,
+        OwnedRoomId, OwnedRoomOrAliasId, OwnedServerName, OwnedUserId, RoomAliasId, RoomId,
+        RoomOrAliasId, UInt, UserId,
         api::client::{membership::join_room_by_id_or_alias, space::get_hierarchy},
         assign,
         events::{
@@ -15,6 +15,7 @@ use matrix_sdk::{
         },
     },
 };
+use tokio::sync::broadcast::error::RecvError;
 
 use crate::{
     Error,
@@ -32,6 +33,8 @@ const JOIN_TIMEOUT: Duration = Duration::from_secs(600);
 const JOIN_RETRY_TIME: Duration = Duration::from_secs(180);
 const JOIN_RETRIES: u32 = 2;
 const JOIN_RETRY_DELAY: Duration = Duration::from_secs(5);
+const ASK_AGAIN_DELAY: Duration = Duration::from_secs(5);
+const ASK_AGAIN_LIMIT: Duration = Duration::from_secs(60);
 const ECHO_TIMEOUT: Duration = Duration::from_secs(60);
 const CATEGORY_DEPTH: u32 = 2;
 
@@ -56,6 +59,16 @@ pub enum MembershipChange {
     },
     MarkRead(Vec<Arc<str>>),
     MarkSpaceRead(Arc<str>),
+}
+
+impl MembershipChange {
+    pub(crate) fn joins(&self) -> Option<&str> {
+        match self {
+            Self::Join(address) | Self::FollowUpgrade(address) => Some(address),
+            Self::JoinAddress(address) => Some(address),
+            _ => None,
+        }
+    }
 }
 
 pub(crate) async fn direct_invite(
@@ -206,9 +219,28 @@ async fn join(
         wait_for_echo(client, room.room_id()).await;
         return Ok(room.room_id().as_str().into());
     }
+    let room_id = tokio::select! {
+        answer = ask_to_join(client, target.clone(), via) => {
+            answer.map_err(|error| Error::matrix(JOIN_ACTION)(&error))?
+        }
+        room_id = arrival(client, &target) => room_id,
+    };
+    wait_for_echo(client, &room_id).await;
+    if direct_invite && let Some(room) = client.get_room(&room_id) {
+        let _ = rooms::mark_direct(&room).await;
+    }
+    Ok(room_id.as_str().into())
+}
+
+async fn ask_to_join(
+    client: &Client,
+    target: OwnedRoomOrAliasId,
+    via: Vec<OwnedServerName>,
+) -> Result<OwnedRoomId, HttpError> {
     let request = assign!(join_room_by_id_or_alias::v3::Request::new(target), { via });
     let mut attempt = 0;
-    let response = loop {
+    let mut pause = ASK_AGAIN_DELAY;
+    loop {
         let result = client
             .send(request.clone())
             .with_request_config(
@@ -218,19 +250,40 @@ async fn join(
             )
             .await;
         match result {
-            Ok(response) => break response,
+            Ok(response) => return Ok(response.room_id),
+            Err(error) if error::is_undecided(&error) => {
+                tokio::time::sleep(pause).await;
+                pause = (pause * 2).min(ASK_AGAIN_LIMIT);
+            }
             Err(error) if attempt < JOIN_RETRIES && error::is_server_fault(&error) => {
                 attempt += 1;
                 tokio::time::sleep(JOIN_RETRY_DELAY * attempt).await;
             }
-            Err(error) => return Err(Error::matrix(JOIN_ACTION)(&error)),
+            Err(error) => return Err(error),
         }
-    };
-    wait_for_echo(client, &response.room_id).await;
-    if direct_invite && let Some(room) = client.get_room(&response.room_id) {
-        let _ = rooms::mark_direct(&room).await;
     }
-    Ok(response.room_id.as_str().into())
+}
+
+async fn arrival(client: &Client, target: &RoomOrAliasId) -> OwnedRoomId {
+    let room_id = match <&RoomAliasId>::try_from(target) {
+        Ok(alias) => match client.resolve_room_alias(alias).await {
+            Ok(found) => found.room_id,
+            Err(_) => return std::future::pending().await,
+        },
+        Err(room_id) => room_id.to_owned(),
+    };
+    let mut updates = client.subscribe_to_room_updates(&room_id);
+    loop {
+        let joined = client
+            .get_room(&room_id)
+            .is_some_and(|room| room.state() == RoomState::Joined);
+        if joined {
+            return room_id;
+        }
+        if let Err(RecvError::Closed) = updates.recv().await {
+            return std::future::pending().await;
+        }
+    }
 }
 
 async fn wait_for_echo(client: &Client, room_id: &RoomId) {

@@ -14,10 +14,10 @@ import dev.alessiodam.kith.core.SecurityCommand
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Sizes
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Keyboards
 import dev.alessiodam.kith.ui.Prompt
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.Text
 
 private class Words(val title: String, val hint: String)
@@ -111,7 +111,7 @@ fun QrLoginPrompt(state: AppState, step: QrLoginEvent, joins: Boolean) {
                 QrLoginEvent.EnterCheckCode -> Field(input, "00", keyboard = Keyboards.Number)
                 is QrLoginEvent.ShowCheckCode -> Text(step.value, style = LocalType.current.page)
                 is QrLoginEvent.UserCode -> Text(step.value, style = LocalType.current.page)
-                QrLoginEvent.MovingKeys -> Dots()
+                QrLoginEvent.MovingKeys -> Spinner()
                 else -> Unit
             }
         }

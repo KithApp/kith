@@ -66,9 +66,9 @@ struct Zoomable: View {
                             .modifier(Placed(frame: open ? full : thumbnail ?? full))
                             .scaleEffect(open ? zoom : 1)
                             .offset(open ? shift : .zero)
-                        if slot.picture == nil, !moving { Dots() }
+                        if slot.picture == nil, !moving { Spinner() }
                     } else {
-                        Dots()
+                        Spinner()
                     }
                 }
             }

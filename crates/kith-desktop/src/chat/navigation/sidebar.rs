@@ -167,7 +167,7 @@ pub fn room_row(room: &RoomSummary, muted: bool) -> RoomRow {
     }
 }
 
-fn room_avatar(room: &RoomSummary) -> Option<Avatar> {
+pub fn room_avatar(room: &RoomSummary) -> Option<Avatar> {
     if room.is_direct {
         Some(Avatar::new(
             room.direct_user.as_ref().unwrap_or(&room.id),

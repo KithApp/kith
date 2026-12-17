@@ -32,10 +32,10 @@ import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.IconButton
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.Slider
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.Text
 import kotlinx.coroutines.delay
 
@@ -85,7 +85,7 @@ fun VideoScreen(
         )
         when {
             current?.failed == true -> Text("Couldn't play this video. Save it and try another app.")
-            !known -> Dots()
+            !known -> Spinner()
         }
         if (bars) {
             TopBar(media, name, place, files, onClose, Modifier.align(Alignment.TopCenter))

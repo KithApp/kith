@@ -105,7 +105,7 @@ struct QrLoginPrompt: View {
                 case .enterCheckCode: Field(text: $input, "00", keyboard: .number)
                 case .showCheckCode(let digits): KithText(digits, style: .page)
                 case .userCode(let code): KithText(code, style: .page).textSelection(.enabled)
-                case .movingKeys: Dots()
+                case .movingKeys: Spinner()
                 default: EmptyView()
                 }
             }

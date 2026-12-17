@@ -25,8 +25,8 @@ import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Button
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Prompt
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.Text
 
 private val EmojiWidth = 76.dp
@@ -75,7 +75,7 @@ fun VerificationPrompt(state: AppState, verification: Verification) {
             },
             cancel = null,
             plain = true,
-        ) { Dots() }
+        ) { Spinner() }
         is VerificationStage.Code, VerificationStage.Scan ->
             CodeStage(title, verification, cancel, { command, next -> become(next, command) })
         VerificationStage.CodeScanned -> Prompt(
@@ -108,7 +108,7 @@ fun VerificationPrompt(state: AppState, verification: Verification) {
             hint = "Waiting for the other side to confirm.",
             cancel = null,
             plain = true,
-        ) { Dots() }
+        ) { Spinner() }
         VerificationStage.Done -> Prompt(
             title,
             "Done",

@@ -33,11 +33,11 @@ import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.ButtonKind
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Glyph
 import dev.alessiodam.kith.ui.IconButton
 import dev.alessiodam.kith.ui.Line
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.Text
 
 private val EmojiSize = 28.dp
@@ -70,7 +70,7 @@ fun SoundEditorPane(state: AppState, call: CallState, editor: SoundEditor) {
                 verticalArrangement = Arrangement.spacedBy(Sizes.Padding, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Dots()
+                Spinner()
                 Text("Reading the file", style = LocalType.current.label)
             }
             return@Column

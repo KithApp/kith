@@ -31,7 +31,7 @@ mod pane;
 mod peek;
 mod personal_data;
 mod picker;
-mod player;
+pub mod player;
 mod poll;
 mod popover;
 mod profile;
@@ -69,7 +69,7 @@ use gpui::{
 use jiff::tz::TimeZone;
 use kith_core::{
     Channel, Client, Connection, Draft, ListFollower, MessageId, PreviewLink, RecoveryStatus,
-    RoomSummary, SpaceSummary,
+    RoomPreview, RoomSummary, SpaceSummary,
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -157,10 +157,12 @@ pub struct ChatView {
     policies: Arc<kith_core::Policies>,
     show_unjoined_channels: bool,
     hide_muted_rooms: bool,
+    show_room_changes: bool,
     last_rooms: FxHashMap<navigation::RailPlace, Arc<str>>,
     open_on_load: bool,
     pending_open: Option<Arc<str>>,
     joining: Vec<Arc<str>>,
+    joining_previews: FxHashMap<Arc<str>, Box<RoomPreview>>,
     explore: Option<explore::Explore>,
     space_names: navigation::SpaceNames,
     open_room: Option<RoomSummary>,
@@ -440,10 +442,12 @@ impl ChatView {
             policies: crate::block_lists::policies(cx),
             show_unjoined_channels: cx.global::<Settings>().show_unjoined_channels,
             hide_muted_rooms: cx.global::<Settings>().hide_muted_rooms,
+            show_room_changes: cx.global::<Settings>().show_room_changes,
             last_rooms: FxHashMap::default(),
             open_on_load: false,
             pending_open: None,
             joining: Vec::new(),
+            joining_previews: FxHashMap::default(),
             explore: None,
             space_names: navigation::SpaceNames::default(),
             open_room: None,

@@ -13,6 +13,7 @@ struct Choices: Codable, Equatable {
     var compact = false
     var showAvatars = true
     var roundAvatars = false
+    var showRoomChanges = true
     var animateGifs = true
     var animations = true
     var muteSounds = true
@@ -49,6 +50,7 @@ extension Choices {
         read(.compact, \.compact)
         read(.showAvatars, \.showAvatars)
         read(.roundAvatars, \.roundAvatars)
+        read(.showRoomChanges, \.showRoomChanges)
         read(.animateGifs, \.animateGifs)
         read(.animations, \.animations)
         read(.muteSounds, \.muteSounds)

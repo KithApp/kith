@@ -34,7 +34,6 @@ const LABEL_INSET: f32 = 18.0;
 const LABEL_TOP: f32 = 16.0;
 const LABEL_BOTTOM: f32 = 4.0;
 
-const MARK_WIDTH: f32 = 14.0;
 const AVATAR_SIZE: f32 = 24.0;
 const LEVEL_INDENT: f32 = 12.0;
 const DEEPEST_INDENT: u8 = 3;
@@ -360,11 +359,12 @@ fn render_room(
                 .and_then(|user| cx.global::<ProfileStore>().presence(user)),
             theme::SURFACE,
         ),
+        Some(avatar) if !room.voice => view.avatars.render(avatar, AVATAR_SIZE),
         _ => div()
             .flex()
             .flex_none()
             .justify_center()
-            .w(px(MARK_WIDTH))
+            .w(px(AVATAR_SIZE))
             .font_weight(FontWeight::NORMAL)
             .text_color(rgb(if room.live { theme::LIVE } else { theme::MUTED }))
             .map(|this| match (room.voice || room.live, room.direct) {

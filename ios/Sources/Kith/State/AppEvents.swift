@@ -184,12 +184,12 @@ final class AppEvents {
                 state.followed = nil
                 client.policy(command: .subscribe(value: roomId))
             } else {
-                rooms.joinFinished(roomId)
+                rooms.joinFinished(Set([roomId, address].compactMap(\.self)))
                 state.openWhenJoined(roomId)
             }
-        case .membershipFailed(let error, _):
+        case .membershipFailed(let error, let address):
             state.pendingOpen = nil
-            rooms.joinFinished(nil)
+            rooms.joinFinished(address.map { [$0] } ?? rooms.view.joining)
             state.failed(error)
         default: return false
         }

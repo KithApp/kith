@@ -118,11 +118,15 @@ fn apply(
             address: Some(address),
         } => {
             chat.join_dropped(&address, cx);
+            if error.is_cancelled() {
+                return None;
+            }
             return Some(Notice::Error(match error.reason() {
                 Some(reason) => format!("Couldn't join {address}. {reason}").into(),
                 None => format!("Couldn't join {address}: {error}").into(),
             }));
         }
+        Event::MembershipFailed { error, .. } if error.is_cancelled() => chat.join_cancelled(cx),
         Event::MembershipFailed { error, .. } => {
             let message = errors::sentence(&error);
             if !chat.join_failed(message.clone(), window, cx) {

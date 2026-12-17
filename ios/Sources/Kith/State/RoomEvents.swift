@@ -7,6 +7,7 @@ extension AppState {
         case .failed(let problem): failed(problem)
         case .preview(let address, let preview):
             if case .roomCard(address) = overlay?.kind { card = preview }
+            if case .loaded(let found) = preview { rooms.previewed(address, found) }
         case .versions(let standard, let available):
             advanced = Advanced(standard: standard, available: available)
         case .peeked(let roomId, let page):
@@ -59,9 +60,6 @@ extension AppState {
     func nicknamesChanged(_ nicknames: [String: String]) {
         guard nicknames != people.nicknames else { return }
         people.nicknames = nicknames
-        if let open = chat {
-            closeRoom()
-            openRoom(open.room.id)
-        }
+        reopenRoom()
     }
 }

@@ -80,6 +80,12 @@ impl ChatView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Ok(preview) = &preview
+            && self.joining.iter().any(|joining| &**joining == address)
+        {
+            self.joining_previews
+                .insert(address.into(), preview.clone());
+        }
         let Some(card) = self.card.as_mut().filter(|card| &*card.address == address) else {
             return;
         };
@@ -104,6 +110,7 @@ impl ChatView {
         let invited = preview.relation == RoomRelation::Invited;
         let reason = card.reason.read(cx).text().trim().to_owned();
         let step = Step::for_room(preview);
+        let shown = preview.clone();
         if matches!(step, Step::Closed(_)) {
             return;
         }
@@ -115,7 +122,10 @@ impl ChatView {
                 self.client
                     .change_membership(MembershipChange::Join(room_id));
             }
-            Step::Join => self.join_in_background(address, cx),
+            Step::Join => {
+                self.joining_previews.insert(address.clone(), shown);
+                self.join_in_background(address, cx);
+            }
             Step::Ask => self.client.change_membership(MembershipChange::Knock {
                 address: address.to_string(),
                 reason: Some(reason).filter(|reason| !reason.is_empty()),
@@ -132,7 +142,7 @@ impl ChatView {
         let (title, content, step) = match &card.preview {
             None => (
                 SharedString::from("Looking for the room"),
-                skeleton::dots().into_any_element(),
+                skeleton::spinner(cx).into_any_element(),
                 None,
             ),
             Some(Err(error)) => (

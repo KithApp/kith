@@ -32,13 +32,13 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
 import dev.alessiodam.kith.ui.Button
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Glyph
 import dev.alessiodam.kith.ui.Keyboards
 import dev.alessiodam.kith.ui.ListRow
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.Sheet
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.Text
 
 private const val TALL = 0.8f
@@ -87,7 +87,7 @@ fun EditsSheet(revisions: List<Revision>?, clock: Clock, onClosed: () -> Unit) {
     Sheet(onClosed, title = "Edit history") {
         Note("Every version of this message, the first one on top.")
         if (revisions == null) {
-            Dots(Modifier.padding(Sizes.Padding))
+            Spinner(Modifier.padding(Sizes.Padding))
         }
         SelectionContainer {
             Column {
@@ -107,7 +107,7 @@ fun SourceSheet(json: String?, onCopy: (String) -> Unit, onClosed: () -> Unit) {
     Sheet(onClosed, title = "Message source") { sheet ->
         Note("The event as your homeserver sent it, after decryption.")
         if (json == null) {
-            Dots(Modifier.padding(Sizes.Padding))
+            Spinner(Modifier.padding(Sizes.Padding))
             return@Sheet
         }
         SelectionContainer {

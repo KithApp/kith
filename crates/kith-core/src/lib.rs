@@ -215,7 +215,7 @@ pub use soundboard::{
 pub use storage::StorageProtection;
 pub use sync::Connection;
 pub use threads::{ThreadCommand, ThreadEntry, ThreadEvent, ThreadPreview, ThreadSummary};
-pub use timeline::Reading;
+pub use timeline::{Reading, set_shows_room_changes};
 pub use transfers::{Transfer, TransferCommand, TransferStage};
 pub use working::Work;
 

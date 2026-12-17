@@ -106,8 +106,15 @@ final class RoomsModel {
             ?? spaces.first { $0.id == address }?.id
     }
 
-    func joinFinished(_ id: String?) {
-        if let id { view.joining.remove(id) } else { view.joining.removeAll() }
+    func previewed(_ address: String, _ preview: RoomPreview) {
+        guard view.joining.contains(address), preview.isSpace else { return }
+        view.arriving.removeAll { $0.address == address }
+        view.arriving.append(Arriving(address: address, name: preview.name, avatar: preview.avatar))
+    }
+
+    func joinFinished(_ ids: Set<String>) {
+        view.joining.subtract(ids)
+        view.arriving.removeAll { ids.contains($0.address) }
         if let space = view.space { client.loadChannels(spaceId: space) }
     }
 

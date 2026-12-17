@@ -127,6 +127,13 @@ fun AppState.closeRoom() {
     client.closeRoom()
 }
 
+fun AppState.reopenRoom() {
+    chat?.let { open ->
+        closeRoom()
+        openRoom(open.room.id)
+    }
+}
+
 private fun AppState.putAway() {
     chat?.storeDrafts()
     chat?.discardVoice()

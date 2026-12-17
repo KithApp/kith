@@ -54,7 +54,7 @@ struct SoundEditorView: View {
 
     private var waiting: some View {
         VStack(alignment: .leading, spacing: Sizes.gap) {
-            Dots()
+            Spinner()
             KithText("Opening the file", style: .label)
         }
         .padding(Sizes.padding)

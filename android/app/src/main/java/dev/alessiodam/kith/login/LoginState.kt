@@ -2,6 +2,7 @@ package dev.alessiodam.kith.login
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -14,6 +15,10 @@ import dev.alessiodam.kith.core.LoginMethods
 
 private const val PASSWORDS_DIFFER = "The two passwords are not the same."
 private const val RESET_DONE = "Your password is changed. Log in with the new one."
+
+const val SUGGESTED_HOMESERVER = "unredacted.org"
+
+val LoginMethods.takesNewAccounts get() = registration || oauth
 
 enum class LoginPage { LogIn, Register, Reset }
 
@@ -83,6 +88,10 @@ class LoginState(
         withPassword = !found.ssoPreferred
         methods = found
         busy = LoginBusy.No
+        if (page == LoginPage.Register && !found.takesNewAccounts) {
+            page = LoginPage.LogIn
+            error = "${found.homeserver} takes no new accounts right now. Try another homeserver."
+        }
     }
 
     fun showCode(shown: DeviceCode) {
@@ -148,6 +157,9 @@ class LoginState(
         }
         notice = null
         val server = methods?.homeserver
+        if (server == null) {
+            page = LoginPage.LogIn
+        }
         error = when {
             server == null -> discover()
             page == LoginPage.LogIn -> logIn(server)
@@ -157,6 +169,15 @@ class LoginState(
         if (error == null) {
             busy = LoginBusy.Waiting
         }
+    }
+
+    fun registerAtSuggested() {
+        if (busy != LoginBusy.No) {
+            return
+        }
+        homeserver.setTextAndPlaceCursorAtEnd(SUGGESTED_HOMESERVER)
+        submit()
+        page = LoginPage.Register
     }
 
     private fun whenIdle(act: (LoginMethods) -> Unit) {

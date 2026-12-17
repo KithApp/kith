@@ -12,7 +12,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::avatar::Avatar;
 use home::{loose_sidebar, push_home};
-pub use sidebar::hide_muted;
+pub use sidebar::{hide_muted, room_avatar};
 use sidebar::{room_row, space_sidebar};
 
 pub const DIRECT_MESSAGES: &str = "Direct messages";

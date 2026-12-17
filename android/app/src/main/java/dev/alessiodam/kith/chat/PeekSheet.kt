@@ -23,10 +23,10 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.ButtonKind
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.Sheet
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.Text
 
 @Stable
@@ -70,7 +70,7 @@ fun PeekSheet(state: AppState, name: String, model: PeekModel, onClosed: () -> U
             Button("Older messages", model::load, kind = ButtonKind.Quiet)
         }
         if (model.loading) {
-            Dots(Modifier.padding(Sizes.Padding))
+            Spinner(Modifier.padding(Sizes.Padding))
         } else if (model.messages.isEmpty()) {
             Note("There are no messages to show.")
         }

@@ -30,12 +30,12 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.Choices
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.IconButton
 import dev.alessiodam.kith.ui.Keyboards
 import dev.alessiodam.kith.ui.ListPane
 import dev.alessiodam.kith.ui.Note
+import dev.alessiodam.kith.ui.Spinner
 import kotlinx.coroutines.delay
 
 private const val SEARCH_DELAY_MS = 350L
@@ -116,7 +116,7 @@ private fun End(model: SearchModel, query: Query) {
     when {
         problem != null -> Note(problem, color = Palette.Error)
         query.isEmpty -> Note("You can also type from:name, in:room, before:2026-12-01 or after:2026-11-01.")
-        model.loading -> Dots(Modifier.padding(Sizes.Padding))
+        model.loading -> Spinner(Modifier.padding(Sizes.Padding))
         model.hits.isEmpty() && model.more -> Column {
             Note("Nothing in the newest messages. Older ones are not searched yet.")
             Button("Keep looking", model::loadMore, Modifier.padding(Sizes.FieldPadding))

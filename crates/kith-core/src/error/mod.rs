@@ -183,6 +183,23 @@ pub(crate) fn is_server_fault(error: &(dyn StdError + 'static)) -> bool {
     matches!(cause(error), Some(Cause::Api(status, _)) if status >= SERVER_FAULT)
 }
 
+pub(crate) fn is_undecided(error: &HttpError) -> bool {
+    match error {
+        HttpError::Reqwest(_) => true,
+        HttpError::Cached(error) => is_undecided(error),
+        _ => error
+            .as_client_api_error()
+            .is_some_and(|error| !is_verdict(error.status_code.as_u16(), error.error_kind())),
+    }
+}
+
+fn is_verdict(status: u16, kind: Option<&ErrorKind>) -> bool {
+    match kind {
+        Some(kind) => !matches!(kind, ErrorKind::LimitExceeded(_)),
+        None => status < SERVER_FAULT,
+    }
+}
+
 pub(crate) fn is_unreachable(error: &(dyn StdError + 'static)) -> bool {
     !matches!(cause(error), Some(Cause::Api(..)))
 }
@@ -272,6 +289,14 @@ mod tests {
             api_reason("load the members", BAD_GATEWAY, &ErrorKind::Unknown),
             Some(UNREACHABLE_REMOTE)
         );
+    }
+
+    #[test]
+    fn a_gateway_that_gave_up_is_not_the_answer_of_the_homeserver() {
+        assert!(!is_verdict(GATEWAY_TIMEOUT, None));
+        assert!(is_verdict(404, None));
+        assert!(is_verdict(403, Some(&ErrorKind::Forbidden)));
+        assert!(is_verdict(BAD_GATEWAY, Some(&ErrorKind::Unknown)));
     }
 
     #[test]

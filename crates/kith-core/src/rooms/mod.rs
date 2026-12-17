@@ -65,6 +65,7 @@ pub(crate) async fn forward(
     let mut stream = pin!(stream);
     let mut settler = Settler::start(reachable);
     let mut elsewhere = None;
+    let mut invites = FxHashMap::default();
     let mut expiries = calls::Expiries::new();
     let mut missed = None;
     let mut remembered = Instant::now();
@@ -94,7 +95,7 @@ pub(crate) async fn forward(
         let calls = calls::members_by_room(&changed).await;
         expiries.follow(&changed).await;
         let moved = calls::find_elsewhere(&changed, &mut elsewhere).await;
-        let invites = pending_invites(&changed).await;
+        follow_invites(&changed, &mut invites).await;
         let parents = parent_spaces(&changed).await;
         let notices = notice_rooms(&changed).await;
         if missed.is_none()
@@ -212,13 +213,13 @@ struct Invite {
     direct: bool,
 }
 
-async fn pending_invites(rooms: &[&RoomListItem]) -> FxHashMap<OwnedRoomId, Invite> {
-    let mut invites = FxHashMap::default();
+async fn follow_invites(rooms: &[&RoomListItem], invites: &mut FxHashMap<OwnedRoomId, Invite>) {
     for room in rooms {
-        if room.state() != RoomState::Invited {
-            continue;
-        }
-        if let Ok(invite) = room.invite_details().await {
+        if !invite_counts(room.state(), room.direct_targets_length()) {
+            invites.remove(room.room_id());
+        } else if room.state() == RoomState::Invited
+            && let Ok(invite) = room.invite_details().await
+        {
             invites.insert(
                 room.room_id().to_owned(),
                 Invite {
@@ -228,7 +229,14 @@ async fn pending_invites(rooms: &[&RoomListItem]) -> FxHashMap<OwnedRoomId, Invi
             );
         }
     }
-    invites
+}
+
+fn invite_counts(state: RoomState, direct_targets: usize) -> bool {
+    match state {
+        RoomState::Invited => true,
+        RoomState::Joined => direct_targets == 0,
+        _ => false,
+    }
 }
 
 async fn notice_rooms(rooms: &[&RoomListItem]) -> FxHashSet<OwnedRoomId> {
@@ -296,6 +304,7 @@ fn summary(item: RoomListItem, details: &Details) -> RoomSummary {
     let inviter = invite
         .filter(|invite| invite.direct)
         .map(|invite| invite.from.clone());
+    let invited = item.state() == RoomState::Invited;
     let id: Arc<str> = item.room_id().as_str().into();
     let others = details.others.get(item.room_id());
     let name = others
@@ -319,8 +328,8 @@ fn summary(item: RoomListItem, details: &Details) -> RoomSummary {
         unread_messages: unread.messages,
         unread_mentions: unread.mentions,
         unread_is_estimate: unread.estimate,
-        invited: item.state() == RoomState::Invited,
-        invited_by: invite.map(|invite| invite.from.clone()),
+        invited,
+        invited_by: invite.filter(|_| invited).map(|invite| invite.from.clone()),
         knocked: item.state() == RoomState::Knocked,
         marked_unread: item.is_marked_unread(),
         place: if item.is_favourite() {
@@ -382,4 +391,17 @@ fn room_avatar(item: &RoomListItem, others: Option<&Others>) -> Option<MediaRef>
             .or_else(|| others?.avatar.clone())
     });
     avatar::media_ref(uri.as_deref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_accepted_invite_counts_until_the_room_is_marked_as_direct() {
+        assert!(invite_counts(RoomState::Invited, 0));
+        assert!(invite_counts(RoomState::Joined, 0));
+        assert!(!invite_counts(RoomState::Joined, 1));
+        assert!(!invite_counts(RoomState::Left, 0));
+    }
 }

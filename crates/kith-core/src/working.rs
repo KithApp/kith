@@ -1,4 +1,5 @@
 use std::{
+    convert::Infallible,
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -11,7 +12,7 @@ use tokio::sync::{Notify, mpsc::UnboundedSender};
 use crate::{
     AccountCommand, AdminCommand, EmailCommand, EmojiCommand, Event, ExploreCommand,
     IdentityCommand, MembershipChange, NotificationCommand, PolicyCommand, ProfileCommand,
-    RoomCommand, SecurityCommand, ServerCommand,
+    RoomCommand, SecurityCommand, ServerCommand, clock::now_ms,
 };
 
 const PATIENCE: Duration = Duration::from_millis(400);
@@ -24,11 +25,19 @@ static RUNNING: Mutex<Vec<Running>> = Mutex::new(Vec::new());
 pub struct Work {
     pub label: Arc<str>,
     pub can_cancel: bool,
+    pub since_ms: u64,
+}
+
+impl Work {
+    pub fn elapsed_ms(&self) -> u64 {
+        now_ms().saturating_sub(self.since_ms)
+    }
 }
 
 struct Running {
     id: u64,
-    label: &'static str,
+    label: Arc<str>,
+    since_ms: u64,
     shown: bool,
     cancel: Option<Arc<Notify>>,
 }
@@ -36,8 +45,9 @@ struct Running {
 impl Running {
     fn work(&self) -> Work {
         Work {
-            label: self.label.into(),
+            label: self.label.clone(),
             can_cancel: self.cancel.is_some(),
+            since_ms: self.since_ms,
         }
     }
 }
@@ -88,6 +98,38 @@ impl Working {
         }
     }
 
+    pub async fn named_later<T>(
+        label: &'static str,
+        name: impl Future<Output = Option<Arc<str>>>,
+        events: &UnboundedSender<Event>,
+        work: impl Future<Output = T>,
+    ) -> Result<T, Unfinished> {
+        let cancel = Arc::new(Notify::new());
+        let working = Self::begin(label, Some(cancel.clone()), events);
+        let naming = async {
+            if let Some(name) = name.await {
+                working.rename(format!("{label} {name}").into());
+            }
+            std::future::pending::<Infallible>().await
+        };
+        tokio::select! {
+            done = work => Ok(done),
+            () = cancel.notified() => Err(Unfinished::Cancelled),
+            never = naming => match never {},
+        }
+    }
+
+    fn rename(&self, label: Arc<str>) {
+        let mut running = RUNNING.lock().expect("running work lock");
+        if let Some(work) = running.iter_mut().find(|work| work.id == self.id) {
+            work.label = label;
+        }
+        let shown = running.iter().rev().find(|work| work.shown);
+        if let Some(work) = shown.filter(|work| work.id == self.id) {
+            let _ = self.events.send(Event::Working(Some(work.work())));
+        }
+    }
+
     fn begin(
         label: &'static str,
         cancel: Option<Arc<Notify>>,
@@ -96,7 +138,8 @@ impl Working {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         RUNNING.lock().expect("running work lock").push(Running {
             id,
-            label,
+            label: label.into(),
+            since_ms: now_ms(),
             shown: false,
             cancel,
         });
@@ -349,15 +392,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn slow_work_can_be_cancelled() {
+    async fn joining_shows_its_name_and_can_be_cancelled() {
         let (events, mut received) = mpsc::unbounded_channel();
         let work = tokio::spawn(async move {
-            Working::limited("Joining", &events, std::future::pending::<()>()).await
+            let name = async { Some(Arc::from("Garden")) };
+            Working::named_later("Joining", name, &events, std::future::pending::<()>()).await
         });
         let Some(Event::Working(Some(shown))) = received.recv().await else {
             unreachable!("slow work is announced");
         };
         assert!(shown.can_cancel);
+        assert_eq!(&*shown.label, "Joining Garden");
         cancel_shown();
         assert_eq!(work.await.unwrap(), Err(Unfinished::Cancelled));
     }

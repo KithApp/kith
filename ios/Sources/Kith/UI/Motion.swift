@@ -27,6 +27,7 @@ enum Motion {
     static var toggle: Animation? { fade(0.15) }
     static var prompt: Animation? { fade(0.12) }
     static var pulse: Animation? { on ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : nil }
+    static var spin: Animation? { on ? .linear(duration: 0.9).repeatForever(autoreverses: false) : nil }
 
     static func move(_ time: TimeInterval) -> Animation? { on ? .timingCurve(curve, duration: time) : nil }
 

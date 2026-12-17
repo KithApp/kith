@@ -30,7 +30,7 @@ struct NetworkSearch: View {
             KithButton("Find", enabled: !fields.isEmpty, onClick: find)
             switch directory.onNetwork {
             case nil:
-                if directory.searchingNetwork { Dots() }
+                if directory.searchingNetwork { Spinner() }
             case .failed(let problem):
                 Note(problem.message, color: Palette.error)
             case .loaded(let found):

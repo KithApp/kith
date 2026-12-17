@@ -170,6 +170,13 @@ fun AppearancePage(state: AppState, back: () -> Unit) = SettingsPage(
         )
         Toggle(
             state,
+            "Show room changes",
+            "Lines like who joined or left, and which settings of the room changed.",
+            { it.showRoomChanges },
+            { now, on -> now.copy(showRoomChanges = on) },
+        )
+        Toggle(
+            state,
             "Animate GIFs",
             "Play GIFs in the chat. When off they show their first frame.",
             { it.animateGifs },

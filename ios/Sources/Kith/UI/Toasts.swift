@@ -2,6 +2,7 @@ import KithCore
 import SwiftUI
 
 private let toastWidth: CGFloat = 480
+private let showTimeAfterMs: UInt64 = 5000
 
 struct Toast: Equatable {
     let id: Int
@@ -15,7 +16,7 @@ final class Toasts {
     private(set) var shown: Toast?
     var working: Work? {
         didSet {
-            if let working { UIAccessibility.post(notification: .announcement, argument: working.label) }
+            if let working, working.label != oldValue?.label { UIAccessibility.post(notification: .announcement, argument: working.label) }
         }
     }
     private var next = 0
@@ -80,9 +81,10 @@ struct WorkingLine: View {
         ZStack {
             if let working = toasts.working {
                 HStack(spacing: Sizes.gap) {
-                    Dots()
+                    Spinner(size: 14)
                     Line(working.label, style: .label, color: Palette.text)
                         .accessibilityLabel(working.label)
+                    Elapsed(sinceMs: working.sinceMs)
                     if working.canCancel { TextLink("Cancel", onClick: onCancel) }
                 }
                 .padding(.horizontal, Sizes.fieldPadding)
@@ -93,5 +95,20 @@ struct WorkingLine: View {
             }
         }
         .animation(Motion.toggle, value: toasts.working)
+    }
+}
+
+private struct Elapsed: View {
+    let sinceMs: UInt64
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let now = UInt64(context.date.timeIntervalSince1970 * 1000)
+            let elapsed = now > sinceMs ? now - sinceMs : 0
+            if elapsed >= showTimeAfterMs {
+                Line(durationLabel(elapsed), style: .label, color: Palette.muted)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

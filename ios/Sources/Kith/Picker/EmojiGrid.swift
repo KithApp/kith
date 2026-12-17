@@ -32,7 +32,7 @@ struct EmojiGrid: View {
                     Sections(sections: sections, onPick: onPick, onLongPick: onLongPick)
                 }
             } else {
-                Dots().frame(maxWidth: .infinity, maxHeight: .infinity)
+                Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task(id: Asked(settings: model.settings, packs: model.packs, query: query)) {

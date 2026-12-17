@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -36,6 +37,7 @@ import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.SpaceTile
 import dev.alessiodam.kith.ui.fixedSize
 
+private const val JOINING_ALPHA = 0.45f
 private val ItemHeight = 56.dp
 private val MarkSize = 8.dp
 private val MarkInset = 4.dp
@@ -54,6 +56,7 @@ fun Rail(view: RoomsView, actions: RoomsActions, modifier: Modifier = Modifier) 
         items(view.navigation.rail, key = { it.place.toString() }) { item ->
             RailTile(item, open = item.place == view.place, actions)
         }
+        items(view.arriving, key = { "joining ${it.address}" }) { ArrivingTile(it) }
         if (view.navigation.rail.isNotEmpty()) {
             item("add") {
                 IconTile(Icons.Add, "Create or join a space", open = false, actions.addSpace)
@@ -118,6 +121,20 @@ private fun RailTile(item: RailItem, open: Boolean, actions: RoomsActions) {
                     .background(Palette.TextBright, CircleShape),
             )
         }
+    }
+}
+
+@Composable
+private fun ArrivingTile(space: Arriving) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(ItemHeight)
+            .alpha(JOINING_ALPHA)
+            .clearAndSetSemantics { contentDescription = "Joining ${space.name}" },
+        contentAlignment = Alignment.Center,
+    ) {
+        SpaceTile(space.name, space.avatar, open = false)
     }
 }
 

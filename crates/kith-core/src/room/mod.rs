@@ -4,7 +4,7 @@ mod dates;
 mod peek;
 mod places;
 mod policy_server;
-mod preview;
+pub(crate) mod preview;
 mod report;
 mod upgrade;
 

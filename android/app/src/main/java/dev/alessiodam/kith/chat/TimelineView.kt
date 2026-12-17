@@ -37,8 +37,8 @@ import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.transfers.Placed
 import dev.alessiodam.kith.transfers.Spot
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.IconButton
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.Text
 import kotlinx.coroutines.launch
 
@@ -167,7 +167,7 @@ fun TimelineView(
                             .fillMaxWidth()
                             .height(Sizes.Row),
                         contentAlignment = Alignment.Center,
-                    ) { Dots() }
+                    ) { Spinner() }
                 }
             }
         }

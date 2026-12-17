@@ -112,6 +112,8 @@ private struct RoomItem: View {
         let tint = room.live ? Palette.live : Palette.muted
         if room.direct {
             Avatar(room.directUser ?? room.id, room.avatar, size: Sizes.avatarList, presence: presence)
+        } else if let picture = room.avatar, !room.voice {
+            Avatar(room.id, picture, size: Sizes.avatarList)
         } else if room.voice || room.live {
             Glyph(Icons.volume, size: markSize, color: tint)
         } else {

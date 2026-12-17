@@ -28,6 +28,7 @@ record! {
     out Work {
         label: String,
         can_cancel: bool,
+        since_ms: u64,
     }
 }
 

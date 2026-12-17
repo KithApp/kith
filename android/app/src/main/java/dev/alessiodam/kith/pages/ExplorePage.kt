@@ -24,7 +24,6 @@ import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
 import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.Choices
-import dev.alessiodam.kith.ui.Dots
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Keyboards
 import dev.alessiodam.kith.ui.Line
@@ -32,6 +31,7 @@ import dev.alessiodam.kith.ui.ListPane
 import dev.alessiodam.kith.ui.ListRow
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.SpaceTile
+import dev.alessiodam.kith.ui.Spinner
 import dev.alessiodam.kith.ui.SwitchRow
 import kotlinx.coroutines.delay
 
@@ -91,7 +91,7 @@ fun ExplorePage(state: AppState, onBack: () -> Unit) {
         }
         item("end") {
             when {
-                directory.loading -> Dots(Modifier.padding(Sizes.Padding))
+                directory.loading -> Spinner(Modifier.padding(Sizes.Padding))
                 directory.problem != null ->
                     Note(directory.problem.orEmpty(), color = Palette.Error)
                 directory.rooms.isEmpty() -> Note("No public rooms or spaces match.")
@@ -115,7 +115,7 @@ private fun SpacePreview(
             item("topic") { Note(space.topic) }
         }
         when {
-            rooms == null -> item("wait") { Dots(Modifier.padding(Sizes.Padding)) }
+            rooms == null -> item("wait") { Spinner(Modifier.padding(Sizes.Padding)) }
             rooms.isEmpty() -> item("none") { Note("This space has no rooms you can see.") }
             else -> itemsIndexed(rooms, { _, room -> room.id }) { _, room ->
                 PublicRow(state, room, server) {}
