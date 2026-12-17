@@ -47,20 +47,26 @@ struct ProfileSheet: View {
         let presence = people.presence[userId]
         return Group {
             VStack(alignment: .leading, spacing: Sizes.fieldPadding) {
-                HStack(alignment: .bottom, spacing: Sizes.fieldPadding) {
-                    Avatar(
-                        userId,
-                        card.flatMap { $0.roomAvatar ?? $0.avatar } ?? avatar,
-                        size: Sizes.avatarCard,
-                        presence: presenceColor(presence?.presence),
-                        around: Palette.surface
-                    )
-                    if let status = presence?.status {
-                        KithText(status)
-                            .padding(.horizontal, Sizes.fieldPadding)
-                            .padding(.vertical, Sizes.gap)
-                            .background(Palette.selected, in: Shapes.bubble)
+                ZStack(alignment: .bottomLeading) {
+                    if let banner = card?.banner {
+                        Banner(media: banner).padding(.bottom, Sizes.avatarCard / 2)
                     }
+                    HStack(alignment: .bottom, spacing: Sizes.fieldPadding) {
+                        Avatar(
+                            userId,
+                            card.flatMap { $0.roomAvatar ?? $0.avatar } ?? avatar,
+                            size: Sizes.avatarCard,
+                            presence: presenceColor(presence?.presence),
+                            around: Palette.surface
+                        )
+                        if let status = presence?.status {
+                            KithText(status)
+                                .padding(.horizontal, Sizes.fieldPadding)
+                                .padding(.vertical, Sizes.gap)
+                                .background(Palette.selected, in: Shapes.bubble)
+                        }
+                    }
+                    .padding(.horizontal, card?.banner == nil ? 0 : Sizes.fieldPadding)
                 }
                 Identity(
                     userId: userId,

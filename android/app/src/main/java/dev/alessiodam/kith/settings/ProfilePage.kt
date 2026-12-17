@@ -23,6 +23,7 @@ import dev.alessiodam.kith.compose.rememberPicturePicker
 import dev.alessiodam.kith.core.AvatarChange
 import dev.alessiodam.kith.core.OwnProfile
 import dev.alessiodam.kith.core.ProfileCommand
+import dev.alessiodam.kith.members.Banner
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
@@ -33,6 +34,7 @@ import dev.alessiodam.kith.ui.Button
 import dev.alessiodam.kith.ui.ButtonKind
 import dev.alessiodam.kith.ui.Field
 import dev.alessiodam.kith.ui.Keyboards
+import dev.alessiodam.kith.ui.ListRow
 import dev.alessiodam.kith.ui.Note
 import dev.alessiodam.kith.ui.Separator
 import dev.alessiodam.kith.ui.SwitchRow
@@ -80,6 +82,10 @@ fun ProfilePage(state: AppState, back: () -> Unit) {
                     }
                 }
             }
+            if (support?.banner == true) {
+                Separator()
+                OwnBanner(state, own)
+            }
             if (support?.presence != false) {
                 Separator()
                 PresenceRows(own.presence) { client.profile(ProfileCommand.SetPresence(it, own.status)) }
@@ -123,6 +129,21 @@ private fun OwnPicture(state: AppState, own: OwnProfile, editable: Boolean) {
                 contentAlignment = Alignment.Center,
             ) { Text("Remove", style = LocalType.current.small, color = Palette.TextSecondary) }
         }
+    }
+}
+
+@Composable
+private fun OwnBanner(state: AppState, own: OwnProfile) {
+    val send = { path: String? -> state.client.profile(ProfileCommand.SetBanner(path)) }
+    val pick = rememberPicturePicker(state) { send(it) }
+    Column(verticalArrangement = Arrangement.spacedBy(Sizes.Gap)) {
+        ListRow("Banner", detail = "A wide picture at the top of your profile.") {
+            if (own.banner != null) {
+                Button("Remove", { send(null) }, kind = ButtonKind.Quiet)
+            }
+            Button(if (own.banner == null) "Add" else "Change", pick)
+        }
+        own.banner?.let { Banner(it) }
     }
 }
 

@@ -1,3 +1,4 @@
+mod banner;
 mod card;
 mod editor;
 mod nickname;
@@ -27,6 +28,7 @@ use crate::{
 
 use card::{CardView, OpenCard};
 
+pub use banner::loaded as banner_loaded;
 pub use card::WIDTH as CARD_WIDTH;
 pub use editor::settings_section;
 pub use nickname::edit as edit_nickname;
@@ -58,6 +60,7 @@ pub struct ProfileStore {
     status: Option<SharedString>,
     focus: FocusHandle,
     avatars: Avatars,
+    banners: banner::Banners,
 }
 
 impl Global for ProfileStore {}
@@ -66,6 +69,7 @@ impl ProfileStore {
     pub fn new(client: Rc<Client>, cx: &mut App) -> Self {
         Self {
             avatars: Avatars::new(client.clone()),
+            banners: banner::Banners::default(),
             client,
             user_id: Arc::default(),
             support: ProfileSupport::default(),
@@ -121,19 +125,22 @@ pub fn handle(event: ProfileEvent, window: Option<&mut Window>, cx: &mut App) {
             store.support = support;
             store.revision += 1;
         }),
-        ProfileEvent::Card(loaded) => cx.update_global::<ProfileStore, _>(|store, _| {
-            if let Some(card) = &mut store.card
-                && card.user_id == loaded.user_id
-            {
-                card.view = CardView::from_card(
-                    &loaded,
-                    card.server_id.is_some(),
-                    &TimeZone::system(),
-                    clock_24h,
-                    Timestamp::now(),
-                );
-            }
-        }),
+        ProfileEvent::Card(loaded) => {
+            cx.update_global::<ProfileStore, _>(|store, _| {
+                if let Some(card) = &mut store.card
+                    && card.user_id == loaded.user_id
+                {
+                    card.view = CardView::from_card(
+                        &loaded,
+                        card.server_id.is_some(),
+                        &TimeZone::system(),
+                        clock_24h,
+                        Timestamp::now(),
+                    );
+                }
+            });
+            banner::sync(cx);
+        }
         ProfileEvent::Presence(changes) => cx.update_global::<ProfileStore, _>(|store, _| {
             store.presence.extend(changes);
             store.revision += 1;
@@ -149,6 +156,7 @@ pub fn handle(event: ProfileEvent, window: Option<&mut Window>, cx: &mut App) {
                 store.own = Some(own.clone());
                 store.editor.clone()
             });
+            banner::sync(cx);
             if let (Some(editor), Some(window)) = (editor, window) {
                 editor.update(cx, |editor, cx| editor.fill(&own, window, cx));
             }
@@ -200,8 +208,9 @@ pub fn load_own(cx: &mut App) {
     }
 }
 
-pub fn forget_failed_images(cx: &App) {
+pub fn forget_failed_images(cx: &mut App) {
     cx.global::<ProfileStore>().avatars.forget_failed();
+    banner::sync(cx);
 }
 
 pub fn watch_presence(users: Vec<Arc<str>>, cx: &mut App) {
@@ -260,6 +269,7 @@ pub fn reset(user_id: Arc<str>, cx: &mut App) {
         store.editor = None;
         store.status = None;
     });
+    banner::sync(cx);
 }
 
 pub fn release(cx: &mut App) {
@@ -269,14 +279,19 @@ pub fn release(cx: &mut App) {
         store.editor = None;
         store.avatars = Avatars::new(store.client.clone());
     });
+    banner::clear(cx);
 }
 
 pub fn close(cx: &mut App) -> bool {
-    cx.update_global::<ProfileStore, _>(|store, _| {
+    let open = cx.update_global::<ProfileStore, _>(|store, _| {
         let open = store.card.take().is_some()
             | store.server.take().is_some()
             | store.nickname.take().is_some();
         store.status = None;
         open
-    })
+    });
+    if open {
+        banner::sync(cx);
+    }
+    open
 }

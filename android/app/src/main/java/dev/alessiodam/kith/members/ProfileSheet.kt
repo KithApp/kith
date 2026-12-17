@@ -3,6 +3,7 @@ package dev.alessiodam.kith.members
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,24 +87,35 @@ fun ProfileSheet(
             Modifier.padding(horizontal = Sizes.Gap),
             verticalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Avatar(
-                    userId,
-                    card?.let { it.roomAvatar ?: it.avatar } ?: avatar,
-                    Sizes.AvatarCard,
-                    presence = presenceColor(presence?.presence),
-                    around = Palette.Surface,
-                )
-                presence?.status?.let {
-                    Text(
-                        it,
+            val banner = card?.banner
+            Box {
+                banner?.let { Banner(it, Modifier.padding(bottom = Sizes.AvatarCard / 2)) }
+                Row(
+                    if (banner == null) {
                         Modifier
-                            .background(Palette.Selected, Shapes.Bubble)
-                            .padding(horizontal = Sizes.FieldPadding, vertical = Sizes.Gap),
+                    } else {
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = Sizes.FieldPadding)
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Avatar(
+                        userId,
+                        card?.let { it.roomAvatar ?: it.avatar } ?: avatar,
+                        Sizes.AvatarCard,
+                        presence = presenceColor(presence?.presence),
+                        around = Palette.Surface,
                     )
+                    presence?.status?.let {
+                        Text(
+                            it,
+                            Modifier
+                                .background(Palette.Selected, Shapes.Bubble)
+                                .padding(horizontal = Sizes.FieldPadding, vertical = Sizes.Gap),
+                        )
+                    }
                 }
             }
             Identity(userId, card?.name ?: name, nickname, card?.pronouns, presence, onCopy)

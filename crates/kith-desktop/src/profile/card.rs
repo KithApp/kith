@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use gpui::{
-    Div, FontWeight, Pixels, Point, SharedString, Stateful, div, linear_color_stop,
+    Div, FontWeight, Img, Pixels, Point, SharedString, Stateful, div, linear_color_stop,
     linear_gradient, prelude::*, px, rgb,
 };
 use jiff::{Timestamp, tz::TimeZone};
-use kith_core::{MutualRoom, Role, UserCard};
+use kith_core::{MediaRef, MutualRoom, Role, UserCard};
 
 use crate::{
     avatar::{Avatar, Avatars},
@@ -15,6 +15,7 @@ use crate::{
 };
 
 use super::{
+    banner,
     presence::{self, PresenceLine},
     time,
 };
@@ -39,6 +40,7 @@ pub struct CardView {
     pub name: SharedString,
     pub user_id: SharedString,
     avatar: Avatar,
+    pub banner: Option<MediaRef>,
     nickname: Option<(&'static str, SharedString)>,
     pronouns: Option<SharedString>,
     local_time: Option<SharedString>,
@@ -64,6 +66,7 @@ impl CardView {
             name,
             user_id: SharedString::from(user_id.to_owned()),
             avatar,
+            banner: None,
             nickname: None,
             pronouns: None,
             local_time: None,
@@ -95,6 +98,7 @@ impl CardView {
                 .room_name
                 .clone()
                 .map(|nickname| (nickname_label, nickname.into())),
+            banner: card.banner.clone(),
             pronouns: card.pronouns.clone().map(SharedString::from),
             local_time: card
                 .time_zone
@@ -139,6 +143,7 @@ pub fn body(
     nickname: Option<&Arc<str>>,
     presence: Option<&PresenceLine>,
     avatars: &Avatars,
+    banner: Option<Img>,
 ) -> Div {
     let details = [
         view.nickname
@@ -177,10 +182,22 @@ pub fn body(
         .gap(px(SECTION_GAP))
         .w(px(WIDTH))
         .p(px(PADDING))
+        .when(view.banner.is_some(), |this| {
+            this.pt(px(banner::HEIGHT - AVATAR_SIZE / 2.0))
+        })
         .rounded(px(theme::PANEL_RADIUS))
         .bg(rgb(theme::SURFACE))
         .text_size(px(theme::TEXT_SIZE))
         .child(glow(&view.user_id))
+        .children(banner.map(|banner| {
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(banner::HEIGHT))
+                .child(banner.rounded_t(px(theme::PANEL_RADIUS)))
+        }))
         .child(
             div()
                 .relative()

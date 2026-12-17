@@ -176,6 +176,9 @@ impl ChatView {
         cx: &mut Context<Self>,
     ) {
         self.media.drop_blur(&key, cx);
+        if self.media.get(&key, thumbnail).is_none() {
+            return;
+        }
         let Some(bytes) = bytes else {
             self.media
                 .entries

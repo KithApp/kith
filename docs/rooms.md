@@ -50,6 +50,7 @@ If you are an admin of your homeserver, **Settings**, **Homeserver** shows when 
 
 - Turn on **Round profile pictures** under **Settings**, **Appearance** to see people and rooms as circles.
 - Turn off **Show room changes** in the same place to hide lines about who joined or left, and about changed room settings.
+- Add a **banner**, a wide picture at the top of your profile, under **Settings**, **Profile**, if your homeserver supports it.
 - Set a **nickname** for a person. Only you see it.
 - Use another name and picture in one space with its **Space profile**.
 - Mark rooms as **Favorite** or **Low priority** to sort them.

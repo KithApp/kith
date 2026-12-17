@@ -50,6 +50,10 @@ pub fn render_overlay(avatars: &Avatars, cx: &mut Context<ChatView>) -> Option<A
         personal.as_ref(),
         card.presence.as_ref(),
         avatars,
+        card.view
+            .banner
+            .as_ref()
+            .and_then(|banner| store.banners.render(banner)),
     );
     let shared = shared_rooms::render(&card.view.mutual_rooms.clone(), avatars, cx);
     let footer = match nickname::render(cx) {

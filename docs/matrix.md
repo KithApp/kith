@@ -73,6 +73,7 @@ These proposals are not part of version 1.19. "Accepted" means that a proposal w
 | Proposal | What it does in Kith | Notes |
 | --- | --- | --- |
 | [MSC4247](https://github.com/matrix-org/matrix-spec-proposals/pull/4247): User pronouns | Shows pronouns in profiles and lets you set yours. | Abandoned, but still in use. Needs a homeserver that allows own profile fields. |
+| [MSC4427](https://github.com/matrix-org/matrix-spec-proposals/pull/4427): Custom banners for user profiles | Shows a wide picture at the top of profiles and lets you set yours. | Open. Kith sets it under the name `chat.commet.profile_banner`, like other apps. Needs a homeserver that allows own profile fields. |
 | [MSC3026](https://github.com/matrix-org/matrix-spec-proposals/pull/3026): Busy presence state | Shows others that you chose **Do not disturb**. | Abandoned. On homeservers without it, others see you as idle. |
 
 ### Notifications

@@ -1,14 +1,17 @@
 use std::sync::Arc;
 
+use matrix_sdk::ruma::OwnedMxcUri;
 use serde_json::{Value, json};
 
-use crate::one_line::line;
+use crate::{MediaRef, avatar, one_line::line};
 
 pub const DISPLAY_NAME: &str = "displayname";
 pub const AVATAR_URL: &str = "avatar_url";
 pub const TIME_ZONE: &str = "m.tz";
 pub const PRONOUNS_STABLE: &str = "m.pronouns";
 pub const PRONOUNS_UNSTABLE: &str = "com.girlkisserwx.pronouns";
+pub const BANNER_STABLE: &str = "m.banner_url";
+pub const BANNER_UNSTABLE: &str = "chat.commet.profile_banner";
 const PRONOUNS_SUMMARY: &str = "summary";
 const LONGEST_PRONOUNS: usize = 40;
 
@@ -20,6 +23,13 @@ pub fn pronouns(stable: Option<&Value>, unstable: Option<&Value>) -> Option<Arc<
     [stable, unstable].into_iter().flatten().find_map(|value| {
         let summary = line(value.get(PRONOUNS_SUMMARY)?.as_str()?)?;
         line(&shortened(&summary))
+    })
+}
+
+pub fn banner(stable: Option<&Value>, unstable: Option<&Value>) -> Option<MediaRef> {
+    [stable, unstable].into_iter().flatten().find_map(|value| {
+        let uri = OwnedMxcUri::from(value.as_str()?);
+        uri.is_valid().then(|| avatar::media_ref(Some(&uri)))?
     })
 }
 
@@ -64,6 +74,22 @@ mod tests {
             pronouns(None, Some(&received)).as_deref(),
             Some(cut.as_str())
         );
+    }
+
+    #[test]
+    fn banners_prefer_a_stable_picture_on_a_homeserver() {
+        let (stable, unstable) = (json!("mxc://a.org/new"), json!("mxc://a.org/old"));
+        let key = |stable: &Value, unstable: &Value| {
+            banner(Some(stable), Some(unstable)).map(|media| media.key.to_string())
+        };
+        assert_eq!(key(&stable, &unstable).as_deref(), Some("mxc://a.org/new"));
+        for unusable in [json!("https://a.org/new.png"), json!(""), json!(null)] {
+            assert_eq!(
+                key(&unusable, &unstable).as_deref(),
+                Some("mxc://a.org/old")
+            );
+            assert_eq!(key(&unusable, &unusable), None);
+        }
     }
 
     #[test]

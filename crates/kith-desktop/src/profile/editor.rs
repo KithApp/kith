@@ -12,7 +12,7 @@ use crate::{
     ui::{ButtonKind, button, choice, switch},
 };
 
-use super::{ProfileStore, presence, time};
+use super::{ProfileStore, banner, card, presence, time};
 
 const GAP: f32 = 8.0;
 const PADDING: f32 = 16.0;
@@ -220,6 +220,61 @@ impl ProfileEditor {
             .into_any_element()
     }
 
+    fn pick_banner(cx: &mut Context<Self>) {
+        files::pick_one("Choose", cx, |_, path, cx| {
+            Self::send(ProfileCommand::SetBanner(Some(path)), cx)
+        });
+    }
+
+    fn render_banner(own: &OwnProfile, cx: &mut Context<Self>) -> AnyElement {
+        let preview = own.banner.as_ref().map(|media| {
+            let picture = cx.global::<ProfileStore>().banners.render(media);
+            div()
+                .relative()
+                .flex_none()
+                .w(px(card::WIDTH))
+                .h(px(banner::HEIGHT))
+                .rounded(px(theme::RADIUS))
+                .bg(rgb(theme::FIELD))
+                .children(picture.map(|picture| picture.rounded(px(theme::RADIUS))))
+        });
+        let change = if preview.is_some() { "Change" } else { "Add" };
+        let remove = preview.is_some().then(|| {
+            button("remove-banner", "Remove", ButtonKind::Quiet)
+                .tab_index(0)
+                .focus_visible(|style| style.underline())
+                .on_click(cx.listener(|_, _, _, cx| {
+                    Self::send(ProfileCommand::SetBanner(None), cx);
+                }))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(GAP))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(GAP))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child("Banner")
+                            .child(hint("A wide picture at the top of your profile.")),
+                    )
+                    .children(remove)
+                    .child(
+                        button("change-banner", change, ButtonKind::Plain)
+                            .tab_index(0)
+                            .focus_visible(|style| style.underline())
+                            .on_click(cx.listener(|_, _, _, cx| Self::pick_banner(cx))),
+                    ),
+            )
+            .children(preview)
+            .into_any_element()
+    }
+
     fn render_presence(&self, chosen: Presence, cx: &mut Context<Self>) -> AnyElement {
         let choices: Vec<AnyElement> = PRESENCE_CHOICES
             .iter()
@@ -371,6 +426,7 @@ impl Render for ProfileEditor {
                     .text_color(rgb(theme::MUTED))
                     .child(SharedString::from(own.user_id.clone())),
             );
+        let banner = support.banner.then(|| Self::render_banner(&own, cx));
         let presence = support
             .presence
             .then(|| self.render_presence(own.presence, cx));
@@ -390,6 +446,7 @@ impl Render for ProfileEditor {
                     .child(Self::render_avatar(&own, support.avatar, cx))
                     .child(fields),
             )
+            .children(banner.map(|banner| [line(), banner]).into_iter().flatten())
             .children(
                 presence
                     .map(|presence| [line(), presence])

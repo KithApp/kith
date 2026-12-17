@@ -38,6 +38,7 @@ pub struct ProfileSupport {
     pub avatar: bool,
     pub time_zone: bool,
     pub pronouns: bool,
+    pub banner: bool,
     pub presence: bool,
 }
 
@@ -50,6 +51,7 @@ pub struct UserCard {
     pub room_avatar: Option<MediaRef>,
     pub time_zone: Option<Arc<str>>,
     pub pronouns: Option<Arc<str>>,
+    pub banner: Option<MediaRef>,
     pub power_level: Option<i64>,
     pub custom_role: Option<Arc<str>>,
     pub member_since_ms: Option<u64>,
@@ -72,6 +74,7 @@ pub struct OwnProfile {
     pub avatar: Option<MediaRef>,
     pub time_zone: Option<Arc<str>>,
     pub pronouns: Option<Arc<str>>,
+    pub banner: Option<MediaRef>,
     pub presence: Presence,
     pub status: Option<Arc<str>>,
 }
@@ -97,6 +100,7 @@ pub enum ProfileCommand {
     SetAvatar(AvatarChange),
     SetTimeZone(Option<String>),
     SetPronouns(Option<String>),
+    SetBanner(Option<PathBuf>),
     SetPresence {
         presence: Presence,
         status: Option<String>,
@@ -261,6 +265,7 @@ async fn detect(client: &Client, status: &OwnStatus) -> ProfileSupport {
         avatar: capabilities.can_change_avatar().await.unwrap_or(true),
         time_zone: can_set(fields::TIME_ZONE),
         pronouns: can_set(fields::PRONOUNS_UNSTABLE),
+        banner: can_set(fields::BANNER_UNSTABLE),
         presence: status.is_supported().await,
     }
 }

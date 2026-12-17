@@ -50,6 +50,7 @@ private struct ProfileForm: View {
     @State private var zone: String
     @State private var showsTime: Bool
     @State private var picking = false
+    @State private var pickingBanner = false
 
     init(state: AppState, own: OwnProfile, support: ProfileSupport?) {
         self.state = state
@@ -65,6 +66,10 @@ private struct ProfileForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Sizes.padding) {
             identity
+            if support?.banner == true {
+                Separator()
+                banner
+            }
             if support?.presence == true {
                 Separator()
                 presence
@@ -123,6 +128,19 @@ private struct ProfileForm: View {
                 KithText(own.userId, style: .label, color: Palette.muted).textSelection(.enabled)
             }
         }
+    }
+
+    private var banner: some View {
+        VStack(alignment: .leading, spacing: Sizes.gap) {
+            ListRow("Banner", detail: "A wide picture at the top of your profile.", trailing: {
+                if own.banner != nil {
+                    KithButton("Remove", kind: .quiet) { send(.setBanner(value: nil)) }
+                }
+                KithButton(own.banner == nil ? "Add" : "Change") { pickingBanner = true }
+            })
+            if let banner = own.banner { Banner(media: banner) }
+        }
+        .picturePicker($pickingBanner, toasts: state.toasts) { send(.setBanner(value: $0)) }
     }
 
     private var presence: some View {

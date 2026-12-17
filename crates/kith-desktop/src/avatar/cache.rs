@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::RenderImage;
-use image::{Frame, imageops::FilterType};
+use image::{DynamicImage, Frame, imageops::FilterType};
 use rustc_hash::FxHashMap;
 
 const CAPACITY: usize = 256;
@@ -102,8 +102,12 @@ pub fn thumbnail_size(display_size: f32, scale_factor: f32) -> u32 {
 
 pub fn decode(bytes: &[u8], size: u32) -> Option<Arc<RenderImage>> {
     let image = image::load_from_memory(bytes).ok()?;
-    let mut image = if image.width() > size || image.height() > size {
-        image.resize_to_fill(size, size, FilterType::Triangle)
+    Some(fill(image, size, size))
+}
+
+pub fn fill(image: DynamicImage, width: u32, height: u32) -> Arc<RenderImage> {
+    let mut image = if image.width() > width || image.height() > height {
+        image.resize_to_fill(width, height, FilterType::Triangle)
     } else {
         image
     }
@@ -111,7 +115,7 @@ pub fn decode(bytes: &[u8], size: u32) -> Option<Arc<RenderImage>> {
     for pixel in image.as_chunks_mut::<BYTES_PER_PIXEL>().0 {
         pixel.swap(0, 2);
     }
-    Some(Arc::new(RenderImage::new([Frame::new(image)])))
+    Arc::new(RenderImage::new([Frame::new(image)]))
 }
 
 #[cfg(test)]

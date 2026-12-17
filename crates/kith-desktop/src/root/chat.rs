@@ -24,6 +24,11 @@ impl Root {
             Event::AvatarLoaded { key, size, bytes } => {
                 crate::profile::avatar_loaded(key, *size, bytes.as_deref(), window, cx);
             }
+            Event::MediaLoaded {
+                key,
+                thumbnail: true,
+                bytes,
+            } => crate::profile::banner_loaded(key, bytes.clone(), cx),
             Event::Gifs(event) => {
                 self.with_settings(cx, |settings, cx| settings.gif_event(event, cx));
             }

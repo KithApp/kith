@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 use matrix_sdk::{
     Client, Room, RoomState,
@@ -68,6 +68,7 @@ async fn own(
             field(fields::PRONOUNS_STABLE),
             field(fields::PRONOUNS_UNSTABLE),
         ),
+        banner: fields::banner(field(fields::BANNER_STABLE), field(fields::BANNER_UNSTABLE)),
         presence,
         status,
     })
@@ -148,6 +149,11 @@ async fn run(
             .delete_profile_field(fields::PRONOUNS_UNSTABLE.into())
             .await
             .map_err(failed("remove your pronouns")),
+        ProfileCommand::SetBanner(Some(path)) => set_banner(client, path).await,
+        ProfileCommand::SetBanner(None) => account
+            .delete_profile_field(fields::BANNER_UNSTABLE.into())
+            .await
+            .map_err(failed("remove your banner")),
         ProfileCommand::SetPresence { presence, status } => {
             own_status.set(client, presence, status).await
         }
@@ -162,6 +168,24 @@ async fn run(
         | ProfileCommand::PausePresence(_)
         | ProfileCommand::LoadOwn => Ok(()),
     }
+}
+
+async fn set_banner(client: &Client, path: PathBuf) -> Result<(), Error> {
+    let action = "set your banner";
+    if media::mime_type(&path).type_() != mime::IMAGE {
+        return Err(Error::Refused {
+            action,
+            reason: "That file isn't a picture. Choose one like a PNG or JPEG.",
+        });
+    }
+    let url = media::store_picture(client, &path).await?;
+    let value = ProfileFieldValue::new(fields::BANNER_UNSTABLE, url.as_str().into())
+        .map_err(|error| Error::matrix(action)(&error))?;
+    client
+        .account()
+        .set_profile_field(value)
+        .await
+        .map_err(|error| Error::matrix(action)(&error))
 }
 
 async fn server_profile(

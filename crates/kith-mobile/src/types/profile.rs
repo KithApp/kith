@@ -15,6 +15,7 @@ record! {
         avatar: Option<MediaRef>,
         time_zone: Option<String>,
         pronouns: Option<String>,
+        banner: Option<MediaRef>,
         presence: Presence,
         status: Option<String>,
     }
@@ -47,6 +48,7 @@ choice! {
         SetAvatar(value: AvatarChange),
         SetTimeZone(value: Option<String>),
         SetPronouns(value: Option<String>),
+        SetBanner(value: Option<String>),
         SetPresence { presence: Presence, status: Option<String> },
         SetServerProfile { space_id: String, name: Option<String>, avatar: AvatarChange },
     }
@@ -70,6 +72,7 @@ record! {
         avatar: bool,
         time_zone: bool,
         pronouns: bool,
+        banner: bool,
         presence: bool,
     }
 }
@@ -83,6 +86,7 @@ record! {
         room_avatar: Option<MediaRef>,
         time_zone: Option<String>,
         pronouns: Option<String>,
+        banner: Option<MediaRef>,
         power_level: Option<i64>,
         custom_role: Option<String>,
         member_since_ms: Option<u64>,

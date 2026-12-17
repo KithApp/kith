@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileEditorTest {
-    private val own = OwnProfile("@a:b", "Ina", null, "Europe/Rome", null, Presence.IDLE, "Busy")
+    private val own = OwnProfile("@a:b", "Ina", null, "Europe/Rome", null, null, Presence.IDLE, "Busy")
     private val editor = ProfileEditor().also { it.fill(own) }
 
     @Test

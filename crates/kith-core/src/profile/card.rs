@@ -69,6 +69,7 @@ pub async fn load(
             field(fields::PRONOUNS_STABLE),
             field(fields::PRONOUNS_UNSTABLE),
         ),
+        banner: fields::banner(field(fields::BANNER_STABLE), field(fields::BANNER_UNSTABLE)),
         ..UserCard::default()
     };
     for room in &context {
