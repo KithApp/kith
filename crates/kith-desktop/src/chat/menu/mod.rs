@@ -18,7 +18,7 @@ use kith_core::MessageId;
 use crate::{
     emoji::{CopySource, EmojiStore, render_emoji},
     icons::{self, Icon},
-    theme,
+    motion, theme,
     ui::{divider, menu_row, popover, tooltip},
 };
 
@@ -198,38 +198,29 @@ impl ChatView {
             .enumerate()
             .map(|(index, entry)| render_entry(entry, index, menu.selected == Some(index), cx))
             .collect();
+        let panel = popover("context-menu")
+            .track_focus(&self.menu_focus)
+            .key_context(CONTEXT)
+            .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| this.select(false, cx)))
+            .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.select(true, cx)))
+            .on_action(cx.listener(|this, _: &Choose, window, cx| {
+                if let Some(index) = this.menu.as_ref().and_then(|menu| menu.selected) {
+                    this.choose(index, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &Dismiss, _, cx| this.close_menu(cx)))
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_menu(cx)))
+            .w(px(WIDTH))
+            .max_h(self.window_height() - px(2.0 * WINDOW_MARGIN))
+            .overflow_y_scroll()
+            .p(px(PADDING))
+            .children(rows);
         Some(
             deferred(
                 anchored()
                     .position(menu.position)
                     .snap_to_window_with_margin(px(WINDOW_MARGIN))
-                    .child(
-                        popover("context-menu")
-                            .track_focus(&self.menu_focus)
-                            .key_context(CONTEXT)
-                            .on_action(
-                                cx.listener(|this, _: &SelectPrevious, _, cx| {
-                                    this.select(false, cx)
-                                }),
-                            )
-                            .on_action(
-                                cx.listener(|this, _: &SelectNext, _, cx| this.select(true, cx)),
-                            )
-                            .on_action(cx.listener(|this, _: &Choose, window, cx| {
-                                if let Some(index) =
-                                    this.menu.as_ref().and_then(|menu| menu.selected)
-                                {
-                                    this.choose(index, window, cx);
-                                }
-                            }))
-                            .on_action(cx.listener(|this, _: &Dismiss, _, cx| this.close_menu(cx)))
-                            .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_menu(cx)))
-                            .w(px(WIDTH))
-                            .max_h(self.window_height() - px(2.0 * WINDOW_MARGIN))
-                            .overflow_y_scroll()
-                            .p(px(PADDING))
-                            .children(rows),
-                    ),
+                    .child(motion::appear(panel, "menu-appears", cx)),
             )
             .with_priority(LAYER)
             .into_any_element(),

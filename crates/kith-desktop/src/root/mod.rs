@@ -20,7 +20,7 @@ use crate::{
     icons,
     login::{Answered, AuthDialog, LockedView, LoginView, QrClosed, QrDialog, UnlockView},
     logo,
-    motion::Wheel,
+    motion::{self, Wheel},
     settings::{
         AddAccount, EditProfile, GifSettings, OpenSettings, Section, Settings, SettingsEvent,
         SettingsView, VoiceSettings,
@@ -349,7 +349,13 @@ impl Render for Root {
                         .child("Back to your account"),
                 )
             })
-            .children(self.settings.clone())
+            .children(self.settings.clone().map(|settings| {
+                motion::appear(
+                    div().absolute().inset_0().child(settings),
+                    "settings-appear",
+                    cx,
+                )
+            }))
             .children(crate::emoji::menu(cx))
             .children(crate::emoji::dialog(cx))
             .children(self.auth.as_ref().map(|(dialog, _)| dialog.clone()))

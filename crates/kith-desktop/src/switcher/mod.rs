@@ -10,7 +10,7 @@ use gpui::{
 use kith_core::{Person, RoomSummary, SpaceSummary};
 use rustc_hash::FxHashSet;
 
-use crate::{icons, input::TextInput, people, theme};
+use crate::{icons, input::TextInput, motion, people, theme};
 
 use index::Entry;
 
@@ -317,7 +317,7 @@ impl Render for Switcher {
             .h(px(shown as f32 * ROW_HEIGHT))
             .into_any_element()
         };
-        div()
+        let layer = div()
             .id("switcher")
             .occlude()
             .key_context(CONTEXT)
@@ -357,8 +357,8 @@ impl Render for Switcher {
                             .child(if self.forwarding { FORWARD_HINT } else { HINT }),
                     )
                     .child(results),
-            )
-            .into_any_element()
+            );
+        motion::appear(layer, "switcher-appears", cx)
     }
 }
 

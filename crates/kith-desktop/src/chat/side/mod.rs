@@ -7,6 +7,7 @@ use rustc_hash::FxHashSet;
 
 use crate::{
     icons,
+    motion::{Glide, PANEL_SLIDES},
     settings::Settings,
     theme,
     ui::{icon_button, is_compact},
@@ -30,8 +31,9 @@ pub enum SideView {
     Sounds,
 }
 
-#[derive(Default)]
 pub struct Side {
+    width: Glide,
+    shown: Option<SideView>,
     height: Pixels,
     narrow: bool,
     compact: bool,
@@ -39,6 +41,22 @@ pub struct Side {
     members_over: bool,
     sounds: bool,
     direct: FxHashSet<Arc<str>>,
+}
+
+impl Default for Side {
+    fn default() -> Self {
+        Self {
+            width: Glide::resting(0.0),
+            shown: None,
+            height: Pixels::ZERO,
+            narrow: false,
+            compact: false,
+            rooms_over: false,
+            members_over: false,
+            sounds: false,
+            direct: FxHashSet::default(),
+        }
+    }
 }
 
 impl SideView {
@@ -86,6 +104,24 @@ impl ChatView {
         if compact != self.side.compact {
             self.side.compact = compact;
             self.side.rooms_over = false;
+        }
+    }
+
+    pub fn advance_side(&mut self, window: &Window) {
+        let view = self.side_view();
+        let width = view.map_or(0.0, SideView::width);
+        if self.side.width.target() != width {
+            self.side.width = Glide::resting(width);
+        }
+        let moving = self.side.width.is_moving();
+        if moving {
+            window.request_animation_frame();
+        }
+        if view.is_some() || !moving {
+            self.side.shown = view;
+        }
+        if self.side.shown != Some(SideView::Members) {
+            self.crowd.close();
         }
     }
 
@@ -258,15 +294,21 @@ impl ChatView {
     }
 
     pub fn side_changed(&mut self, cx: &mut Context<Self>) {
-        if self.side_view() != Some(SideView::Members) {
-            self.crowd.close();
-        }
+        let width = self.side_view().map_or(0.0, SideView::width);
+        self.side.width.aim(width, PANEL_SLIDES, cx);
         self.watch_presence(cx);
         cx.notify();
     }
 
     pub fn render_side_column(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let panel = self.panes.side(self.side_view()?.width());
+        let width = self.side.width.value();
+        let full_width = self.side.shown?.width().max(width);
+        let panel = div()
+            .flex_none()
+            .h_full()
+            .w(px(width))
+            .overflow_hidden()
+            .child(self.panes.side(full_width));
         if !self.side.narrow {
             return Some(panel.into_any_element());
         }
@@ -285,7 +327,7 @@ impl ChatView {
     }
 
     pub fn render_side(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(view) = self.side_view() else {
+        let Some(view) = self.side.shown else {
             return div().into_any_element();
         };
         let editing = self.call.read(cx).soundboard.read(cx).editor_title();
@@ -308,6 +350,7 @@ impl ChatView {
         };
         let body = match view {
             SideView::Members => self.render_members(cx),
+            _ if self.side_view().is_none() => div().into_any_element(),
             SideView::Pins => self.render_pins(cx),
             SideView::Threads => self.render_thread_list(cx),
             SideView::Thread => self.render_thread(cx),

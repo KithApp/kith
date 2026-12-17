@@ -1,7 +1,7 @@
 use gpui::{AnyElement, Context, SharedString, div, prelude::*, px, rgb};
 
 use crate::{
-    theme,
+    motion, theme,
     ui::{dialog, dialog_layer},
 };
 
@@ -15,12 +15,12 @@ pub fn render(
     hint: SharedString,
     cx: &mut Context<ChatView>,
 ) -> AnyElement {
-    dialog_layer("dialog-backdrop")
+    let layer = dialog_layer("dialog-backdrop")
         .on_click(cx.listener(|this, _, _, cx| {
             this.close_dialogs(cx);
         }))
-        .child(dialog(title, hint, body))
-        .into_any_element()
+        .child(dialog(title, hint, body));
+    motion::appear(layer, "dialog-appears", cx)
 }
 
 pub enum Status {

@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use crate::{
-    icons,
+    icons, motion,
     settings::{self, Settings},
     theme,
     ui::menu_row,
@@ -82,16 +82,14 @@ impl ChatView {
             cx.stop_propagation();
             this.close_popover(cx);
         });
-        Some(
-            drags_volume(div().id("popover-layer"), cx)
-                .occlude()
-                .absolute()
-                .inset_0()
-                .on_mouse_down(MouseButton::Left, close)
-                .on_mouse_down(MouseButton::Right, close_right)
-                .children(panels)
-                .into_any_element(),
-        )
+        let layer = drags_volume(div().id("popover-layer"), cx)
+            .occlude()
+            .absolute()
+            .inset_0()
+            .on_mouse_down(MouseButton::Left, close)
+            .on_mouse_down(MouseButton::Right, close_right)
+            .children(panels);
+        Some(motion::appear(layer, "popover-appears", cx))
     }
 }
 

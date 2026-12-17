@@ -1,4 +1,7 @@
-use livekit::{ConnectionState, RoomEvent, prelude::RemoteTrack};
+use livekit::{
+    ConnectionState, RoomEvent,
+    prelude::{RemoteTrack, TrackSource},
+};
 
 use crate::{Error, Event, calls::CallConnection};
 
@@ -20,6 +23,13 @@ impl Live {
             }
             RoomEvent::Reconnected => {
                 self.tell_deafened(Vec::new()).await;
+                return true;
+            }
+            RoomEvent::LocalTrackRepublished { publication, .. }
+                if publication.source() == TrackSource::Microphone =>
+            {
+                self.joined.microphone = publication;
+                self.apply_microphone();
                 return true;
             }
             RoomEvent::ParticipantConnected(participant) => {

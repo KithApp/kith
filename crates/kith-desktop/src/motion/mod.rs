@@ -6,7 +6,10 @@ mod wheel;
 
 use std::time::{Duration, Instant};
 
-use gpui::{App, Bounds, Global, Pixels, point, px, size};
+use gpui::{
+    Animation, AnimationExt, AnyElement, App, Bounds, ElementId, Global, Pixels, point, prelude::*,
+    px, size,
+};
 
 use crate::settings::Settings;
 
@@ -22,6 +25,8 @@ pub const MARK_STAYS: Duration = Duration::from_millis(800);
 pub const MARK_FADES: Duration = Duration::from_millis(600);
 pub const TILES_MOVE: Duration = Duration::from_millis(200);
 pub const ROWS_SORT: Duration = Duration::from_millis(140);
+pub const PANEL_SLIDES: Duration = Duration::from_millis(320);
+const LAYER_APPEARS: Duration = Duration::from_millis(130);
 
 const EASE_X: (f32, f32) = (0.2, 0.25);
 const EASE_Y: (f32, f32) = (0.9, 1.0);
@@ -60,6 +65,23 @@ pub fn start(cx: &mut App) {
 
 pub fn enabled(cx: &App) -> bool {
     cx.global::<Settings>().animations && !cx.global::<SystemMotion>().reduced
+}
+
+pub fn appear(
+    element: impl IntoElement + Styled + 'static,
+    id: impl Into<ElementId>,
+    cx: &App,
+) -> AnyElement {
+    if !enabled(cx) {
+        return element.into_any_element();
+    }
+    element
+        .with_animation(
+            id,
+            Animation::new(LAYER_APPEARS).with_easing(ease),
+            |element, shown| element.opacity(shown),
+        )
+        .into_any_element()
 }
 
 #[derive(Clone, Copy, Debug)]

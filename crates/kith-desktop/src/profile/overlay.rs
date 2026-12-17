@@ -10,7 +10,7 @@ use crate::{
     avatar::Avatars,
     chat::ChatView,
     icons::{self, Icon},
-    people,
+    motion, people,
     settings::EditProfile,
     theme,
     ui::{ButtonKind, button, popover, tooltip},
@@ -71,23 +71,22 @@ pub fn beside(
     cx: &mut Context<ChatView>,
 ) -> AnyElement {
     let focus = cx.global::<ProfileStore>().focus.clone();
+    let panel = popover(id)
+        .key_context(CONTEXT)
+        .track_focus(&focus)
+        .on_action(cx.listener(|this, _: &CloseProfile, window, cx| {
+            if !nickname::close(window, cx) {
+                this.close_profile(cx);
+            }
+        }))
+        .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_profile(cx)))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(content);
     deferred(
         anchored()
             .position(position)
             .snap_to_window_with_margin(px(WINDOW_MARGIN))
-            .child(
-                popover(id)
-                    .key_context(CONTEXT)
-                    .track_focus(&focus)
-                    .on_action(cx.listener(|this, _: &CloseProfile, window, cx| {
-                        if !nickname::close(window, cx) {
-                            this.close_profile(cx);
-                        }
-                    }))
-                    .on_mouse_down_out(cx.listener(|this, _, _, cx| this.close_profile(cx)))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .child(content),
-            ),
+            .child(motion::appear(panel, (id, 0usize), cx)),
     )
     .with_priority(LAYER)
     .into_any_element()

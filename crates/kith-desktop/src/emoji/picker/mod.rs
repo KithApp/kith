@@ -15,6 +15,7 @@ use kith_core::{Emoji, EmojiCategory, EmojiCommand, MediaRef, Sticker, search_em
 use crate::{
     icons::{self, Icon},
     input::TextInput,
+    motion,
     ui::popover,
 };
 
@@ -368,32 +369,27 @@ impl Render for EmojiPicker {
         self.rebuild(cx);
         let header = self.render_header(cx);
         let body = self.render_grid(cx);
+        let panel = popover("emoji-picker")
+            .key_context(CONTEXT)
+            .track_focus(&self.focus_handle)
+            .on_action(cx.listener(|this, _: &ClosePicker, window, cx| this.close(window, cx)))
+            .on_action(cx.listener(|this, _: &PickFirst, window, cx| this.pick_first(window, cx)))
+            .on_mouse_down_out(cx.listener(|this, _, window, cx| {
+                if !cx.global::<EmojiStore>().has_menu() {
+                    this.close(window, cx)
+                }
+            }))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .w(px(WIDTH))
+            .h(px(HEIGHT).min(window.viewport_size().height - px(2.0 * WINDOW_MARGIN)))
+            .child(header)
+            .child(body);
         deferred(
             anchored()
                 .position(self.position)
                 .anchor(Anchor::BottomRight)
                 .snap_to_window_with_margin(px(WINDOW_MARGIN))
-                .child(
-                    popover("emoji-picker")
-                        .key_context(CONTEXT)
-                        .track_focus(&self.focus_handle)
-                        .on_action(
-                            cx.listener(|this, _: &ClosePicker, window, cx| this.close(window, cx)),
-                        )
-                        .on_action(cx.listener(|this, _: &PickFirst, window, cx| {
-                            this.pick_first(window, cx)
-                        }))
-                        .on_mouse_down_out(cx.listener(|this, _, window, cx| {
-                            if !cx.global::<EmojiStore>().has_menu() {
-                                this.close(window, cx)
-                            }
-                        }))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .w(px(WIDTH))
-                        .h(px(HEIGHT).min(window.viewport_size().height - px(2.0 * WINDOW_MARGIN)))
-                        .child(header)
-                        .child(body),
-                ),
+                .child(motion::appear(panel, "emoji-picker-appears", cx)),
         )
         .with_priority(LAYER)
         .into_any_element()

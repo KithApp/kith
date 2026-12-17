@@ -58,6 +58,7 @@ impl Render for ChatView {
             window.focus(&self.idle_focus, cx);
         }
         self.fit_side(window);
+        self.advance_side(window);
         self.advance_viewer(window);
         self.advance_slides(window, cx);
         self.advance_bars(window, cx);
@@ -88,6 +89,9 @@ impl Render for ChatView {
         self.screen.cover(covered, window);
         let staged = stage.as_ref().filter(|stage| !stage.fullscreen);
         let composer_in_stage = staged.is_some();
+        if staged.is_some_and(|stage| stage.chat.is_moving()) {
+            window.request_animation_frame();
+        }
         let replaced = self
             .open_room
             .as_ref()
@@ -125,7 +129,7 @@ div()
                         .child(match (staged, self.pending_open.is_some()) {
                             (Some(stage), _) => crate::call::render_stage(
                                 stage,
-                                stage.chat.then(|| {
+                                (stage.chat.value() > 0.0).then(|| {
                                     (
                                         timeline.into_any_element(),
                                         composer.take().unwrap_or_else(|| {

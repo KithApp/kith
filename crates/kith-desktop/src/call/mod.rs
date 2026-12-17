@@ -23,6 +23,7 @@ use kith_core::{CallState, Client, IncomingCall, RoomSummary};
 use crate::{
     avatar::Avatars,
     icons::{self, Icon},
+    motion::{Glide, PANEL_SLIDES},
     settings::Settings,
     theme,
     ui::tooltip,
@@ -74,7 +75,7 @@ pub struct ShowCall(pub Arc<str>);
 
 pub struct Stage {
     pub view: Entity<CallStage>,
-    pub chat: bool,
+    pub chat: Glide,
     pub fullscreen: bool,
 }
 
@@ -85,6 +86,7 @@ pub struct CallView {
     stage: Entity<CallStage>,
     stage_open: bool,
     chat_open: bool,
+    chat_width: Glide,
     open_room: Option<Arc<str>>,
     video_shown: bool,
     share: Option<share::ShareDraft>,
@@ -124,6 +126,7 @@ impl CallView {
             stage,
             stage_open: true,
             chat_open: false,
+            chat_width: Glide::resting(0.0),
             open_room: None,
             video_shown: true,
             share: None,
@@ -165,6 +168,7 @@ impl CallView {
             None => {
                 self.share = None;
                 self.chat_open = false;
+                self.chat_width = Glide::resting(0.0);
                 self.clock = None;
             }
             Some(state) => {
@@ -334,6 +338,12 @@ impl CallView {
 
     fn toggle_chat(&mut self, cx: &mut Context<Self>) {
         self.chat_open = !self.chat_open;
+        let width = if self.chat_open {
+            CHAT_PANEL_WIDTH
+        } else {
+            0.0
+        };
+        self.chat_width.aim(width, PANEL_SLIDES, cx);
         cx.notify();
     }
 
@@ -371,7 +381,7 @@ impl CallView {
         self.in_room(room_id).filter(|_| self.stage_open)?;
         Some(Stage {
             view: self.stage.clone(),
-            chat: self.chat_open,
+            chat: self.chat_width,
             fullscreen: self.stage.read(cx).is_fullscreen(),
         })
     }
@@ -404,15 +414,19 @@ pub fn render_stage(stage: &Stage, chat: Option<(AnyElement, AnyElement)>) -> An
         .child(div().flex_1().min_w_0().h_full().child(stage.view.clone()))
         .child(
             div()
-                .flex()
-                .flex_col()
                 .flex_none()
-                .w(px(CHAT_PANEL_WIDTH))
+                .w(px(stage.chat.value()))
                 .h_full()
-                .border_l_1()
-                .border_color(rgb(theme::LINE))
-                .child(timeline)
-                .child(composer),
+                .overflow_hidden()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .w(px(CHAT_PANEL_WIDTH))
+                        .h_full()
+                        .child(timeline)
+                        .child(composer),
+                ),
         )
         .into_any_element()
 }
