@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, Context, FontWeight, IntoElement, ListScrollEvent, canvas, div, linear_color_stop,
-    linear_gradient, prelude::*, px, rgb,
+    AnyElement, Context, FontWeight, IntoElement, ListScrollEvent, anchored, canvas, deferred, div,
+    linear_color_stop, linear_gradient, point, prelude::*, px, rgb,
 };
 
 use crate::{
@@ -17,6 +17,8 @@ use super::{
     notice_runs,
 };
 
+const SCROLL_MARK: f32 = 32.0;
+const SCROLL_MARK_ICON: f32 = 12.0;
 const FADE_HEIGHT: f32 = 20.0;
 const BAR_HEIGHT: f32 = 28.0;
 const BAR_GAP: f32 = 6.0;
@@ -269,10 +271,36 @@ pub fn overlay(
         .min_h_0()
         .children(view.arrival_probe(cx))
         .child(timeline)
+        .child(view.autoscroll.listen())
         .child(top_fade())
         .children(unread_bar)
         .children(present_bar)
         .into_any_element()
+}
+
+pub fn autoscroll_mark(view: &ChatView) -> Option<AnyElement> {
+    let center = view.autoscroll.anchor()?;
+    let corner = center - point(px(SCROLL_MARK / 2.0), px(SCROLL_MARK / 2.0));
+    Some(
+        deferred(
+            anchored().position(corner).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .size(px(SCROLL_MARK))
+                    .rounded_full()
+                    .bg(rgb(theme::FIELD))
+                    .border_1()
+                    .border_color(rgb(theme::POPOVER_LINE))
+                    .text_color(rgb(theme::TEXT_SECONDARY))
+                    .child(icons::CHEVRON_UP.size(SCROLL_MARK_ICON))
+                    .child(icons::CHEVRON_DOWN.size(SCROLL_MARK_ICON)),
+            ),
+        )
+        .into_any_element(),
+    )
 }
 
 fn top_fade() -> impl IntoElement {

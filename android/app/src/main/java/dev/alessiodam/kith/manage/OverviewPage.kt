@@ -23,10 +23,12 @@ import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.RoomSettings
 import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.core.SettingsUpdate
+import dev.alessiodam.kith.settings.ActionRow
 import dev.alessiodam.kith.settings.Fact
 import dev.alessiodam.kith.settings.Group
 import dev.alessiodam.kith.settings.SettingsPage
 import dev.alessiodam.kith.state.AppState
+import dev.alessiodam.kith.state.Overlay
 import dev.alessiodam.kith.state.allows
 import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
@@ -143,10 +145,26 @@ private fun Overview(state: AppState, model: ManageModel, settings: RoomSettings
             }
         }
         Version(state, model, settings)
+        Deletion(state, model, settings)
     }
     if (changed) {
         SaveRow(save, reset)
     }
+}
+
+@Composable
+private fun Deletion(state: AppState, model: ManageModel, settings: RoomSettings) {
+    val space = state.rooms.view.space ?: return
+    if (state.rooms.channelsOf(space).none { it.id == model.id } || !state.rooms.mayArrange(space, model.id)) {
+        return
+    }
+    ActionRow(
+        if (settings.isSpace) "Delete category" else "Delete room",
+        null,
+        "Delete",
+        { state.overlay = Overlay.Delete(space, model.id, settings.name, settings.isSpace) },
+        danger = true,
+    )
 }
 
 @Composable

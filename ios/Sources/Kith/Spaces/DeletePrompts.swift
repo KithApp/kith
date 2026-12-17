@@ -20,6 +20,7 @@ struct DeletePrompt: View {
             danger: true,
             onAccept: {
                 state.client.server(command: .deleteChannel(spaceId: spaceId, roomId: id, leave: leave))
+                if case .roomSettings(id, let back) = state.page { state.page = back }
                 onClosed()
             },
             onClose: onClosed

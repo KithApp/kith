@@ -14,7 +14,6 @@ import dev.alessiodam.kith.core.RoomCommand
 import dev.alessiodam.kith.core.RoomPlace
 import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.ServerCommand
-import dev.alessiodam.kith.manage.Part
 import dev.alessiodam.kith.spaces.CreateTarget
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Ask
@@ -99,20 +98,9 @@ fun RoomMenu(state: AppState, row: RoomRow, onClosed: () -> Unit) {
             MenuRow(Icons.Settings, "Room settings", {
                 sheet.close { state.page = Page.RoomSettings(id) }
             })
-            if (space != null) {
-                MenuRow(Icons.ShieldAccount, "Roles", {
-                    sheet.close {
-                        state.manage(id).part = Part.Roles
-                        state.page = Page.RoomSettings(id)
-                    }
-                })
-            }
         }
         if (space != null && arranges) {
             MoveRows(state, sheet, space, id)
-            MenuRow(Icons.Delete, "Delete room", {
-                sheet.close { state.overlay = Overlay.Delete(space, id, row.name, false) }
-            }, danger = true)
         }
         if (row.joined) {
             Divider()

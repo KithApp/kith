@@ -81,20 +81,9 @@ struct RoomMenu: View {
                 MenuRow(Icons.settings, "Room settings") {
                     sheet.close { state.page = .roomSettings(id: id) }
                 }
-                if space != nil {
-                    MenuRow(Icons.shieldAccount, "Roles") {
-                        sheet.close {
-                            state.manage(id).part = .roles
-                            state.page = .roomSettings(id: id)
-                        }
-                    }
-                }
             }
             if let space, state.mayMove(id, in: space) {
                 MoveRows(state: state, sheet: sheet, space: space, id: id) { step = .move }
-                MenuRow(Icons.delete, "Delete room", danger: true) {
-                    sheet.close { state.show(.delete(spaceId: space, id: id, name: row.name, category: false)) }
-                }
             }
             if row.joined {
                 MenuDivider()
@@ -261,10 +250,6 @@ struct CategoryMenu: View {
         }
         if state.mayMove(id, in: space) {
             MoveRows(state: state, sheet: sheet, space: space, id: id) { step = .move }
-            MenuDivider()
-            MenuRow(Icons.delete, "Delete category", danger: true) {
-                sheet.close { state.show(.delete(spaceId: space, id: id, name: name, category: true)) }
-            }
         }
     }
 }

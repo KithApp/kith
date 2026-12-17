@@ -1,3 +1,4 @@
+mod autoscroll;
 #[cfg(target_os = "linux")]
 mod portal;
 #[cfg(target_os = "windows")]
@@ -13,6 +14,7 @@ use gpui::{
 
 use crate::settings::Settings;
 
+pub use autoscroll::Autoscroll;
 pub use wheel::Wheel;
 
 pub const PICTURE_OPENS: Duration = Duration::from_millis(220);

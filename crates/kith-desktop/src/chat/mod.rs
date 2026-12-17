@@ -79,7 +79,7 @@ use crate::{
     emoji::{Completion, EmojiPicker, Picked, PickedSticker, PickerClosed},
     gifs::GifBrowser,
     input::{PastedFiles, Submitted, TextInput},
-    motion::Glide,
+    motion::{Autoscroll, Glide},
     settings::Settings,
 };
 use compose::Compose;
@@ -183,6 +183,7 @@ pub struct ChatView {
     composer: Entity<TextInput>,
     compose: Compose,
     bar: Glide,
+    autoscroll: Autoscroll,
     growing: timeline::Growing,
     media: MediaCache,
     pending: Vec<attachments::Pending>,
@@ -469,6 +470,7 @@ impl ChatView {
             composer,
             compose: Compose::New,
             bar: Glide::resting(0.0),
+            autoscroll: Autoscroll::default(),
             growing: timeline::Growing::default(),
             media: MediaCache::default(),
             pending: Vec::new(),

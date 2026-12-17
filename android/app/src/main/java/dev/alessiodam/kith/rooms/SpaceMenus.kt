@@ -89,10 +89,6 @@ fun CategoryMenu(state: AppState, row: SidebarRow.Category, onClosed: () -> Unit
         })
         if (state.rooms.mayArrange(space, row.id)) {
             MoveRows(state, sheet, space, row.id)
-            Divider()
-            MenuRow(Icons.Delete, "Delete category", {
-                sheet.close { state.overlay = Overlay.Delete(space, row.id, row.name, true) }
-            }, danger = true)
         }
     }
 }

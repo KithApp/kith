@@ -29,11 +29,6 @@ impl ChatView {
             kind,
             parent: Some(id.clone()),
         };
-        let shift = |up| ServerAction::MoveChannel {
-            space_id: space_id.clone(),
-            room_id: id.clone(),
-            up,
-        };
         let mut entries = Vec::new();
         if self.may_manage(&id) {
             entries.push(Entry::Item(item(
@@ -60,31 +55,15 @@ impl ChatView {
             )));
         }
         if self.may_arrange(&id) {
-            entries.extend([
-                Entry::Item(item(icons::CHEVRON_UP, "Move up", shift(true))),
-                Entry::Item(item(icons::CHEVRON_DOWN, "Move down", shift(false))),
-                Entry::Item(Item::new(
-                    icons::FOLDER_MOVE,
-                    "Move to category",
-                    MenuAction::MoveMenu {
-                        space_id: space_id.clone(),
-                        room_id: id.clone(),
-                        position,
-                    },
-                )),
-                Entry::Separator,
-                Entry::Item(
-                    item(
-                        icons::DELETE,
-                        "Delete category",
-                        ServerAction::DeleteChannel {
-                            space_id: space_id.clone(),
-                            room_id: id.clone(),
-                        },
-                    )
-                    .danger(),
-                ),
-            ]);
+            entries.extend([Entry::Item(Item::new(
+                icons::FOLDER_MOVE,
+                "Move to category",
+                MenuAction::MoveMenu {
+                    space_id: space_id.clone(),
+                    room_id: id.clone(),
+                    position,
+                },
+            ))]);
         }
         self.open_menu(position, entries, window, cx);
     }

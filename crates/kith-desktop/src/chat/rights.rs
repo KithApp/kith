@@ -86,6 +86,11 @@ impl ChatView {
         parent.is_some_and(|parent| self.may_manage(parent))
     }
 
+    pub fn deletable_from(&self, room_id: &str) -> Option<Arc<str>> {
+        self.arranged_space(room_id)
+            .filter(|_| self.channels.iter().any(|channel| *channel.id == *room_id))
+    }
+
     pub fn arranged_space(&self, room_id: &str) -> Option<Arc<str>> {
         self.place
             .space()

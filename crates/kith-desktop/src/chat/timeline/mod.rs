@@ -34,7 +34,7 @@ pub use cards::{Above, Cards, above};
 pub use focus::Focus;
 pub use growing::{Growing, extend_tail, render as render_grown, sent_now};
 pub use history::History;
-pub use marks::{Marks, extend_dirty, overlay};
+pub use marks::{Marks, autoscroll_mark, extend_dirty, overlay};
 pub use message::{Start, side_time};
 pub use pinned::{Pins, preview};
 pub use receipts::Receipts;

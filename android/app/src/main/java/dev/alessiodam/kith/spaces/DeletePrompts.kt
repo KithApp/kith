@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import dev.alessiodam.kith.core.ServerCommand
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.Overlay
+import dev.alessiodam.kith.state.Page
 import dev.alessiodam.kith.ui.Prompt
 import dev.alessiodam.kith.ui.SwitchRow
 
@@ -19,6 +20,7 @@ fun DeletePrompt(state: AppState, delete: Overlay.Delete, onClose: () -> Unit) {
         "Delete",
         {
             state.client.server(ServerCommand.DeleteChannel(delete.spaceId, delete.id, leave))
+            (state.page as? Page.RoomSettings)?.takeIf { it.id == delete.id }?.let { state.page = it.back }
             onClose()
         },
         onClose,

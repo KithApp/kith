@@ -131,42 +131,16 @@ impl ChatView {
                 },
             ));
         }
-        if has_settings && space_id.is_some() {
-            entries.push(server(
-                icons::SHIELD_ACCOUNT,
-                "Roles",
-                ServerAction::Roles {
-                    room_id: room_id.clone(),
-                },
-            ));
-        }
         if let Some(space_id) = space_id.filter(|_| self.may_arrange(&room_id)) {
-            let shift = |up| ServerAction::MoveChannel {
-                space_id: space_id.clone(),
-                room_id: room_id.clone(),
-                up,
-            };
-            entries.extend([
-                server(icons::CHEVRON_UP, "Move up", shift(true)),
-                server(icons::CHEVRON_DOWN, "Move down", shift(false)),
-                Entry::Item(Item::new(
-                    icons::FOLDER_MOVE,
-                    "Move to category",
-                    MenuAction::MoveMenu {
-                        space_id: space_id.clone(),
-                        room_id: room_id.clone(),
-                        position,
-                    },
-                )),
-                Entry::Item(
-                    Item::new(
-                        icons::DELETE,
-                        "Delete room",
-                        MenuAction::Server(ServerAction::DeleteChannel { space_id, room_id }),
-                    )
-                    .danger(),
-                ),
-            ]);
+            entries.extend([Entry::Item(Item::new(
+                icons::FOLDER_MOVE,
+                "Move to category",
+                MenuAction::MoveMenu {
+                    space_id: space_id.clone(),
+                    room_id: room_id.clone(),
+                    position,
+                },
+            ))]);
         }
         if row.joined {
             let (label, title, button) = if row.direct {

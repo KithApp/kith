@@ -65,17 +65,10 @@ pub enum ServerAction {
         room_id: Arc<str>,
         up: bool,
     },
-    MoveServer {
-        space_id: Arc<str>,
-        up: bool,
-    },
     MoveToCategory {
         space_id: Arc<str>,
         room_id: Arc<str>,
         category: Arc<str>,
-    },
-    Roles {
-        room_id: Arc<str>,
     },
     DeleteChannel {
         space_id: Arc<str>,
@@ -206,9 +199,6 @@ impl ChatView {
                 let title = self.room_title(&room_id);
                 invite::InviteDialog::open(room_id, title, is_space, self, window, cx)
             }
-            ServerAction::Roles { room_id } => {
-                self.open_panel(room_id, panel::Section::Roles, window, cx)
-            }
             ServerAction::DeleteChannel { space_id, room_id } => {
                 confirm::ConfirmDialog::delete(space_id, room_id)
             }
@@ -219,10 +209,6 @@ impl ChatView {
                 up,
             } => {
                 self.move_channel(space_id, room_id, place(up));
-                return;
-            }
-            ServerAction::MoveServer { space_id, up } => {
-                self.move_server(space_id, place(up));
                 return;
             }
             ServerAction::MoveToCategory {

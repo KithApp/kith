@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use gpui::{AnyElement, Context, Div, SharedString, div, img, prelude::*, px, rgb};
 use kith_core::{Access, AvatarChange, History, RoomSettings};
 
@@ -11,7 +13,7 @@ use super::{
         ChatView,
         menu::{Confirm, ConfirmAction},
     },
-    form,
+    ServerAction, form,
     overview::tile,
     panel::{ServerPanel, panel},
     shell::CONTENT_WIDTH,
@@ -167,7 +169,11 @@ impl ServerPanel {
                     .child(history)
                     .child(guests)
                     .children(encryption)
-                    .child(self.render_version(settings, may_upgrade, cx)),
+                    .child(self.render_version(settings, may_upgrade, cx))
+                    .children(
+                        view.deletable_from(&self.room_id)
+                            .map(|space_id| self.render_delete(space_id, is_space, cx)),
+                    ),
             );
         div()
             .flex()
@@ -178,6 +184,35 @@ impl ServerPanel {
             .when(overview.changed(rights, cx), |this| {
                 this.child(render_save_bar(self.status.busy, cx))
             })
+            .into_any_element()
+    }
+
+    fn render_delete(
+        &self,
+        space_id: Arc<str>,
+        category: bool,
+        cx: &mut Context<ChatView>,
+    ) -> AnyElement {
+        let room_id = self.room_id.clone();
+        let label = if category {
+            "Delete category"
+        } else {
+            "Delete room"
+        };
+        div()
+            .flex()
+            .child(
+                ui::button("delete-room", label, ButtonKind::Danger).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        let (space_id, room_id) = (space_id.clone(), room_id.clone());
+                        this.server_action(
+                            ServerAction::DeleteChannel { space_id, room_id },
+                            window,
+                            cx,
+                        );
+                    },
+                )),
+            )
             .into_any_element()
     }
 

@@ -41,7 +41,15 @@ impl ChatView {
             .child(if empty {
                 skeleton::messages()
             } else {
-                replies.into_any_element()
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .child(replies)
+                    .child(self.autoscroll.listen())
+                    .into_any_element()
             })
             .child(composer)
             .into_any_element()

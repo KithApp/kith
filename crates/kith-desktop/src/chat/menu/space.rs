@@ -152,22 +152,6 @@ impl ChatView {
             ]);
         }
         entries.extend([
-            server(
-                icons::CHEVRON_UP,
-                "Move up",
-                ServerAction::MoveServer {
-                    space_id: space_id.clone(),
-                    up: true,
-                },
-            ),
-            server(
-                icons::CHEVRON_DOWN,
-                "Move down",
-                ServerAction::MoveServer {
-                    space_id: space_id.clone(),
-                    up: false,
-                },
-            ),
             Entry::Separator,
             Entry::Item(
                 Item::new(

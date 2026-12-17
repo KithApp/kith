@@ -90,6 +90,18 @@ private struct Overview: View {
                 ) { draft.encrypted = $0 }
             }
             Version(state: state, model: model, settings: settings)
+            if let space = state.rooms.view.space,
+               state.rooms.channelsOf(space).contains(where: { $0.id == model.id }),
+               state.mayMove(model.id, in: space) {
+                ActionRow(
+                    settings.isSpace ? "Delete category" : "Delete room",
+                    detail: nil,
+                    action: "Delete",
+                    danger: true
+                ) {
+                    state.show(.delete(spaceId: space, id: model.id, name: settings.name, category: settings.isSpace))
+                }
+            }
         }
         if changed { SaveRow(onSave: { save(update) }, onReset: reset) }
     }
