@@ -124,6 +124,6 @@ struct PackPicture: View {
     var size = Sizes.avatarTimeline
 
     var body: some View {
-        Avatar(packName(pack), pack.avatar ?? pack.entries.first?.emoji.media, size: size, shape: .small)
+        Avatar(packName(pack), pack.avatar ?? pack.entries.first?.emoji.media, size: size, shape: .square)
     }
 }

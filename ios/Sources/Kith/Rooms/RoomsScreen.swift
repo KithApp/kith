@@ -12,7 +12,6 @@ struct RoomsScreen: View {
         let actions = makeActions()
         HStack(spacing: 0) {
             Rail(view: view, actions: actions)
-            Palette.line.frame(width: Sizes.line).ignoresSafeArea()
             VStack(spacing: 0) {
                 SidebarHeader(view: view, actions: actions)
                 SidebarList(view: view, actions: actions).frame(maxHeight: .infinity)
@@ -28,7 +27,7 @@ struct RoomsScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.surface.ignoresSafeArea())
         }
-        .background(Palette.rail.ignoresSafeArea())
+        .background(Palette.background.ignoresSafeArea())
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
     }
 
@@ -159,7 +158,6 @@ private struct UserPanel: View {
     let actions: RoomsActions
 
     var body: some View {
-        Separator()
         HStack(spacing: 0) {
             HStack(spacing: Sizes.fieldPadding) {
                 Avatar(

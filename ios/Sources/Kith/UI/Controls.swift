@@ -12,11 +12,11 @@ struct SwitchMark: View {
     let on: Bool
 
     var body: some View {
-        Shapes.small
+        Capsule()
             .fill(on ? Palette.accent : Palette.selected)
             .frame(width: switchSize.width, height: switchSize.height)
             .overlay(alignment: on ? .trailing : .leading) {
-                Shapes.small
+                Circle()
                     .fill(on ? Palette.onAccent : Palette.textSecondary)
                     .frame(width: knob, height: knob)
                     .padding(.horizontal, knobGap)

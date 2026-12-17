@@ -27,7 +27,7 @@ struct Rail: View {
         .scrollIndicators(.hidden)
         .frame(width: Sizes.rail)
         .frame(maxHeight: .infinity)
-        .background(Palette.rail.ignoresSafeArea())
+        .background(Palette.background.ignoresSafeArea())
     }
 }
 
@@ -75,14 +75,14 @@ private struct RailTile: View {
                 .monospacedDigit()
                 .foregroundStyle(Palette.textBright)
                 .padding(.horizontal, markInset)
-                .background(Palette.rail, in: Shapes.small)
+                .background(Palette.background, in: Shapes.small)
                 .offset(x: -markInset)
         } else if item.unread && !open {
             Circle()
                 .fill(Palette.textBright)
                 .frame(width: markSize, height: markSize)
                 .padding(markInset / 2)
-                .background(Palette.rail, in: Circle())
+                .background(Palette.background, in: Circle())
                 .padding(markInset)
         }
     }
@@ -128,6 +128,6 @@ private struct GlyphTile: View {
         Glyph(icon, color: bright ? Palette.textBright : Palette.textSecondary)
             .frame(width: Sizes.avatarRail, height: Sizes.avatarRail)
             .background(open ? Palette.selected : Palette.field)
-            .clipShape((open ? AvatarShape.panel : .circle).shape)
+            .clipShape(open ? AnyShape(Shapes.small) : AnyShape(Circle()))
     }
 }

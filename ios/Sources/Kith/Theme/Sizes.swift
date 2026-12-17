@@ -19,7 +19,21 @@ enum Sizes {
 }
 
 enum Shapes {
-    static let small = RoundedRectangle(cornerRadius: 3)
-    static let panel = RoundedRectangle(cornerRadius: 4)
-    static let sheet = UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
+    private static let panelRadius: CGFloat = 14
+    private static let sheetRadius: CGFloat = 20
+    private static let avatarShare: CGFloat = 0.25
+
+    static let small = RoundedRectangle(cornerRadius: 8)
+    static let panel = RoundedRectangle(cornerRadius: panelRadius)
+    static let sheet = UnevenRoundedRectangle(topLeadingRadius: sheetRadius, topTrailingRadius: sheetRadius)
+    static let bubble = UnevenRoundedRectangle(
+        topLeadingRadius: panelRadius,
+        bottomLeadingRadius: 4,
+        bottomTrailingRadius: panelRadius,
+        topTrailingRadius: panelRadius
+    )
+
+    static func avatar(_ size: CGFloat) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: min(size * avatarShare, panelRadius))
+    }
 }

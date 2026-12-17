@@ -8,12 +8,11 @@ private let tagSize: CGFloat = 14
 private let tagLetters = 2
 
 enum AvatarShape {
-    case small, panel, circle
+    case square, circle
 
-    var shape: AnyShape {
+    func shape(_ size: CGFloat) -> AnyShape {
         switch self {
-        case .small: AnyShape(Shapes.small)
-        case .panel: AnyShape(Shapes.panel)
+        case .square: AnyShape(Shapes.avatar(size))
         case .circle: AnyShape(Circle())
         }
     }
@@ -45,10 +44,10 @@ struct Avatar: View {
     }
 
     var body: some View {
-        let shown = shape ?? (preferences?.now.roundAvatars == true ? .circle : .small)
+        let shown = shape ?? (preferences?.now.roundAvatars == true ? .circle : .square)
         let presenceOffset = shown == .circle ? 0 : cornerOffset
         AvatarPicture(media: media, size: size) { Palette.sender(seed) }
-            .clipShape(shown.shape)
+            .clipShape(shown.shape(size))
             .overlay(alignment: .bottomTrailing) {
                 if let presence {
                     Circle()
@@ -75,7 +74,7 @@ struct SpaceTile: View {
                     .foregroundStyle(open ? Palette.textBright : Palette.textSecondary)
             }
         }
-        .clipShape((open ? AvatarShape.panel : .circle).shape)
+        .clipShape(open ? AnyShape(Shapes.small) : AnyShape(Circle()))
     }
 }
 

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -58,7 +57,7 @@ fun RoomsScreen(
     Row(
         modifier
             .fillMaxSize()
-            .background(Palette.Rail)
+            .background(Palette.Background)
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
     ) {
         Rail(
@@ -67,12 +66,6 @@ fun RoomsScreen(
             Modifier
                 .statusBarsPadding()
                 .navigationBarsPadding(),
-        )
-        Box(
-            Modifier
-                .fillMaxHeight()
-                .width(Sizes.Line)
-                .background(Palette.Line),
         )
         Column(
             Modifier
@@ -194,7 +187,6 @@ fun AskLine(
 
 @Composable
 private fun UserPanel(own: OwnPerson, actions: RoomsActions) {
-    Separator()
     Row(
         Modifier
             .fillMaxWidth()

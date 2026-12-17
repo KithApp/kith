@@ -50,7 +50,6 @@ struct Header<Actions: View>: View {
             }
             .padding(.horizontal, Sizes.gap / 2)
             .frame(minHeight: Sizes.header)
-            Separator()
         }
         .background(background.ignoresSafeArea(edges: .top))
     }

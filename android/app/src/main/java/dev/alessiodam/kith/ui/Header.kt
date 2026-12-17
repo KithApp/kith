@@ -70,6 +70,5 @@ fun Header(
             }
             actions()
         }
-        Separator()
     }
 }

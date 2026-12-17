@@ -3,6 +3,8 @@ import SwiftUI
 private let handle = CGSize(width: 32, height: 4)
 private let sheetWidth: CGFloat = 560
 private let topGap: CGFloat = 48
+private let glowHeight: CGFloat = 128
+private let glowOpacity = 0.35
 
 @MainActor
 final class SheetScope {
@@ -15,6 +17,7 @@ struct Sheet<Content: View>: View {
     var title: String?
     var scrolls = true
     var onBack: (() -> Void)?
+    var glow: Color?
     let onClosed: () -> Void
     @ViewBuilder let content: (SheetScope) -> Content
 
@@ -22,19 +25,21 @@ struct Sheet<Content: View>: View {
         title: String? = nil,
         scrolls: Bool = true,
         onBack: (() -> Void)? = nil,
+        glow: Color? = nil,
         onClosed: @escaping () -> Void,
         @ViewBuilder content: @escaping (SheetScope) -> Content
     ) {
         self.title = title
         self.scrolls = scrolls
         self.onBack = onBack
+        self.glow = glow
         self.onClosed = onClosed
         self.content = content
     }
 
     var body: some View {
         Portal {
-            SheetBody(title: title, scrolls: scrolls, onBack: onBack, onClosed: onClosed, content: content)
+            SheetBody(title: title, scrolls: scrolls, onBack: onBack, glow: glow, onClosed: onClosed, content: content)
         }
     }
 }
@@ -43,6 +48,7 @@ private struct SheetBody<Content: View>: View {
     let title: String?
     let scrolls: Bool
     let onBack: (() -> Void)?
+    let glow: Color?
     let onClosed: () -> Void
     @ViewBuilder let content: (SheetScope) -> Content
     @State private var scope = SheetScope()
@@ -119,7 +125,20 @@ private struct SheetBody<Content: View>: View {
         .background {
             Shapes.sheet
                 .fill(Palette.surface)
-                .strokeBorder(Palette.popoverLine, lineWidth: Sizes.line)
+                .overlay(alignment: .top) {
+                    if let glow {
+                        LinearGradient(
+                            colors: [glow.opacity(glowOpacity), glow.opacity(0)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: glowHeight)
+                        .clipShape(Shapes.sheet)
+                    }
+                }
+                .overlay {
+                    Shapes.sheet.strokeBorder(Palette.popoverLine, lineWidth: Sizes.line)
+                }
                 .padding(.horizontal, -Sizes.line)
                 .padding(.bottom, -Sizes.sidePane)
         }

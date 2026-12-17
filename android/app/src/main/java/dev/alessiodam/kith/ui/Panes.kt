@@ -2,14 +2,12 @@ package dev.alessiodam.kith.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
@@ -52,12 +50,6 @@ fun Panes(
         if (maxWidth >= WideFrom) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(ListWidth)) { below() }
-                Box(
-                    Modifier
-                        .fillMaxHeight()
-                        .width(Sizes.Line)
-                        .background(Palette.Line),
-                )
                 Box(Modifier.weight(1f)) { if (open) above() else empty() }
             }
         } else {
@@ -82,12 +74,6 @@ fun SidePane(
         Row(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f)) { below() }
             if (open) {
-                Box(
-                    Modifier
-                        .fillMaxHeight()
-                        .width(Sizes.Line)
-                        .background(Palette.Line),
-                )
                 Box(Modifier.width(Sizes.SidePane)) { side() }
             }
         }

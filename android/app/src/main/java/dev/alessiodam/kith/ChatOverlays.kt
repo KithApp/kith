@@ -118,6 +118,7 @@ fun ProfileOf(state: AppState, shown: Overlay.Profile, onClosed: () -> Unit) {
         state.rooms.view.space != null,
         state.clock::time,
         profileRows(state, shown),
+        { state.copy(shown.userId) },
         state::openWhenJoined,
         onClosed,
     )
@@ -153,7 +154,6 @@ private fun profileRows(state: AppState, shown: Overlay.Profile): List<ProfileRo
             state.client.changeMembership(MembershipChange.StartDirect(userId))
         })
     }
-    add(ProfileRow(Icons.Copy, "Copy user ID") { state.copy(userId) })
     if (own) {
         return@buildList
     }

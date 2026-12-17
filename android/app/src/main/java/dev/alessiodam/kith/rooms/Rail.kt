@@ -49,7 +49,7 @@ fun Rail(view: RoomsView, actions: RoomsActions, modifier: Modifier = Modifier) 
         modifier
             .fillMaxHeight()
             .width(Sizes.Rail)
-            .background(Palette.Rail),
+            .background(Palette.Background),
         contentPadding = PaddingValues(vertical = Sizes.Gap / 2),
         verticalArrangement = Arrangement.spacedBy(Sizes.Gap / 4),
     ) {
@@ -102,7 +102,7 @@ private fun RailTile(item: RailItem, open: Boolean, actions: RoomsActions) {
                 Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = -MarkInset)
-                    .background(Palette.Rail, Shapes.Small)
+                    .background(Palette.Background, Shapes.Small)
                     .padding(horizontal = MarkInset),
                 style = LocalType.current.small.copy(
                     fontSize = fixedSize(CountSize),
@@ -115,7 +115,7 @@ private fun RailTile(item: RailItem, open: Boolean, actions: RoomsActions) {
                 Modifier
                     .align(Alignment.BottomEnd)
                     .padding(MarkInset)
-                    .background(Palette.Rail, CircleShape)
+                    .background(Palette.Background, CircleShape)
                     .padding(MarkInset / 2)
                     .size(MarkSize)
                     .background(Palette.TextBright, CircleShape),
@@ -157,7 +157,7 @@ private fun Tile(icon: Icon, open: Boolean, bright: Boolean) {
     Box(
         Modifier
             .size(Sizes.AvatarRail)
-            .clip(if (open) Shapes.Panel else CircleShape)
+            .clip(if (open) Shapes.Small else CircleShape)
             .background(if (open) Palette.Selected else Palette.Field),
         contentAlignment = Alignment.Center,
     ) {

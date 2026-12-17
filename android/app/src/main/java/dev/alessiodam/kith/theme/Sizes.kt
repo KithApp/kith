@@ -1,7 +1,19 @@
 package dev.alessiodam.kith.theme
 
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+
+private val PanelRadius = 14.dp
+private val SheetRadius = 20.dp
+private const val AVATAR_SHARE = 0.25f
+
+private object AvatarCorner : CornerSize {
+    override fun toPx(shapeSize: Size, density: Density): Float =
+        minOf(shapeSize.minDimension * AVATAR_SHARE, with(density) { PanelRadius.toPx() })
+}
 
 object Sizes {
     val Line = 1.dp
@@ -22,7 +34,9 @@ object Sizes {
 }
 
 object Shapes {
-    val Small = RoundedCornerShape(3.dp)
-    val Panel = RoundedCornerShape(4.dp)
-    val Sheet = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+    val Small = RoundedCornerShape(8.dp)
+    val Panel = RoundedCornerShape(PanelRadius)
+    val Sheet = RoundedCornerShape(topStart = SheetRadius, topEnd = SheetRadius)
+    val Bubble = RoundedCornerShape(PanelRadius, PanelRadius, PanelRadius, 4.dp)
+    val Avatar = RoundedCornerShape(AvatarCorner)
 }

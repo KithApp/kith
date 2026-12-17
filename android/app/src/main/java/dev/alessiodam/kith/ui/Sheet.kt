@@ -38,6 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -59,6 +62,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+private val GlowHeight = 128.dp
+private const val GLOW_OPACITY = 0.35f
 private const val BACK_PULL = 0.15f
 private val HandleWidth = 32.dp
 private val HandleHeight = 4.dp
@@ -81,12 +86,21 @@ class SheetSteps {
 
 val LocalSheetSteps = staticCompositionLocalOf { SheetSteps() }
 
+private fun DrawScope.drawGlow(color: Color) {
+    val height = GlowHeight.toPx()
+    drawRect(
+        Brush.verticalGradient(listOf(color.copy(alpha = color.alpha * GLOW_OPACITY), Color.Transparent), endY = height),
+        size = size.copy(height = height),
+    )
+}
+
 @Composable
 fun Sheet(
     onClosed: () -> Unit,
     title: String? = null,
     scrolls: Boolean = true,
     back: (() -> Unit)? = null,
+    glow: Color = Color.Transparent,
     content: @Composable ColumnScope.(SheetScope) -> Unit,
 ) {
     val closed by rememberUpdatedState(onClosed)
@@ -154,6 +168,7 @@ fun Sheet(
                         .onSizeChanged { height = it.height.coerceAtLeast(1) }
                         .clip(Shapes.Sheet)
                         .background(Palette.Surface)
+                        .drawBehind { drawGlow(glow) }
                         .border(Sizes.Line, Palette.PopoverLine, Shapes.Sheet)
                         .clickable(interactionSource = null, indication = null) {}
                         .draggable(

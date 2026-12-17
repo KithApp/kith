@@ -41,7 +41,7 @@ fun fixedSize(size: Dp): TextUnit = with(LocalDensity.current) { size.toSp() }
 
 @Composable
 fun avatarShape(): Shape =
-    if (LocalPreferences.current?.now?.roundAvatars == true) CircleShape else Shapes.Small
+    if (LocalPreferences.current?.now?.roundAvatars == true) CircleShape else Shapes.Avatar
 
 @Composable
 fun Avatar(
@@ -73,7 +73,7 @@ fun Avatar(
 @Composable
 fun SpaceTile(name: String, media: MediaRef?, open: Boolean, modifier: Modifier = Modifier) {
     val picture = avatarPicture(media, Sizes.AvatarRail)
-    val shape = if (open) Shapes.Panel else CircleShape
+    val shape = if (open) Shapes.Small else CircleShape
     if (picture != null) {
         Box(modifier.size(Sizes.AvatarRail)) {
             Picture(picture, Palette.Field, shape, Sizes.AvatarRail)

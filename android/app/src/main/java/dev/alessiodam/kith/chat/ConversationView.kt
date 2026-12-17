@@ -1,8 +1,10 @@
 package dev.alessiodam.kith.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -17,6 +19,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.chat.text.plainText
 import dev.alessiodam.kith.compose.CompletionList
 import dev.alessiodam.kith.compose.Room
@@ -24,8 +29,8 @@ import dev.alessiodam.kith.core.Image
 import dev.alessiodam.kith.core.Message
 import dev.alessiodam.kith.core.MessageBody
 import dev.alessiodam.kith.core.NamePair
-import dev.alessiodam.kith.core.excludedSentence
 import dev.alessiodam.kith.core.RichText
+import dev.alessiodam.kith.core.excludedSentence
 import dev.alessiodam.kith.state.AppState
 import dev.alessiodam.kith.state.ChatModel
 import dev.alessiodam.kith.state.Conversation
@@ -44,6 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 
+private val FadeHeight = 20.dp
 private const val DRAFT_DELAY_MS = 1_000L
 private const val FIRST_TRANSFERS = 3
 
@@ -129,6 +135,12 @@ fun ConversationView(
             } else {
                 MessageSkeleton()
             }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(FadeHeight)
+                    .background(Brush.verticalGradient(listOf(Palette.Background, Color.Transparent))),
+            )
         }
         if (conversation.rootId == null) {
             if (chat.typing.isEmpty()) ExcludedLine(chat.excluded) else TypingLine(chat.typing)

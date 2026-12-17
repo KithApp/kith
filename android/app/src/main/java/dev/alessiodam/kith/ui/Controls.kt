@@ -50,7 +50,7 @@ fun SwitchMark(on: Boolean) {
     Box(
         Modifier
             .size(SwitchWidth, SwitchHeight)
-            .clip(Shapes.Small)
+            .clip(CircleShape)
             .background(if (on) Palette.Accent else Palette.Selected),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -58,7 +58,7 @@ fun SwitchMark(on: Boolean) {
             Modifier
                 .offset { IntOffset(position.roundToPx(), 0) }
                 .size(Knob)
-                .clip(Shapes.Small)
+                .clip(CircleShape)
                 .background(if (on) Palette.OnAccent else Palette.TextSecondary),
         )
     }

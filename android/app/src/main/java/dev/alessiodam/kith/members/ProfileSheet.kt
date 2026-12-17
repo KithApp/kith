@@ -1,5 +1,7 @@
 package dev.alessiodam.kith.members
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,10 +11,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.core.MediaRef
 import dev.alessiodam.kith.core.MutualRoom
@@ -21,10 +29,13 @@ import dev.alessiodam.kith.core.PresenceInfo
 import dev.alessiodam.kith.core.UserCard
 import dev.alessiodam.kith.rooms.presenceColor
 import dev.alessiodam.kith.theme.Icon
+import dev.alessiodam.kith.theme.Icons
 import dev.alessiodam.kith.theme.LocalType
 import dev.alessiodam.kith.theme.Palette
+import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
+import dev.alessiodam.kith.ui.Glyph
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.ListRow
 import dev.alessiodam.kith.ui.MenuRow
@@ -41,7 +52,9 @@ private const val MAX_LISTED = 4
 private const val MINUTE_MS = 60_000L
 private const val HOUR_MS = 60 * MINUTE_MS
 private const val DAY_MS = 24 * HOUR_MS
+private const val ABOUT_SEPARATOR = " · "
 private val LabelWidth = 116.dp
+private val ChipIcon = 16.dp
 private val RoomsHeight = 168.dp
 private val DateFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
@@ -64,17 +77,18 @@ fun ProfileSheet(
     inSpace: Boolean,
     time: (ZonedDateTime) -> String,
     rows: List<ProfileRow>,
+    onCopy: () -> Unit,
     onRoom: (String) -> Unit,
     onClosed: () -> Unit,
 ) {
-    Sheet(onClosed) { sheet ->
+    Sheet(onClosed, glow = Palette.sender(userId)) { sheet ->
         Column(
             Modifier.padding(horizontal = Sizes.Gap),
             verticalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(Sizes.Padding),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
+                verticalAlignment = Alignment.Bottom,
             ) {
                 Avatar(
                     userId,
@@ -83,10 +97,20 @@ fun ProfileSheet(
                     presence = presenceColor(presence?.presence),
                     around = Palette.Surface,
                 )
-                Identity(userId, card?.name ?: name, nickname, card?.pronouns, presence)
+                presence?.status?.let {
+                    Text(
+                        it,
+                        Modifier
+                            .background(Palette.Selected, Shapes.Bubble)
+                            .padding(horizontal = Sizes.FieldPadding, vertical = Sizes.Gap),
+                    )
+                }
             }
-            presence?.status?.let { Text(it) }
-            card?.let { Details(it, inSpace, time) }
+            Identity(userId, card?.name ?: name, nickname, card?.pronouns, presence, onCopy)
+            card?.let {
+                Chips(it, time)
+                Details(it, inSpace)
+            }
             card?.mutualRooms?.takeIf { it.isNotEmpty() }?.let { rooms ->
                 MutualRooms(rooms) { sheet.close { onRoom(it) } }
             }
@@ -106,25 +130,76 @@ private fun Identity(
     nickname: String?,
     pronouns: String?,
     presence: PresenceInfo?,
+    onCopy: () -> Unit,
 ) {
+    val about = listOfNotNull(pronouns, presence?.let { presenceLabel(it) })
     Column {
         Line(nickname ?: name, style = LocalType.current.title)
         if (nickname != null) {
             Line(name, style = LocalType.current.label)
         }
-        SelectionContainer {
-            Text(userId, style = LocalType.current.label, color = Palette.Muted, lines = 2)
+        UserId(userId, onCopy)
+        if (about.isNotEmpty()) {
+            Text(about.joinToString(ABOUT_SEPARATOR), style = LocalType.current.label)
         }
-        pronouns?.let { Line(it, style = LocalType.current.label) }
-        presence?.let { Text(presenceLabel(it), style = LocalType.current.label) }
     }
 }
 
 @Composable
-private fun Details(card: UserCard, inSpace: Boolean, time: (ZonedDateTime) -> String) {
+private fun UserId(userId: String, onCopy: () -> Unit) {
+    var copied by remember(userId) { mutableStateOf(false) }
+    Row(
+        Modifier
+            .clip(Shapes.Small)
+            .clickable(onClickLabel = "Copy user ID") {
+                onCopy()
+                copied = true
+            }
+            .padding(vertical = Sizes.Gap),
+        horizontalArrangement = Arrangement.spacedBy(Sizes.Gap / 2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(userId, Modifier.weight(1f, fill = false), LocalType.current.label, Palette.Muted, lines = 2)
+        Glyph(
+            if (copied) Icons.Check else Icons.Copy,
+            size = ChipIcon,
+            color = if (copied) Palette.Live else Palette.TextSecondary,
+            label = if (copied) "Copied" else null,
+        )
+    }
+}
+
+@Composable
+private fun Chips(card: UserCard, time: (ZonedDateTime) -> String) {
+    val role = card.powerLevel?.let { card.customRole ?: roleName(it, null) }
+    val local = localTime(card.timeZone)?.let(time)
+    if (role == null && local == null) {
+        return
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(Sizes.Gap)) {
+        role?.let { Chip(Icons.ShieldAccount, "Role", it, Modifier.weight(1f, fill = false)) }
+        local?.let { Chip(Icons.Clock, "Local time", it) }
+    }
+}
+
+@Composable
+private fun Chip(icon: Icon, label: String, value: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .background(Palette.Field, CircleShape)
+            .padding(horizontal = Sizes.Gap, vertical = Sizes.Gap / 2)
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(Sizes.Gap / 2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(icon, size = ChipIcon, label = label)
+        Line(value, style = LocalType.current.label)
+    }
+}
+
+@Composable
+private fun Details(card: UserCard, inSpace: Boolean) {
     card.roomName?.let { Detail(if (inSpace) "Space nickname" else "Room nickname", it) }
-    localTime(card.timeZone)?.let { Detail("Local time", time(it)) }
-    card.powerLevel?.let { Detail("Role", card.customRole ?: roleName(it, null)) }
     card.memberSinceMs?.let {
         val since = Instant.ofEpochMilli(it.toLong()).atZone(ZoneId.systemDefault())
         Detail("Member since", DateFormat.format(since))

@@ -222,7 +222,7 @@ private fun Picture(
             model.id,
             settings.avatar.takeIf { change == AvatarChange.Keep },
             Sizes.AvatarCard,
-            shape = if (model.space) Shapes.Small else avatarShape(),
+            shape = if (model.space) Shapes.Avatar else avatarShape(),
         )
         if (editable) {
             Button("Upload image", pick)

@@ -19,7 +19,6 @@ struct Panes<Below: View, Empty: View, Above: View>: View {
             if width >= wideFrom {
                 HStack(spacing: 0) {
                     below().frame(width: listWidth)
-                    Palette.line.frame(width: Sizes.line).ignoresSafeArea()
                     Group { if open { above() } else { empty() } }.frame(maxWidth: .infinity)
                 }
             } else {
@@ -44,7 +43,6 @@ struct SidePane<Below: View, Side: View>: View {
                 HStack(spacing: 0) {
                     below().frame(maxWidth: .infinity)
                     if open {
-                        Palette.line.frame(width: Sizes.line).ignoresSafeArea()
                         side().frame(width: Sizes.sidePane)
                     }
                 }

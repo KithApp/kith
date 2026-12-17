@@ -15,7 +15,6 @@ extension Color {
 
 enum Palette {
     static let background = Color(hex: 0x000000)
-    static let rail = Color(hex: 0x050505)
     static let surface = Color(hex: 0x0a0a0a)
     static let field = Color(hex: 0x121212)
     static let selected = Color(hex: 0x242424)

@@ -1,6 +1,8 @@
 import KithCore
 import SwiftUI
 
+private let fadeHeight: CGFloat = 20
+
 struct ConversationView: View {
     let state: AppState
     let chat: ChatModel
@@ -21,6 +23,11 @@ struct ConversationView: View {
                 overlays
             }
             .frame(maxHeight: .infinity)
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [Palette.background, Palette.background.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: fadeHeight)
+                    .allowsHitTesting(false)
+            }
             if conversation.rootId == nil, let typing = typingText(chat.typing.map { people?.name($0.id, $0.name) ?? $0.name }) {
                 Line(typing, style: .small)
                     .padding(.horizontal, Sizes.padding)

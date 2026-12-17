@@ -5,7 +5,6 @@ import dev.alessiodam.kith.core.TokenKind
 
 object Palette {
     val Background = Color(0xff000000)
-    val Rail = Color(0xff050505)
     val Surface = Color(0xff0a0a0a)
     val Field = Color(0xff121212)
     val Selected = Color(0xff242424)

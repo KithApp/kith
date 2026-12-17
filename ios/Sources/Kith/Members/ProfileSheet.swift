@@ -6,6 +6,8 @@ private let minuteMs: UInt64 = 60_000
 private let hourMs = 60 * minuteMs
 private let dayMs = 24 * hourMs
 private let labelWidth: CGFloat = 116
+private let chipIcon: CGFloat = 16
+private let aboutSeparator = " · "
 private let mutualHeight: CGFloat = 220
 
 struct ProfileRow {
@@ -28,6 +30,7 @@ struct ProfileSheet: View {
         Sheet(
             title: naming ? "Nickname for \(name)" : nil,
             onBack: naming ? { naming = false } : nil,
+            glow: naming ? nil : Palette.sender(userId),
             onClosed: onClosed
         ) { sheet in
             if naming {
@@ -44,7 +47,7 @@ struct ProfileSheet: View {
         let presence = people.presence[userId]
         return Group {
             VStack(alignment: .leading, spacing: Sizes.fieldPadding) {
-                HStack(spacing: Sizes.padding) {
+                HStack(alignment: .bottom, spacing: Sizes.fieldPadding) {
                     Avatar(
                         userId,
                         card.flatMap { $0.roomAvatar ?? $0.avatar } ?? avatar,
@@ -52,15 +55,21 @@ struct ProfileSheet: View {
                         presence: presenceColor(presence?.presence),
                         around: Palette.surface
                     )
-                    Identity(
-                        userId: userId,
-                        name: card?.name ?? name,
-                        nickname: people.nicknames[userId],
-                        pronouns: card?.pronouns,
-                        presence: presence
-                    )
+                    if let status = presence?.status {
+                        KithText(status)
+                            .padding(.horizontal, Sizes.fieldPadding)
+                            .padding(.vertical, Sizes.gap)
+                            .background(Palette.selected, in: Shapes.bubble)
+                    }
                 }
-                if let status = presence?.status { KithText(status) }
+                Identity(
+                    userId: userId,
+                    name: card?.name ?? name,
+                    nickname: people.nicknames[userId],
+                    pronouns: card?.pronouns,
+                    presence: presence
+                ) { state.copy(userId) }
+                if let card { Chips(state: state, card: card) }
                 if let card { Details(state: state, card: card) }
             }
             .padding(.horizontal, Sizes.gap)
@@ -95,7 +104,6 @@ struct ProfileSheet: View {
                 state.client.changeMembership(change: .startDirect(value: userId))
             })
         }
-        rows.append(ProfileRow(icon: Icons.copy, label: "Copy user ID") { state.copy(userId) })
         if own { return rows }
         let nicknamed = state.people.nicknames[userId] != nil
         rows.append(
@@ -140,15 +148,75 @@ private struct Identity: View {
     let nickname: String?
     let pronouns: String?
     let presence: PresenceInfo?
+    let onCopy: () -> Void
+    @State private var copied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Line(nickname ?? name, style: .title)
             if nickname != nil { Line(name, style: .label) }
-            KithText(userId, style: .label, color: Palette.muted, lines: 2).textSelection(.enabled)
-            if let pronouns { Line(pronouns, style: .label) }
-            if let presence { KithText(presenceLabel(presence), style: .label) }
+            HStack(spacing: Sizes.gap / 2) {
+                KithText(userId, style: .label, color: Palette.muted, lines: 2)
+                Glyph(
+                    copied ? Icons.check : Icons.copy,
+                    size: chipIcon,
+                    color: copied ? Palette.live : Palette.textSecondary
+                )
+            }
+            .padding(.vertical, Sizes.gap)
+            .pressable {
+                onCopy()
+                copied = true
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Copy user ID")
+            .accessibilityValue(copied ? "Copied" : "")
+            if !about.isEmpty { KithText(about, style: .label) }
         }
+    }
+
+    private var about: String {
+        [pronouns, presence.map { presenceLabel($0) }].compactMap(\.self).joined(separator: aboutSeparator)
+    }
+}
+
+private struct Chips: View {
+    let state: AppState
+    let card: UserCard
+
+    var body: some View {
+        let role = card.powerLevel.map { card.customRole ?? roleName($0, nil) }
+        let zone = card.timeZone.flatMap(TimeZone.init(identifier:))
+        if role != nil || zone != nil {
+            HStack(spacing: Sizes.gap) {
+                if let role { Chip(icon: Icons.shieldAccount, label: "Role", value: role) }
+                if let zone {
+                    Chip(
+                        icon: Icons.clock,
+                        label: "Local time",
+                        value: Clock(zone: zone, clock24h: state.preferences.now.clock24h).time(nowMs())
+                    )
+                }
+            }
+        }
+    }
+}
+
+private struct Chip: View {
+    let icon: Icon
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack(spacing: Sizes.gap / 2) {
+            Glyph(icon, size: chipIcon, label: label)
+            Line(value, style: .label)
+        }
+        .padding(.horizontal, Sizes.gap)
+        .padding(.vertical, Sizes.gap / 2)
+        .background(Palette.field, in: Capsule())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -159,15 +227,6 @@ private struct Details: View {
     var body: some View {
         if let roomName = card.roomName {
             Detail(label: state.rooms.view.space != nil ? "Space nickname" : "Room nickname", value: roomName)
-        }
-        if let zone = card.timeZone.flatMap(TimeZone.init(identifier:)) {
-            Detail(
-                label: "Local time",
-                value: Clock(zone: zone, clock24h: state.preferences.now.clock24h).time(nowMs())
-            )
-        }
-        if let level = card.powerLevel {
-            Detail(label: "Role", value: card.customRole ?? roleName(level, nil))
         }
         if let since = card.memberSinceMs {
             Detail(label: "Member since", value: memberSince(since))
