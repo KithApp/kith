@@ -61,6 +61,8 @@ pub fn side_time(time: SharedString) -> AnyElement {
         .pt(px(SIDE_TIME_TOP))
         .text_size(px(SIDE_TIME_SIZE))
         .text_color(rgb(theme::DIM))
+        .invisible()
+        .group_hover(GROUP, |style| style.visible())
         .child(time)
         .into_any_element()
 }

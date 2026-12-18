@@ -6,7 +6,7 @@ use kith_core::{Transfer, TransferCommand, TransferStage};
 
 use crate::{
     avatar::Avatar,
-    chat::{ChatView, Start, side_time, size_label},
+    chat::{ChatView, GROUP, Start, side_time, size_label},
     files, icons,
     settings::Settings,
     theme,
@@ -57,6 +57,7 @@ pub fn render(
     };
     div()
         .id(id)
+        .group(GROUP)
         .flex()
         .w_full()
         .gap(px(AVATAR_GAP))

@@ -90,7 +90,7 @@ use timeline::Row;
 pub use join::change_for;
 pub use media::size_label;
 pub use media_cache::image_format;
-pub use timeline::{Start, format_time, side_time};
+pub use timeline::{GROUP, Start, format_time, side_time};
 
 const CONTEXT: &str = "Chat";
 const OVERDRAW: f32 = 800.0;
