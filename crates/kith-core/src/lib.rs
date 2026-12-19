@@ -162,6 +162,7 @@ pub use link_preview::LinkPreview;
 pub use links::{LinkTarget, parse_link};
 pub use list_change::{Applied, ListChange, ListFollower, ListKind};
 pub use login_methods::{LoginMethods, LoginProvider};
+pub use media::decode_upright;
 pub use media::{MediaDetails, MediaRef, PickedFile, UploadSource, VideoThumbnail};
 pub use media_previews::{
     MediaPreviewCommand, MediaPreviewSettings, MediaPreviews, MediaVisibility, RoomMediaPreviews,
@@ -181,8 +182,8 @@ pub use personal_data::{PersonalData, PersonalDataChoice, personal_data};
 pub use policy::{Policies, PolicyCommand, PolicyKind, PolicyList, PolicyRule};
 pub use polls::{MAX_POLL_ANSWERS, MIN_POLL_ANSWERS, Poll, PollAnswer, PollCommand};
 pub use profile::{
-    AvatarChange, MutualRoom, OwnProfile, Presence, PresenceInfo, ProfileCommand, ProfileEvent,
-    ProfileSupport, UserCard,
+    AvatarChange, Crop, MutualRoom, OwnProfile, PictureSlot, Presence, PresenceInfo,
+    ProfileCommand, ProfileEvent, ProfileSupport, UserCard,
 };
 pub use qr_login::{QrLoginCommand, QrLoginEvent};
 pub use recipients::excluded_sentence;

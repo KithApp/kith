@@ -38,6 +38,8 @@ Join the Matrix space **[#kith:alessiodam.dev](https://matrix.to/#/%23kith%3Aale
 
 Bug reports, ideas and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to start.
 
+Sponsor Kith through [GitHub Sponsors](https://github.com/sponsors/KithApp) or [Ko-fi](https://ko-fi.com/alessiodam).
+
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md). You can use, change and share Kith for any noncommercial purpose. The bundled fonts keep their own licenses, which are in [`assets/fonts`](assets/fonts).

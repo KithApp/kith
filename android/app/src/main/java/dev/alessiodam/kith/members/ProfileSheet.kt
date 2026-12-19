@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -20,7 +21,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.alessiodam.kith.core.MediaRef
 import dev.alessiodam.kith.core.MutualRoom
@@ -35,6 +39,8 @@ import dev.alessiodam.kith.theme.Palette
 import dev.alessiodam.kith.theme.Shapes
 import dev.alessiodam.kith.theme.Sizes
 import dev.alessiodam.kith.ui.Avatar
+import dev.alessiodam.kith.ui.IconButton
+import dev.alessiodam.kith.ui.avatarShape
 import dev.alessiodam.kith.ui.Glyph
 import dev.alessiodam.kith.ui.Line
 import dev.alessiodam.kith.ui.ListRow
@@ -81,24 +87,38 @@ fun ProfileSheet(
     onCopy: () -> Unit,
     onRoom: (String) -> Unit,
     onClosed: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onPicture: ((MediaRef) -> Unit)? = null,
 ) {
-    Sheet(onClosed, glow = Palette.sender(userId)) { sheet ->
+    val banner = card?.banner
+    Sheet(
+        onClosed,
+        glow = Palette.sender(userId),
+        header = banner?.let { { Banner(it, shape = RectangleShape) } },
+    ) { sheet ->
+        val picture = card?.let { it.roomAvatar ?: it.avatar } ?: avatar
         Column(
             Modifier.padding(horizontal = Sizes.Gap),
             verticalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
         ) {
-            val banner = card?.banner
-            Column(verticalArrangement = Arrangement.spacedBy(-BannerOverlap)) {
-                banner?.let { Banner(it) }
+            Column {
                 Row(
-                    Modifier.padding(horizontal = if (banner == null) 0.dp else Sizes.FieldPadding),
+                    (if (banner == null) Modifier else Modifier.pullUp(BannerOverlap)).fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Sizes.FieldPadding),
                     verticalAlignment = if (banner == null) Alignment.Bottom else Alignment.Top,
                 ) {
+                    val open = picture?.takeIf { onPicture != null }
                     Avatar(
                         userId,
-                        card?.let { it.roomAvatar ?: it.avatar } ?: avatar,
+                        picture,
                         Sizes.AvatarCard,
+                        if (open == null) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .clip(avatarShape())
+                                .clickable(onClickLabel = "View picture") { sheet.close { onPicture?.invoke(open) } }
+                        },
                         presence = presenceColor(presence?.presence),
                         around = Palette.Surface,
                     )
@@ -106,9 +126,21 @@ fun ProfileSheet(
                         Text(
                             it,
                             Modifier
+                                .weight(1f, fill = false)
                                 .padding(top = if (banner == null) 0.dp else BannerOverlap + Sizes.Gap)
                                 .background(Palette.Selected, Shapes.Bubble)
                                 .padding(horizontal = Sizes.FieldPadding, vertical = Sizes.Gap),
+                        )
+                    }
+                    onEdit?.let { edit ->
+                        Spacer(Modifier.weight(1f))
+                        IconButton(
+                            Icons.Edit,
+                            "Edit profile",
+                            { sheet.close(edit) },
+                            Modifier
+                                .align(Alignment.Top)
+                                .background(Palette.Selected, CircleShape),
                         )
                     }
                 }
@@ -128,6 +160,13 @@ fun ProfileSheet(
             MenuRow(row.icon, row.label, { leave(row.onClick) }, danger = row.danger)
         }
     }
+}
+
+@Composable
+private fun Modifier.pullUp(by: Dp) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val pixels = by.roundToPx()
+    layout(placeable.width, placeable.height - pixels) { placeable.place(0, -pixels) }
 }
 
 @Composable

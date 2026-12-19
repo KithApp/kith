@@ -101,6 +101,7 @@ fun Sheet(
     scrolls: Boolean = true,
     back: (() -> Unit)? = null,
     glow: Color = Color.Transparent,
+    header: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.(SheetScope) -> Unit,
 ) {
     val closed by rememberUpdatedState(onClosed)
@@ -181,23 +182,31 @@ fun Sheet(
                         .imePadding(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        Modifier
-                            .padding(vertical = Sizes.Gap)
-                            .size(HandleWidth, HandleHeight)
-                            .background(Palette.Dim, Shapes.Small),
-                    )
+                    if (header == null) {
+                        Handle()
+                    }
                     title?.let { text ->
                         SheetTitle(text, back?.let { { sheet.step(it) } })
                     }
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .then(if (scrolls) Modifier.verticalScroll(bodyScroll) else Modifier)
-                            .padding(horizontal = Sizes.Gap)
-                            .padding(bottom = Sizes.Gap),
+                            .then(if (scrolls) Modifier.verticalScroll(bodyScroll) else Modifier),
                     ) {
-                        content(sheet)
+                        header?.let {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                                it()
+                                Handle()
+                            }
+                        }
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Sizes.Gap)
+                                .padding(bottom = Sizes.Gap),
+                        ) {
+                            content(sheet)
+                        }
                     }
                 }
             }
@@ -205,6 +214,14 @@ fun Sheet(
         }
     }
 }
+
+@Composable
+private fun Handle() = Box(
+    Modifier
+        .padding(vertical = Sizes.Gap)
+        .size(HandleWidth, HandleHeight)
+        .background(Palette.Dim, Shapes.Small),
+)
 
 @Composable
 fun SheetTitle(title: String, back: (() -> Unit)? = null) {

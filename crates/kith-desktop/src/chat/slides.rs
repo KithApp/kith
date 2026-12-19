@@ -91,7 +91,7 @@ impl ChatView {
         self.viewer = None;
         match slide.media {
             SlideMedia::Picture { media, size, .. } => {
-                self.open_viewer(media, size, slide.spot, cx);
+                self.open_viewer(media, size, Some(slide.spot), cx);
             }
             SlideMedia::Video(video) => self.play_fullscreen(&video, slide.spot, window, cx),
         }

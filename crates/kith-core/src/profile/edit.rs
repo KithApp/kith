@@ -16,12 +16,14 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::{Error, Event, avatar, media, own_account::OwnAccount};
 
 use super::{
-    AvatarChange, OwnProfile, Presence, ProfileCommand, ProfileEvent, ProfileSupport, fields,
-    known_room, send, servers,
+    AvatarChange, OwnProfile, PictureSlot, Presence, ProfileCommand, ProfileEvent, ProfileSupport,
+    fields, known_room, send, servers,
     status::{Choice, OwnStatus},
 };
 
 const MEMBER_EVENT: &str = "m.room.member";
+const AVATAR_SIDE: u32 = 1024;
+const BANNER_SIDE: u32 = 1800;
 
 pub async fn send_own(
     client: Client,
@@ -84,7 +86,12 @@ pub async fn apply(
     let (client, events) = (account.client.clone(), account.events.clone());
     let changes_footer = matches!(
         command,
-        ProfileCommand::SetName(_) | ProfileCommand::SetAvatar(_)
+        ProfileCommand::SetName(_)
+            | ProfileCommand::SetAvatar(_)
+            | ProfileCommand::SetCropped {
+                slot: PictureSlot::Avatar,
+                ..
+            }
     );
     match run(&client, &spaces, &status, command).await {
         Ok(()) => {
@@ -150,6 +157,20 @@ async fn run(
             .await
             .map_err(failed("remove your pronouns")),
         ProfileCommand::SetBanner(Some(path)) => set_banner(client, path).await,
+        ProfileCommand::SetCropped { slot, path, crop } => {
+            let side = match slot {
+                PictureSlot::Avatar => AVATAR_SIDE,
+                PictureSlot::Banner => BANNER_SIDE,
+            };
+            let url = media::store_cropped(client, &path, crop, side).await?;
+            match slot {
+                PictureSlot::Avatar => account
+                    .set_avatar_url(Some(&url))
+                    .await
+                    .map_err(failed("change your picture")),
+                PictureSlot::Banner => save_banner(client, &url).await,
+            }
+        }
         ProfileCommand::SetBanner(None) => account
             .delete_profile_field(fields::BANNER_UNSTABLE.into())
             .await
@@ -179,6 +200,11 @@ async fn set_banner(client: &Client, path: PathBuf) -> Result<(), Error> {
         });
     }
     let url = media::store_picture(client, &path).await?;
+    save_banner(client, &url).await
+}
+
+async fn save_banner(client: &Client, url: &OwnedMxcUri) -> Result<(), Error> {
+    let action = "set your banner";
     let value = ProfileFieldValue::new(fields::BANNER_UNSTABLE, url.as_str().into())
         .map_err(|error| Error::matrix(action)(&error))?;
     client

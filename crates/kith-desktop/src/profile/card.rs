@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use gpui::{
-    Div, FontWeight, Img, Pixels, Point, SharedString, Stateful, div, linear_color_stop,
-    linear_gradient, prelude::*, px, rgb,
+    App, ClickEvent, Div, FontWeight, Img, Pixels, Point, SharedString, Stateful, Window, div,
+    linear_color_stop, linear_gradient, prelude::*, px, rgb,
 };
 use jiff::{Timestamp, tz::TimeZone};
-use kith_core::{MediaRef, MutualRoom, Role, UserCard};
+use kith_core::{MediaRef, MutualRoom, OwnProfile, Role, UserCard};
 
 use crate::{
     avatar::{Avatar, Avatars},
@@ -21,9 +21,9 @@ use super::{
 };
 
 pub const WIDTH: f32 = 300.0;
-const AVATAR_SIZE: f32 = 72.0;
-const BANNER_OVERLAP: f32 = 28.0;
-const NAME_SIZE: f32 = 18.0;
+pub const AVATAR_SIZE: f32 = 72.0;
+pub const BANNER_OVERLAP: f32 = 28.0;
+pub const NAME_SIZE: f32 = 18.0;
 const GLOW_HEIGHT: f32 = 96.0;
 const GLOW_OPACITY: f32 = 0.35;
 const BUBBLE_PADDING_X: f32 = 12.0;
@@ -37,10 +37,12 @@ const LINE_GAP: f32 = 4.0;
 const LABEL_WIDTH: f32 = 112.0;
 const MAX_LISTED: usize = 4;
 
+pub type AvatarClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
 pub struct CardView {
     pub name: SharedString,
     pub user_id: SharedString,
-    avatar: Avatar,
+    pub avatar: Avatar,
     pub banner: Option<MediaRef>,
     nickname: Option<(&'static str, SharedString)>,
     pronouns: Option<SharedString>,
@@ -76,6 +78,16 @@ impl CardView {
             mutual_servers: None,
             mutual_direct: None,
             mutual_rooms: Vec::new(),
+        }
+    }
+
+    pub fn own(own: &OwnProfile) -> Self {
+        let name = own.name.as_ref().unwrap_or(&own.user_id).clone().into();
+        let avatar = Avatar::new(&own.user_id, own.avatar.clone());
+        Self {
+            banner: own.banner.clone(),
+            pronouns: own.pronouns.clone().map(SharedString::from),
+            ..Self::placeholder(&own.user_id, name, avatar)
         }
     }
 
@@ -145,6 +157,7 @@ pub fn body(
     presence: Option<&PresenceLine>,
     avatars: &Avatars,
     banner: Option<Img>,
+    on_avatar: Option<AvatarClick>,
 ) -> Div {
     let details = [
         view.nickname
@@ -182,7 +195,6 @@ pub fn body(
         .flex()
         .flex_col()
         .gap(px(SECTION_GAP))
-        .w(px(WIDTH))
         .p(px(PADDING))
         .when(has_banner, |this| {
             this.pt(px(banner::HEIGHT - BANNER_OVERLAP))
@@ -212,12 +224,22 @@ pub fn body(
                     }
                 })
                 .gap(px(SECTION_GAP))
-                .child(presence::with_dot(
-                    avatars.render(&view.avatar, AVATAR_SIZE),
-                    AVATAR_SIZE,
-                    presence.map(|line| line.presence),
-                    theme::SURFACE,
-                ))
+                .child(
+                    div()
+                        .id("profile-avatar")
+                        .flex_none()
+                        .when_some(on_avatar, |this, open| {
+                            this.cursor_pointer()
+                                .tooltip(tooltip("View picture"))
+                                .on_click(open)
+                        })
+                        .child(presence::with_dot(
+                            avatars.render(&view.avatar, AVATAR_SIZE),
+                            AVATAR_SIZE,
+                            presence.map(|line| line.presence),
+                            theme::SURFACE,
+                        )),
+                )
                 .children(status.map(|status| {
                     status_bubble(status)
                         .when(has_banner, |this| this.mt(px(BANNER_OVERLAP + ROW_GAP)))

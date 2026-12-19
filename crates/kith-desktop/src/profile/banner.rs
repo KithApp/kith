@@ -9,7 +9,7 @@ use crate::{avatar::cache, ui::picture};
 use super::{ProfileStore, card};
 
 pub const HEIGHT: f32 = card::WIDTH / RATIO;
-const RATIO: f32 = 3.0;
+pub const RATIO: f32 = 3.0;
 const PIXEL_WIDTH: u32 = 900;
 const PIXEL_HEIGHT: u32 = 300;
 

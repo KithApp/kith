@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import dev.alessiodam.kith.chat.DrawnPicture
 import dev.alessiodam.kith.chat.Filling
 import dev.alessiodam.kith.core.MediaRef
@@ -19,13 +20,13 @@ import dev.alessiodam.kith.theme.Shapes
 private const val RATIO = 3f
 
 @Composable
-fun Banner(media: MediaRef, modifier: Modifier = Modifier) {
+fun Banner(media: MediaRef, modifier: Modifier = Modifier, shape: Shape = Shapes.Panel) {
     val pictures = LocalPictures.current
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .aspectRatio(RATIO)
-            .clip(Shapes.Panel)
+            .clip(shape)
             .background(Palette.Field),
     ) {
         val pixels = constraints.maxWidth

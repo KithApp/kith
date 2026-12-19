@@ -1,33 +1,44 @@
 use gpui::{
-    AnyElement, App, AppContext, BorrowAppContext, Context, Entity, SharedString, Subscription,
-    Window, div, prelude::*, px, rgb, rgba,
+    AnyElement, App, AppContext, BorrowAppContext, Context, Div, Entity, Focusable, FontWeight,
+    SharedString, Subscription, Window, div, prelude::*, px, rgb, rgba,
 };
-use kith_core::{AvatarChange, OwnProfile, Presence, ProfileCommand};
+use kith_core::{AvatarChange, OwnProfile, PictureSlot, ProfileCommand};
 
 use crate::{
     avatar::{self, Avatar},
-    files,
+    files, icons,
     input::{Submitted, TextInput},
     theme,
-    ui::{ButtonKind, button, choice, switch},
+    ui::{ButtonKind, button, icon_button, section_label, switch, tooltip},
 };
 
-use super::{ProfileStore, banner, card, presence, time};
+use super::{
+    ProfileStore, banner,
+    card::{self, AVATAR_SIZE, BANNER_OVERLAP, NAME_SIZE},
+    crop::{Cropped, Cropper},
+    time,
+};
 
 const GAP: f32 = 8.0;
 const PADDING: f32 = 16.0;
-const AVATAR_SIZE: f32 = 88.0;
-const DOT_SIZE: f32 = 8.0;
 const FOOTER_HEIGHT: f32 = 32.0;
 const AVATAR_GROUP: &str = "own-avatar";
+const BANNER_GROUP: &str = "own-banner";
+const RING: f32 = 4.0;
+const EDGE: f32 = 6.0;
+const BUBBLE_PADDING_X: f32 = 12.0;
+const BUBBLE_PADDING_Y: f32 = 8.0;
 const SHADE: u32 = 0x000000b3;
+const SETTINGS_MIN_WIDTH: f32 = 280.0;
+const NOT_A_PICTURE: &str = "That file isn't a picture. Choose one like a PNG or JPEG.";
 const UNKNOWN_ZONE: &str = "That time zone isn't known. Use a name like Europe/Rome.";
-const PRESENCE_CHOICES: [(Presence, &str); 4] = [
-    (Presence::Online, "Online"),
-    (Presence::Idle, "Idle"),
-    (Presence::DoNotDisturb, "Do not disturb"),
-    (Presence::Offline, "Invisible"),
-];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Text {
+    Name,
+    Pronouns,
+    Status,
+}
 
 pub struct ProfileEditor {
     name: Entity<TextInput>,
@@ -35,6 +46,8 @@ pub struct ProfileEditor {
     time_zone: Entity<TextInput>,
     status: Entity<TextInput>,
     shows_time: bool,
+    editing: Option<Text>,
+    cropping: Option<(Entity<Cropper>, Subscription)>,
     known: Option<OwnProfile>,
     _subscriptions: Vec<Subscription>,
 }
@@ -68,7 +81,10 @@ impl ProfileEditor {
             .flat_map(|input| {
                 [
                     cx.observe(input, |_, _, cx| cx.notify()),
-                    cx.subscribe(input, |this, _, _: &Submitted, cx| this.save(cx)),
+                    cx.subscribe(input, |this, _, _: &Submitted, cx| {
+                        this.editing = None;
+                        this.save(cx);
+                    }),
                 ]
             })
             .collect();
@@ -78,6 +94,8 @@ impl ProfileEditor {
             time_zone,
             status,
             shows_time: false,
+            editing: None,
+            cropping: None,
             known: None,
             _subscriptions: subscriptions,
         }
@@ -159,10 +177,114 @@ impl ProfileEditor {
         }
     }
 
-    fn pick_avatar(cx: &mut Context<Self>) {
-        files::pick_one("Choose", cx, |_, path, cx| {
-            Self::send(ProfileCommand::SetAvatar(AvatarChange::Set(path)), cx)
+    fn input(&self, text: Text) -> &Entity<TextInput> {
+        match text {
+            Text::Name => &self.name,
+            Text::Pronouns => &self.pronouns,
+            Text::Status => &self.status,
+        }
+    }
+
+    fn edit(&mut self, text: Text, window: &mut Window, cx: &mut Context<Self>) {
+        self.editing = Some(text);
+        self.input(text).focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    fn render_text(
+        &self,
+        text: Text,
+        id: &'static str,
+        empty: &'static str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let input = self.input(text);
+        if self.editing == Some(text) {
+            return div().w_full().child(input.clone()).into_any_element();
+        }
+        let value = input.read(cx).text().trim().to_owned();
+        div()
+            .id(id)
+            .max_w_full()
+            .px(px(EDGE))
+            .rounded(px(theme::SMALL_RADIUS))
+            .truncate()
+            .cursor_pointer()
+            .tab_index(0)
+            .hover(|style| style.bg(rgb(theme::SELECTED)))
+            .focus_visible(|style| style.bg(rgb(theme::SELECTED)))
+            .tooltip(tooltip("Edit"))
+            .map(|this| {
+                if value.is_empty() {
+                    this.text_color(rgb(theme::MUTED)).child(empty)
+                } else {
+                    this.child(value)
+                }
+            })
+            .on_click(cx.listener(move |this, _, window, cx| this.edit(text, window, cx)))
+            .into_any_element()
+    }
+
+    fn pick(slot: PictureSlot, cx: &mut Context<Self>) {
+        files::pick_one("Choose", cx, move |this, path, cx| {
+            let cropper = cx.new(|cx| Cropper::new(slot, path, cx));
+            let subscription = cx.subscribe(&cropper, |this, _, event: &Cropped, cx| {
+                match event {
+                    Cropped::Done(slot, path, crop) => {
+                        let (slot, path, crop) = (*slot, path.clone(), *crop);
+                        Self::send(ProfileCommand::SetCropped { slot, path, crop }, cx);
+                    }
+                    Cropped::Failed => {
+                        cx.update_global::<ProfileStore, _>(|store, _| {
+                            store.status = Some(NOT_A_PICTURE.into());
+                        });
+                    }
+                    Cropped::Cancelled => {}
+                }
+                this.cropping = None;
+                cx.notify();
+            });
+            this.cropping = Some((cropper, subscription));
+            cx.notify();
         });
+    }
+
+    fn remove_badge(
+        id: &'static str,
+        label: &'static str,
+        group: &'static str,
+        command: fn() -> ProfileCommand,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        icon_button(id, icons::DELETE, label)
+            .absolute()
+            .top(px(EDGE))
+            .right(px(EDGE))
+            .bg(rgb(theme::SELECTED))
+            .tab_index(0)
+            .invisible()
+            .group_hover(group, |style| style.visible())
+            .focus_visible(|style| style.visible())
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.stop_propagation();
+                Self::send(command(), cx);
+            }))
+            .into_any_element()
+    }
+
+    fn shade(text: &'static str, group: &'static str, radius: f32) -> Div {
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(radius))
+            .bg(rgba(SHADE))
+            .text_color(rgb(theme::TEXT_BRIGHT))
+            .invisible()
+            .group_hover(group, |style| style.visible())
+            .child(text)
     }
 
     fn render_avatar(own: &OwnProfile, editable: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -171,82 +293,78 @@ impl ProfileEditor {
             .global::<ProfileStore>()
             .avatars
             .render(&avatar, AVATAR_SIZE);
-        let removable = editable && own.avatar.is_some();
+        let radius = avatar::radius(AVATAR_SIZE);
         div()
-            .flex()
-            .flex_col()
+            .id("change-avatar")
+            .group(AVATAR_GROUP)
+            .relative()
             .flex_none()
-            .items_center()
-            .gap(px(GAP))
-            .child(
-                div()
-                    .id("change-avatar")
-                    .group(AVATAR_GROUP)
-                    .relative()
-                    .child(picture)
-                    .when(editable, |this| {
-                        this.cursor_pointer()
-                            .on_click(cx.listener(|_, _, _, cx| Self::pick_avatar(cx)))
-                            .child(
-                                div()
-                                    .absolute()
-                                    .inset_0()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .rounded(px(avatar::radius(AVATAR_SIZE)))
-                                    .bg(rgba(SHADE))
-                                    .text_color(rgb(theme::TEXT_BRIGHT))
-                                    .invisible()
-                                    .group_hover(AVATAR_GROUP, |style| style.visible())
-                                    .child("Change"),
-                            )
-                    }),
-            )
-            .when(removable, |this| {
-                this.child(
-                    div()
-                        .id("remove-avatar")
-                        .text_size(px(theme::SMALL_TEXT_SIZE))
-                        .text_color(rgb(theme::MUTED))
-                        .cursor_pointer()
-                        .hover(|style| style.text_color(rgb(theme::ERROR)))
-                        .on_click(cx.listener(|_, _, _, cx| {
-                            Self::send(ProfileCommand::SetAvatar(AvatarChange::Remove), cx)
-                        }))
-                        .child("Remove"),
-                )
+            .p(px(RING))
+            .rounded(px(radius + RING))
+            .bg(rgb(theme::SURFACE))
+            .child(picture)
+            .when(editable, |this| {
+                this.cursor_pointer()
+                    .tab_index(0)
+                    .tooltip(tooltip("Change picture"))
+                    .on_click(cx.listener(|_, _, _, cx| Self::pick(PictureSlot::Avatar, cx)))
+                    .child(div().absolute().inset(px(RING)).child(Self::shade(
+                        "Change",
+                        AVATAR_GROUP,
+                        radius,
+                    )))
+                    .when(own.avatar.is_some(), |this| {
+                        this.child(Self::remove_badge(
+                            "remove-avatar",
+                            "Remove picture",
+                            AVATAR_GROUP,
+                            || ProfileCommand::SetAvatar(AvatarChange::Remove),
+                            cx,
+                        ))
+                    })
             })
             .into_any_element()
     }
 
-    fn pick_banner(cx: &mut Context<Self>) {
-        files::pick_one("Choose", cx, |_, path, cx| {
-            Self::send(ProfileCommand::SetBanner(Some(path)), cx)
-        });
+    fn render_banner(own: &OwnProfile, editable: bool, cx: &mut Context<Self>) -> AnyElement {
+        let picture = own
+            .banner
+            .as_ref()
+            .and_then(|media| cx.global::<ProfileStore>().banners.render(media));
+        div()
+            .id("change-banner")
+            .group(BANNER_GROUP)
+            .relative()
+            .w_full()
+            .aspect_ratio(banner::RATIO)
+            .rounded_t(px(theme::PANEL_RADIUS))
+            .bg(rgb(theme::sender_color(&own.user_id)))
+            .children(picture.map(|picture| picture.size_full().rounded_t(px(theme::PANEL_RADIUS))))
+            .when(editable, |this| {
+                let label = if own.banner.is_some() {
+                    "Change banner"
+                } else {
+                    "Add banner"
+                };
+                this.cursor_pointer()
+                    .tab_index(0)
+                    .tooltip(tooltip(label))
+                    .on_click(cx.listener(|_, _, _, cx| Self::pick(PictureSlot::Banner, cx)))
+                    .child(Self::shade(label, BANNER_GROUP, 0.0).rounded_t(px(theme::PANEL_RADIUS)))
+                    .when(own.banner.is_some(), |this| {
+                        this.child(Self::remove_badge(
+                            "remove-banner",
+                            "Remove banner",
+                            BANNER_GROUP,
+                            || ProfileCommand::SetBanner(None),
+                            cx,
+                        ))
+                    })
+            })
+            .into_any_element()
     }
 
-    fn render_banner(own: &OwnProfile, cx: &mut Context<Self>) -> AnyElement {
-        let preview = own.banner.as_ref().map(|media| {
-            let picture = cx.global::<ProfileStore>().banners.render(media);
-            div()
-                .relative()
-                .flex_none()
-                .w(px(card::WIDTH))
-                .h(px(banner::HEIGHT))
-                .rounded(px(theme::RADIUS))
-                .bg(rgb(theme::FIELD))
-                .children(picture.map(|picture| picture.rounded(px(theme::RADIUS))))
-        });
-        let change = if preview.is_some() { "Change" } else { "Add" };
-        let remove = preview.is_some().then(|| {
-            button("remove-banner", "Remove", ButtonKind::Quiet)
-                .tab_index(0)
-                .focus_visible(|style| style.underline())
-                .on_click(cx.listener(|_, _, _, cx| {
-                    Self::send(ProfileCommand::SetBanner(None), cx);
-                }))
-        });
+    fn render_time(&self, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()
             .flex_col()
@@ -255,84 +373,23 @@ impl ProfileEditor {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(GAP))
+                    .gap(px(GAP * 2.0))
+                    .min_h(px(FOOTER_HEIGHT))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child("Banner")
-                            .child(hint("A wide picture at the top of your profile.")),
+                            .child("Show my local time")
+                            .child(hint("People see what time it is for you.")),
                     )
-                    .children(remove)
-                    .child(
-                        button("change-banner", change, ButtonKind::Plain)
-                            .tab_index(0)
-                            .focus_visible(|style| style.underline())
-                            .on_click(cx.listener(|_, _, _, cx| Self::pick_banner(cx))),
-                    ),
+                    .child(switch("show-time", self.shows_time).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.shows_time = !this.shows_time;
+                            cx.notify();
+                        },
+                    ))),
             )
-            .children(preview)
-            .into_any_element()
-    }
-
-    fn render_presence(&self, chosen: Presence, cx: &mut Context<Self>) -> AnyElement {
-        let choices: Vec<AnyElement> = PRESENCE_CHOICES
-            .iter()
-            .map(|(presence, label)| {
-                let presence = *presence;
-                let color = presence::color(presence).unwrap_or(theme::DIM);
-                choice(*label, *label, presence == chosen)
-                    .flex_row_reverse()
-                    .gap(px(GAP))
-                    .child(
-                        div()
-                            .flex_none()
-                            .size(px(DOT_SIZE))
-                            .rounded_full()
-                            .bg(rgb(color)),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let status = this.known.as_ref().and_then(|own| own.status.clone());
-                        let status = status.map(|status| status.to_string());
-                        Self::send(ProfileCommand::SetPresence { presence, status }, cx);
-                    }))
-                    .into_any_element()
-            })
-            .collect();
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(GAP))
-            .child(div().flex().flex_wrap().gap(px(GAP)).children(choices))
-            .when(chosen == Presence::Offline, |this| {
-                this.child(hint("You look offline to everyone else."))
-            })
-            .child(self.status.clone())
-            .into_any_element()
-    }
-
-    fn render_time(&self, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(GAP * 2.0))
-            .min_h(px(FOOTER_HEIGHT))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child("Show my local time")
-                    .child(hint("People see what time it is for you.")),
-            )
-            .when(self.shows_time, |this| {
-                this.child(div().flex_1().min_w_0().child(self.time_zone.clone()))
-            })
-            .child(
-                switch("show-time", self.shows_time).on_click(cx.listener(|this, _, _, cx| {
-                    this.shows_time = !this.shows_time;
-                    cx.notify();
-                })),
-            )
+            .when(self.shows_time, |this| this.child(self.time_zone.clone()))
             .into_any_element()
     }
 
@@ -394,72 +451,129 @@ fn hint(text: &'static str) -> AnyElement {
         .into_any_element()
 }
 
-fn line() -> AnyElement {
-    div().h(px(1.0)).bg(rgb(theme::LINE)).into_any_element()
-}
-
 impl Render for ProfileEditor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(text) = self.editing
+            && !self.input(text).focus_handle(cx).is_focused(window)
+        {
+            self.editing = None;
+        }
         let store = cx.global::<ProfileStore>();
         let (support, status) = (store.support, store.status.clone());
         let Some(own) = store.own.clone() else {
             return hint("Loading your profile.");
         };
-        let fields = div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .gap(px(GAP))
-            .map(|this| {
-                if support.display_name {
-                    this.child(self.name.clone())
-                } else {
-                    this.child(own.name.clone().map(SharedString::from).unwrap_or_default())
-                }
-            })
-            .when(support.pronouns, |this| this.child(self.pronouns.clone()))
-            .child(
-                div()
-                    .truncate()
-                    .text_size(px(theme::SMALL_TEXT_SIZE))
-                    .text_color(rgb(theme::MUTED))
-                    .child(SharedString::from(own.user_id.clone())),
-            );
-        let banner = support.banner.then(|| Self::render_banner(&own, cx));
-        let presence = support
-            .presence
-            .then(|| self.render_presence(own.presence, cx));
+        let name = if support.display_name {
+            self.render_text(Text::Name, "edit-name", "Add a display name", cx)
+        } else {
+            div()
+                .child(own.name.clone().map(SharedString::from).unwrap_or_default())
+                .into_any_element()
+        };
+        let pronouns = support
+            .pronouns
+            .then(|| self.render_text(Text::Pronouns, "edit-pronouns", "Add pronouns", cx));
+        let bubble = support.presence.then(|| {
+            div()
+                .min_w_0()
+                .mt(px(BANNER_OVERLAP + GAP))
+                .px(px(BUBBLE_PADDING_X - EDGE))
+                .py(px(BUBBLE_PADDING_Y))
+                .rounded(px(theme::PANEL_RADIUS))
+                .rounded_bl(px(theme::SMALL_RADIUS))
+                .bg(rgb(theme::FIELD))
+                .child(self.render_text(Text::Status, "edit-status", "What are you up to?", cx))
+        });
         let time = support.time_zone.then(|| self.render_time(cx));
-        div()
+        let labelled = |label: &'static str, section: AnyElement| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(GAP))
+                .child(section_label().child(label))
+                .child(section)
+                .into_any_element()
+        };
+        let sections = [
+            time.map(|time| labelled("Local time", time)),
+            self.render_footer(status, cx),
+        ];
+        let card = div()
             .flex()
             .flex_col()
-            .gap(px(PADDING))
-            .p(px(PADDING))
+            .w(px(card::WIDTH))
             .rounded(px(theme::PANEL_RADIUS))
             .bg(rgb(theme::SURFACE))
+            .child(Self::render_banner(&own, support.banner, cx))
             .child(
                 div()
                     .flex()
-                    .items_start()
+                    .flex_col()
                     .gap(px(PADDING))
-                    .child(Self::render_avatar(&own, support.avatar, cx))
-                    .child(fields),
+                    .p(px(PADDING))
+                    .mt(px(-BANNER_OVERLAP))
+                    .child(
+                        div()
+                            .flex()
+                            .items_start()
+                            .gap(px(GAP))
+                            .child(Self::render_avatar(&own, support.avatar, cx))
+                            .children(bubble),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_start()
+                            .gap(px(GAP / 2.0))
+                            .ml(px(-EDGE))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .text_size(px(NAME_SIZE))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_BRIGHT))
+                                    .child(name),
+                            )
+                            .children(pronouns.map(|pronouns| {
+                                div()
+                                    .w_full()
+                                    .text_color(rgb(theme::TEXT_SECONDARY))
+                                    .child(pronouns)
+                            }))
+                            .child(
+                                div()
+                                    .px(px(EDGE))
+                                    .truncate()
+                                    .text_size(px(theme::SMALL_TEXT_SIZE))
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(SharedString::from(own.user_id.clone())),
+                            ),
+                    ),
+            );
+        div()
+            .flex()
+            .flex_wrap()
+            .items_start()
+            .gap(px(PADDING * 2.0))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(GAP))
+                    .child(card)
+                    .child(hint("Click anything on your profile to change it.")),
             )
-            .children(banner.map(|banner| [line(), banner]).into_iter().flatten())
-            .children(
-                presence
-                    .map(|presence| [line(), presence])
-                    .into_iter()
-                    .flatten(),
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w(px(SETTINGS_MIN_WIDTH))
+                    .gap(px(PADDING * 1.5))
+                    .children(sections.into_iter().flatten()),
             )
-            .children(time.map(|time| [line(), time]).into_iter().flatten())
-            .children(
-                self.render_footer(status, cx)
-                    .map(|footer| [line(), footer])
-                    .into_iter()
-                    .flatten(),
-            )
+            .children(self.cropping.as_ref().map(|(cropper, _)| cropper.clone()))
             .into_any_element()
     }
 }

@@ -9,6 +9,22 @@ choice! {
 }
 
 record! {
+    in Crop {
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    }
+}
+
+choice! {
+    in PictureSlot {
+        Avatar,
+        Banner,
+    }
+}
+
+record! {
     out OwnProfile {
         user_id: String,
         name: Option<String>,
@@ -49,6 +65,7 @@ choice! {
         SetTimeZone(value: Option<String>),
         SetPronouns(value: Option<String>),
         SetBanner(value: Option<String>),
+        SetCropped { slot: PictureSlot, path: String, crop: Crop },
         SetPresence { presence: Presence, status: Option<String> },
         SetServerProfile { space_id: String, name: Option<String>, avatar: AvatarChange },
     }

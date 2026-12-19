@@ -21,7 +21,7 @@ use matrix_sdk::{
 use matrix_sdk_ui::timeline::{AttachmentConfig, AttachmentSource, Timeline};
 
 use crate::{
-    Error, PersonalDataChoice, albums::AlbumMark, personal_data, svg, timeline::UPLOAD_ACTION,
+    Crop, Error, PersonalDataChoice, albums::AlbumMark, personal_data, svg, timeline::UPLOAD_ACTION,
 };
 
 const THUMBNAIL_WIDTH: u32 = 800;
@@ -235,6 +235,60 @@ pub(crate) async fn store_picture(client: &Client, path: &Path) -> Result<OwnedM
     Ok(stored.url)
 }
 
+pub(crate) async fn store_cropped(
+    client: &Client,
+    path: &Path,
+    crop: Crop,
+    side: u32,
+) -> Result<OwnedMxcUri, Error> {
+    let action = "upload the picture";
+    let bytes = tokio::fs::read(path).await.map_err(Error::Storage)?;
+    let png = tokio::task::spawn_blocking(move || cropped_png(&bytes, crop, side))
+        .await
+        .map_err(|error| Error::text(action, error))?
+        .ok_or(Error::Refused {
+            action,
+            reason: "That file isn't a picture. Choose one like a PNG or JPEG.",
+        })?;
+    Ok(store(client, &mime::IMAGE_PNG, png, action).await?.url)
+}
+
+pub fn decode_upright(bytes: &[u8]) -> Option<image::DynamicImage> {
+    if crate::heic::is_heic(bytes) {
+        return crate::heic::decode_heic(bytes);
+    }
+    let mut decoder = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_decoder()
+        .ok()?;
+    let orientation = image::ImageDecoder::orientation(&mut decoder).ok();
+    let mut image = image::DynamicImage::from_decoder(decoder).ok()?;
+    if let Some(orientation) = orientation {
+        image.apply_orientation(orientation);
+    }
+    Some(image)
+}
+
+fn cropped_png(bytes: &[u8], crop: Crop, side: u32) -> Option<Vec<u8>> {
+    let image = decode_upright(bytes)?;
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let part = |start: f32, length: f32, total: f32| {
+        let length = (length.clamp(0.0, 1.0) * total).max(1.0);
+        let start = (start.clamp(0.0, 1.0) * total).min(total - length);
+        (start as u32, length as u32)
+    };
+    let (x, cut_width) = part(crop.x, crop.width, width);
+    let (y, cut_height) = part(crop.y, crop.height, height);
+    let mut cut = image.crop_imm(x, y, cut_width, cut_height);
+    if cut.width() > side || cut.height() > side {
+        cut = cut.resize(side, side, image::imageops::FilterType::Lanczos3);
+    }
+    let mut png = std::io::Cursor::new(Vec::new());
+    cut.write_to(&mut png, image::ImageFormat::Png).ok()?;
+    Some(png.into_inner())
+}
+
 pub(crate) async fn upload(
     timeline: &Timeline,
     PickedFile { source, details }: PickedFile,
@@ -369,6 +423,35 @@ pub(crate) fn mime_type(path: &Path) -> mime::Mime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_crop_cuts_the_chosen_part_and_stays_inside_the_picture() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(400, 200)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let size = |crop, side| {
+            let bytes = cropped_png(png.get_ref(), crop, side).unwrap();
+            let image = image::load_from_memory(&bytes).unwrap();
+            (image.width(), image.height())
+        };
+        let half = Crop {
+            x: 0.5,
+            y: 0.0,
+            width: 0.5,
+            height: 1.0,
+        };
+        assert_eq!(size(half, 1024), (200, 200));
+        let outside = Crop {
+            x: 0.9,
+            y: 0.9,
+            width: 0.5,
+            height: 0.5,
+        };
+        assert_eq!(size(outside, 1024), (200, 100));
+        assert_eq!(size(half, 100), (100, 100));
+        assert!(cropped_png(b"not a picture", half, 100).is_none());
+    }
 
     #[test]
     fn extensions_map_to_mime_types_case_insensitively() {

@@ -18,6 +18,7 @@ struct Sheet<Content: View>: View {
     var scrolls = true
     var onBack: (() -> Void)?
     var glow: Color?
+    var header: AnyView?
     let onClosed: () -> Void
     @ViewBuilder let content: (SheetScope) -> Content
 
@@ -26,6 +27,7 @@ struct Sheet<Content: View>: View {
         scrolls: Bool = true,
         onBack: (() -> Void)? = nil,
         glow: Color? = nil,
+        header: AnyView? = nil,
         onClosed: @escaping () -> Void,
         @ViewBuilder content: @escaping (SheetScope) -> Content
     ) {
@@ -33,13 +35,22 @@ struct Sheet<Content: View>: View {
         self.scrolls = scrolls
         self.onBack = onBack
         self.glow = glow
+        self.header = header
         self.onClosed = onClosed
         self.content = content
     }
 
     var body: some View {
         Portal {
-            SheetBody(title: title, scrolls: scrolls, onBack: onBack, glow: glow, onClosed: onClosed, content: content)
+            SheetBody(
+                title: title,
+                scrolls: scrolls,
+                onBack: onBack,
+                glow: glow,
+                header: header,
+                onClosed: onClosed,
+                content: content
+            )
         }
     }
 }
@@ -49,6 +60,7 @@ private struct SheetBody<Content: View>: View {
     let scrolls: Bool
     let onBack: (() -> Void)?
     let glow: Color?
+    let header: AnyView?
     let onClosed: () -> Void
     @ViewBuilder let content: (SheetScope) -> Content
     @State private var scope = SheetScope()
@@ -85,10 +97,7 @@ private struct SheetBody<Content: View>: View {
 
     private var panel: some View {
         VStack(spacing: 0) {
-            Shapes.small
-                .fill(Palette.dim)
-                .frame(width: handle.width, height: handle.height)
-                .padding(.vertical, Sizes.gap)
+            if header == nil { grip }
             if let title {
                 HStack(spacing: 0) {
                     if let onBack {
@@ -159,11 +168,23 @@ private struct SheetBody<Content: View>: View {
         )
     }
 
+    private var grip: some View {
+        Shapes.small
+            .fill(Palette.dim)
+            .frame(width: handle.width, height: handle.height)
+            .padding(.vertical, Sizes.gap)
+    }
+
     private var inner: some View {
-        VStack(alignment: .leading, spacing: 0) { content(scope) }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Sizes.gap)
-            .padding(.bottom, Sizes.gap)
+        VStack(spacing: 0) {
+            if let header {
+                header.overlay(alignment: .top) { grip }
+            }
+            VStack(alignment: .leading, spacing: 0) { content(scope) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Sizes.gap)
+                .padding(.bottom, Sizes.gap)
+        }
     }
 
     private func leave(_ act: @escaping () -> Void) {

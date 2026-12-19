@@ -54,7 +54,14 @@ pub fn render_overlay(avatars: &Avatars, cx: &mut Context<ChatView>) -> Option<A
             .banner
             .as_ref()
             .and_then(|banner| store.banners.render(banner)),
-    );
+        card.view.avatar.media().cloned().map(|media| {
+            Box::new(cx.listener(move |this, _, _, cx| {
+                this.close_profile(cx);
+                this.open_viewer(media.clone(), None, None, cx);
+            })) as card::AvatarClick
+        }),
+    )
+    .w(px(card::WIDTH));
     let shared = shared_rooms::render(&card.view.mutual_rooms.clone(), avatars, cx);
     let footer = match nickname::render(cx) {
         Some(field) => field,

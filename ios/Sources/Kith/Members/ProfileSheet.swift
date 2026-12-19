@@ -11,6 +11,90 @@ private let chipIcon: CGFloat = 16
 private let aboutSeparator = " · "
 private let mutualHeight: CGFloat = 220
 
+@MainActor
+func profileBanner(state: AppState, userId: String) -> MediaRef? {
+    state.people.card.flatMap { $0.userId == userId ? $0.banner : nil }
+        ?? state.people.own.flatMap { $0.userId == userId ? $0.banner : nil }
+}
+
+extension AppState {
+    func showPicture(_ media: MediaRef, name: String) {
+        let image = CoreImage(
+            media: media,
+            name: name,
+            width: nil,
+            height: nil,
+            size: nil,
+            animated: false,
+            blurhash: nil,
+            caption: nil,
+            sticker: false
+        )
+        show(.viewer([.picture(image)], at: 0, PictureSpot()))
+    }
+}
+
+struct ProfileCard: View {
+    let state: AppState
+    let userId: String
+    let name: String
+    let avatar: MediaRef?
+    var showsStatus = true
+    var onEdit: (() -> Void)?
+    var onPicture: ((MediaRef) -> Void)?
+
+    var body: some View {
+        let people = state.people
+        let card = people.card.flatMap { $0.userId == userId ? $0 : nil }
+        let own = people.own.flatMap { $0.userId == userId ? $0 : nil }
+        let presence = people.presence[userId]
+            ?? own.map { PresenceInfo(presence: $0.presence, lastActiveMs: nil, status: $0.status) }
+        let banner = profileBanner(state: state, userId: userId)
+        let picture = card.flatMap { $0.roomAvatar ?? $0.avatar } ?? own?.avatar ?? avatar
+        VStack(alignment: .leading, spacing: Sizes.fieldPadding) {
+            HStack(alignment: banner == nil ? .bottom : .top, spacing: Sizes.fieldPadding) {
+                let shown = Avatar(
+                    userId,
+                    picture,
+                    size: Sizes.avatarCard,
+                    presence: presenceColor(presence?.presence),
+                    around: Palette.surface
+                )
+                if let picture, let onPicture {
+                    Button { onPicture(picture) } label: { shown }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("View picture")
+                } else {
+                    shown
+                }
+                if showsStatus, let status = presence?.status {
+                    KithText(status)
+                        .padding(.horizontal, Sizes.fieldPadding)
+                        .padding(.vertical, Sizes.gap)
+                        .background(Palette.selected, in: Shapes.bubble)
+                        .padding(.top, banner == nil ? 0 : bannerOverlap + Sizes.gap)
+                }
+                if let onEdit {
+                    Spacer(minLength: 0)
+                    IconButton(Icons.edit, "Edit profile", onClick: onEdit)
+                        .background(Palette.selected, in: Circle())
+                }
+            }
+            .padding(.top, banner == nil ? 0 : -bannerOverlap)
+            Identity(
+                userId: userId,
+                name: card?.name ?? own?.name ?? name,
+                nickname: people.nicknames[userId],
+                pronouns: card?.pronouns ?? own?.pronouns,
+                presence: presence
+            ) { state.copy(userId) }
+            if let card { Chips(state: state, card: card) }
+            if let card { Details(state: state, card: card) }
+        }
+        .padding(.horizontal, Sizes.gap)
+    }
+}
+
 struct ProfileRow {
     let icon: Icon
     let label: String
@@ -32,6 +116,7 @@ struct ProfileSheet: View {
             title: naming ? "Nickname for \(name)" : nil,
             onBack: naming ? { naming = false } : nil,
             glow: naming ? nil : Palette.sender(userId),
+            header: banner.map { AnyView(Banner(media: $0, rounded: false)) },
             onClosed: onClosed
         ) { sheet in
             if naming {
@@ -42,45 +127,22 @@ struct ProfileSheet: View {
         }
     }
 
+    private var banner: MediaRef? {
+        naming ? nil : profileBanner(state: state, userId: userId)
+    }
+
     private func profile(_ sheet: SheetScope) -> some View {
-        let people = state.people
-        let card = people.card.flatMap { $0.userId == userId ? $0 : nil }
-        let presence = people.presence[userId]
+        let card = state.people.card.flatMap { $0.userId == userId ? $0 : nil }
+        let own = userId == state.people.userId
         return Group {
-            VStack(alignment: .leading, spacing: Sizes.fieldPadding) {
-                VStack(alignment: .leading, spacing: -bannerOverlap) {
-                    if let banner = card?.banner {
-                        Banner(media: banner)
-                    }
-                    HStack(alignment: card?.banner == nil ? .bottom : .top, spacing: Sizes.fieldPadding) {
-                        Avatar(
-                            userId,
-                            card.flatMap { $0.roomAvatar ?? $0.avatar } ?? avatar,
-                            size: Sizes.avatarCard,
-                            presence: presenceColor(presence?.presence),
-                            around: Palette.surface
-                        )
-                        if let status = presence?.status {
-                            KithText(status)
-                                .padding(.horizontal, Sizes.fieldPadding)
-                                .padding(.vertical, Sizes.gap)
-                                .background(Palette.selected, in: Shapes.bubble)
-                                .padding(.top, card?.banner == nil ? 0 : bannerOverlap + Sizes.gap)
-                        }
-                    }
-                    .padding(.horizontal, card?.banner == nil ? 0 : Sizes.fieldPadding)
-                }
-                Identity(
-                    userId: userId,
-                    name: card?.name ?? name,
-                    nickname: people.nicknames[userId],
-                    pronouns: card?.pronouns,
-                    presence: presence
-                ) { state.copy(userId) }
-                if let card { Chips(state: state, card: card) }
-                if let card { Details(state: state, card: card) }
-            }
-            .padding(.horizontal, Sizes.gap)
+            ProfileCard(
+                state: state,
+                userId: userId,
+                name: name,
+                avatar: avatar,
+                onEdit: own ? { sheet.close { state.openSettings(.profile) } } : nil,
+                onPicture: { media in sheet.close { state.showPicture(media, name: name) } }
+            )
             if let rooms = card?.mutualRooms, !rooms.isEmpty {
                 MutualRooms(rooms: rooms) { id in sheet.close { state.openWhenJoined(id) } }
             }

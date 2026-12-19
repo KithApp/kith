@@ -1,5 +1,6 @@
 mod banner;
-mod card;
+pub mod card;
+mod crop;
 mod editor;
 mod nickname;
 mod overlay;
@@ -105,6 +106,10 @@ impl ProfileStore {
 
     pub fn own(&self) -> Option<&OwnProfile> {
         self.own.as_ref()
+    }
+
+    pub fn banner(&self, media: &kith_core::MediaRef) -> Option<gpui::Img> {
+        self.banners.render(media)
     }
 
     pub fn avatars(&self) -> &Avatars {

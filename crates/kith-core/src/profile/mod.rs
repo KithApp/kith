@@ -86,6 +86,20 @@ pub enum AvatarChange {
     Remove,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crop {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PictureSlot {
+    Avatar,
+    Banner,
+}
+
 #[derive(Debug)]
 pub enum ProfileCommand {
     LoadCard {
@@ -101,6 +115,11 @@ pub enum ProfileCommand {
     SetTimeZone(Option<String>),
     SetPronouns(Option<String>),
     SetBanner(Option<PathBuf>),
+    SetCropped {
+        slot: PictureSlot,
+        path: PathBuf,
+        crop: Crop,
+    },
     SetPresence {
         presence: Presence,
         status: Option<String>,

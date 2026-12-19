@@ -18,8 +18,16 @@ private func meaning(_ presence: Presence) -> String? {
 }
 
 private let pictureSize: CGFloat = 88
-private let badgeIcon: CGFloat = 16
-private let dotSize: CGFloat = 10
+private let bannerOverlap: CGFloat = 40
+private let bannerRatio: CGFloat = 3
+
+private struct Picked: Identifiable {
+    let slot: PictureSlot
+    let path: String
+    var id: String { path }
+}
+
+private enum Editing { case name, pronouns, status }
 
 struct ProfilePage: View {
     let state: AppState
@@ -51,6 +59,8 @@ private struct ProfileForm: View {
     @State private var showsTime: Bool
     @State private var picking = false
     @State private var pickingBanner = false
+    @State private var cropping: Picked?
+    @State private var editing: Editing?
 
     init(state: AppState, own: OwnProfile, support: ProfileSupport?) {
         self.state = state
@@ -65,15 +75,7 @@ private struct ProfileForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Sizes.padding) {
-            identity
-            if support?.banner == true {
-                Separator()
-                banner
-            }
-            if support?.presence == true {
-                Separator()
-                presence
-            }
+            card
             if support?.timeZone == true {
                 Separator()
                 time
@@ -83,8 +85,6 @@ private struct ProfileForm: View {
                 footer
             }
         }
-        .padding(Sizes.padding)
-        .background(Palette.surface, in: Shapes.panel)
         .onChange(of: own.name) { old, now in if name.trimmed == old ?? "" { name = now ?? "" } }
         .onChange(of: own.pronouns) { old, now in if pronouns.trimmed == old ?? "" { pronouns = now ?? "" } }
         .onChange(of: own.status) { old, now in if status.trimmed == old ?? "" { status = now ?? "" } }
@@ -93,72 +93,114 @@ private struct ProfileForm: View {
             showsTime = now != nil
             if let now { zone = now }
         }
-        .picturePicker($picking, toasts: state.toasts) { send(.setAvatar(value: .set(value: $0))) }
-    }
-
-    private var identity: some View {
-        HStack(alignment: .top, spacing: Sizes.padding) {
-            VStack(spacing: 0) {
-                let picture = Avatar(own.userId, own.avatar, size: pictureSize, around: Palette.surface)
-                if support?.avatar == false {
-                    picture
-                } else {
-                    Button { picking = true } label: {
-                        picture.overlay(alignment: .bottomTrailing) {
-                            Glyph(Icons.edit, size: badgeIcon, color: Palette.text)
-                                .padding(Sizes.gap / 2)
-                                .background(Palette.selected, in: Shapes.small)
-                                .padding(Sizes.gap / 2)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Change picture")
-                    if own.avatar != nil {
-                        TextLink("Remove") { send(.setAvatar(value: .remove)) }
-                    }
+        .picturePicker($picking, toasts: state.toasts) { cropping = Picked(slot: .avatar, path: $0) }
+        .fullScreenCover(item: $cropping) { picked in
+            Cropper(slot: picked.slot, path: picked.path) { crop in
+                cropping = nil
+                if let crop {
+                    send(.setCropped(slot: picked.slot, path: picked.path, crop: crop))
                 }
-            }
-            VStack(alignment: .leading, spacing: Sizes.gap) {
-                if support?.displayName == false {
-                    KithText(own.name ?? own.userId, style: .title)
-                } else {
-                    Field(text: $name, "Display name")
-                }
-                if support?.pronouns == true { Field(text: $pronouns, "Pronouns, like they/them") }
-                KithText(own.userId, style: .label, color: Palette.muted).textSelection(.enabled)
+            } onFailed: {
+                cropping = nil
+                state.toasts.error("Couldn't read that picture.")
             }
         }
+    }
+
+    private var card: some View {
+        VStack(spacing: 0) {
+            banner
+            details
+        }
+        .background(Palette.surface)
+        .clipShape(Shapes.panel)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: Sizes.gap / 2) {
+            HStack(alignment: .top, spacing: Sizes.gap) {
+                picture
+                if support?.presence == true {
+                    editable(.status, $status, "What are you up to?", style: .body)
+                        .padding(.horizontal, Sizes.gap)
+                        .padding(.vertical, Sizes.gap / 2)
+                        .background(Palette.field, in: Shapes.bubble)
+                        .padding(.top, bannerOverlap + Sizes.gap)
+                }
+            }
+            if support?.displayName == false {
+                KithText(own.name ?? own.userId, style: .title)
+            } else {
+                editable(.name, $name, "Display name", style: .title)
+            }
+            if support?.pronouns == true {
+                editable(.pronouns, $pronouns, "Pronouns, like they/them", style: .label)
+            }
+            KithText(own.userId, style: .label, color: Palette.muted).textSelection(.enabled)
+        }
+        .padding(.horizontal, Sizes.padding)
+        .padding(.top, -bannerOverlap)
+        .padding(.bottom, Sizes.padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func editable(_ which: Editing, _ text: Binding<String>, _ placeholder: String, style: TypeStyle) -> some View {
+        if editing == which {
+            Field(text: text, placeholder, focused: true, onDone: { editing = nil })
+        } else {
+            let value = text.wrappedValue.trimmed
+            Button { editing = which } label: {
+                KithText(value.isEmpty ? placeholder : value, style: style, color: value.isEmpty ? Palette.muted : nil)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Edit")
+        }
+    }
+
+    private var picture: some View {
+        let picture = Avatar(own.userId, own.avatar, size: pictureSize, around: Palette.surface)
+        return Group {
+            if support?.avatar == false {
+                picture
+            } else {
+                Button { picking = true } label: { picture }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Change picture")
+                    .overlay(alignment: .topTrailing) {
+                        if own.avatar != nil {
+                            removeBadge("Remove picture") { send(.setAvatar(value: .remove)) }
+                        }
+                    }
+            }
+        }
+    }
+
+    private func removeBadge(_ label: String, onClick: @escaping () -> Void) -> some View {
+        IconButton(Icons.delete, label, onClick: onClick)
+            .background(Palette.selected, in: Circle())
     }
 
     private var banner: some View {
-        VStack(alignment: .leading, spacing: Sizes.gap) {
-            ListRow("Banner", detail: "A wide picture at the top of your profile.", trailing: {
-                if own.banner != nil {
-                    KithButton("Remove", kind: .quiet) { send(.setBanner(value: nil)) }
-                }
-                KithButton(own.banner == nil ? "Add" : "Change") { pickingBanner = true }
-            })
-            if let banner = own.banner { Banner(media: banner) }
-        }
-        .picturePicker($pickingBanner, toasts: state.toasts) { send(.setBanner(value: $0)) }
-    }
-
-    private var presence: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(presences, id: \.1) { choice, label in
-                ListRow(
-                    label,
-                    detail: choice == .offline && own.presence == .offline ? "You look offline to everyone else." : nil,
-                    selected: own.presence == choice,
-                    onClick: { send(.setPresence(presence: choice, status: own.status)) },
-                    leading: {
-                        Circle().fill(presenceColor(choice) ?? Palette.dim).frame(width: dotSize, height: dotSize)
-                    }
-                )
-                .accessibilityAddTraits(own.presence == choice ? .isSelected : [])
+        Palette.sender(own.userId)
+            .aspectRatio(bannerRatio, contentMode: .fit)
+            .overlay {
+                if let banner = own.banner { Banner(media: banner, rounded: false) }
             }
-            Field(text: $status, "What are you up to?").padding(.top, Sizes.gap)
-        }
+            .overlay {
+                if support?.banner == true {
+                    Button { pickingBanner = true } label: { Color.clear.contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(own.banner == nil ? "Add banner" : "Change banner")
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if support?.banner == true, own.banner != nil {
+                    removeBadge("Remove banner") { send(.setBanner(value: nil)) }
+                        .padding(Sizes.gap)
+                }
+            }
+            .picturePicker($pickingBanner, toasts: state.toasts) { cropping = Picked(slot: .banner, path: $0) }
     }
 
     private var time: some View {
@@ -216,10 +258,22 @@ struct StatusSheet: View {
 
     var body: some View {
         if let own = state.rooms.view.own {
-            Sheet(title: own.name, onClosed: onClosed) { sheet in
-                MenuRow(Icons.accountEdit, "Edit profile", opens: true) {
-                    sheet.close { state.openSettings(.profile) }
-                }
+            Sheet(
+                glow: Palette.sender(own.userId),
+                header: profileBanner(state: state, userId: own.userId).map {
+                    AnyView(Banner(media: $0, rounded: false))
+                },
+                onClosed: onClosed
+            ) { sheet in
+                ProfileCard(
+                    state: state,
+                    userId: own.userId,
+                    name: own.name,
+                    avatar: own.avatar,
+                    showsStatus: false,
+                    onEdit: { sheet.close { state.openSettings(.profile) } },
+                    onPicture: { media in sheet.close { state.showPicture(media, name: own.name) } }
+                )
                 StatusForm(state: state, own: own) { sheet.close() }
                 MenuDivider()
                 let others = state.settings.accounts.filter { $0.id != state.settings.active }

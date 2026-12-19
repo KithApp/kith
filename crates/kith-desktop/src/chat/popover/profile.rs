@@ -1,15 +1,20 @@
 use gpui::{
-    AnyElement, Context, Entity, Focusable, FontWeight, MouseButton, SharedString, Subscription,
-    Window, div, prelude::*, px, relative, rgb,
+    AnyElement, ClipboardItem, Context, Entity, Focusable, MouseButton, SharedString, Subscription,
+    Window, div, prelude::*, px, rgb,
 };
 use kith_core::{Presence, ProfileCommand};
 
 use crate::{
+    icons,
     input::{Submitted, TextInput},
-    profile::{ProfileStore, status_dot},
+    profile::{
+        PresenceLine, ProfileStore,
+        card::{self, CardView},
+        status_dot,
+    },
     settings::EditProfile,
     theme,
-    ui::{menu_row, menu_rows, popover},
+    ui::{icon_button, menu_row, menu_rows, popover},
 };
 
 use super::{
@@ -21,9 +26,8 @@ use super::{
 };
 
 const LEFT: f32 = 64.0;
+const EDIT_INSET: f32 = 8.0;
 const BOTTOM: f32 = 60.0;
-const WIDTH: f32 = 304.0;
-const AVATAR_SIZE: f32 = 44.0;
 const PADDING: f32 = 14.0;
 const HEADER_GAP: f32 = 12.0;
 const DOT_SIZE: f32 = 8.0;
@@ -75,6 +79,7 @@ impl ChatView {
         if self.close_popover(cx) {
             return;
         }
+        crate::profile::load_own(cx);
         let saved = cx
             .global::<ProfileStore>()
             .own_status()
@@ -135,7 +140,7 @@ impl ChatView {
             .absolute()
             .left(px(LEFT))
             .bottom(px(BOTTOM))
-            .w(px(WIDTH))
+            .w(px(card::WIDTH))
             .child(self.render_profile_head(cx))
             .child(self.render_status_field(profile, window, cx))
             .child(self.render_presences(cx))
@@ -184,58 +189,47 @@ impl ChatView {
     }
 
     fn render_profile_head(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(HEADER_GAP))
-            .px(px(PADDING))
-            .pt(px(PADDING))
-            .pb(px(HEADER_GAP))
-            .child(self.avatars.render(&self.profile, AVATAR_SIZE))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .line_height(relative(1.3))
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(theme::TITLE_TEXT_SIZE))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT_BRIGHT))
-                            .child(self.display_name.clone()),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(theme::SMALL_TEXT_SIZE))
-                            .text_color(rgb(theme::MUTED))
-                            .child(self.user_id.clone()),
-                    ),
-            )
-            .child(
-                div()
-                    .id("edit-profile")
-                    .flex_none()
-                    .px(px(9.0))
-                    .py(px(3.0))
-                    .rounded(px(theme::RADIUS))
-                    .bg(rgb(theme::FIELD))
-                    .text_size(px(theme::LABEL_TEXT_SIZE))
-                    .text_color(rgb(theme::TEXT_SECONDARY))
-                    .cursor_pointer()
-                    .hover(|style| {
-                        style
-                            .bg(rgb(theme::SELECTED))
-                            .text_color(rgb(theme::TEXT_BRIGHT))
-                    })
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.close_popover(cx);
-                        this.refocus_composer = false;
-                        window.dispatch_action(Box::new(EditProfile), cx)
-                    }))
-                    .child("Edit profile"),
-            )
+        let store = cx.global::<ProfileStore>();
+        let view = match store.own() {
+            Some(own) => CardView::own(own),
+            None => CardView::placeholder(
+                &self.user_id,
+                self.display_name.clone(),
+                self.profile.clone(),
+            ),
+        };
+        let banner = view.banner.as_ref().and_then(|media| store.banner(media));
+        let presence = store.own_status().map(|line| PresenceLine {
+            status: None,
+            ..line.clone()
+        });
+        let copy = view.user_id.to_string();
+        let id_row = card::copyable_id(&view.user_id, false).on_click(move |_, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
+        });
+        card::body(
+            &view,
+            id_row,
+            None,
+            presence.as_ref(),
+            &self.avatars,
+            banner,
+            None,
+        )
+        .w_full()
+        .child(
+            icon_button("edit-profile", icons::EDIT, "Edit profile")
+                .absolute()
+                .top(px(EDIT_INSET))
+                .right(px(EDIT_INSET))
+                .bg(rgb(theme::SELECTED))
+                .tab_index(0)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.close_popover(cx);
+                    this.refocus_composer = false;
+                    window.dispatch_action(Box::new(EditProfile), cx)
+                })),
+        )
     }
 
     fn render_status_field(

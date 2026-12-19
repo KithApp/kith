@@ -28,7 +28,7 @@ struct Thumbnail {
 pub struct Viewer {
     key: Arc<str>,
     size: Option<(u32, u32)>,
-    spot: Spot,
+    spot: Option<Spot>,
     thumbnail: Rc<Cell<Option<Thumbnail>>>,
     open: Glide,
 }
@@ -39,7 +39,7 @@ impl Viewer {
     }
 
     pub fn thumbnail_at(&self, spot: &Spot) -> Option<AnyElement> {
-        if self.spot != *spot {
+        if self.spot.as_ref() != Some(spot) {
             return None;
         }
         let thumbnail = self.thumbnail.clone();
@@ -60,7 +60,7 @@ impl ChatView {
         &mut self,
         media: MediaRef,
         size: Option<(u32, u32)>,
-        spot: Spot,
+        spot: Option<Spot>,
         cx: &mut Context<Self>,
     ) {
         for thumbnail in [true, false] {

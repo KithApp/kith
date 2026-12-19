@@ -8,6 +8,7 @@ import dev.alessiodam.kith.chat.MessageMenu
 import dev.alessiodam.kith.chat.canWrite
 import dev.alessiodam.kith.chat.plainOf
 import dev.alessiodam.kith.chat.readersOf
+import dev.alessiodam.kith.core.Image
 import dev.alessiodam.kith.core.MediaPreviewCommand
 import dev.alessiodam.kith.core.MembershipChange
 import dev.alessiodam.kith.core.Mention
@@ -18,6 +19,8 @@ import dev.alessiodam.kith.core.ReportTarget
 import dev.alessiodam.kith.core.RoomCommand
 import dev.alessiodam.kith.core.RoomRights
 import dev.alessiodam.kith.core.SecurityCommand
+import dev.alessiodam.kith.media.Shown
+import dev.alessiodam.kith.media.Slide
 import dev.alessiodam.kith.members.ProfileRow
 import dev.alessiodam.kith.members.ProfileSheet
 import dev.alessiodam.kith.packs.customEmoji
@@ -121,6 +124,11 @@ fun ProfileOf(state: AppState, shown: Overlay.Profile, onClosed: () -> Unit) {
         { state.copy(shown.userId) },
         state::openWhenJoined,
         onClosed,
+        onEdit = { state.page = Page.Settings(Section.Profile) }.takeIf { shown.userId == people.userId },
+        onPicture = { media ->
+            val image = Image(media, shown.name, null, null, null, false, null, null, false)
+            state.overlay = Overlay.Viewer(listOf(Shown(Slide.Picture(media.key, image))), 0)
+        },
     )
 }
 
@@ -130,9 +138,6 @@ private fun profileRows(state: AppState, shown: Overlay.Profile): List<ProfileRo
     val own = userId == state.people.userId
     val chat = state.chat
     if (own) {
-        add(ProfileRow(Icons.AccountEdit, "Edit profile") {
-            state.page = Page.Settings(Section.Profile)
-        })
         add(ProfileRow(Icons.Edit, "Set a status", steps = true) {
             state.overlay = Overlay.Status
         })

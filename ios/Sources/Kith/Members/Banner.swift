@@ -6,6 +6,7 @@ private let pictureWidth = 800
 
 struct Banner: View {
     let media: MediaRef
+    var rounded = true
     @Environment(\.pictures) private var pictures
 
     var body: some View {
@@ -18,7 +19,7 @@ struct Banner: View {
                     }
                 }
             }
-            .clipShape(Shapes.panel)
+            .clipShape(rounded ? AnyShape(Shapes.panel) : AnyShape(Rectangle()))
             .accessibilityHidden(true)
     }
 }

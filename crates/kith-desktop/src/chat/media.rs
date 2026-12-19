@@ -94,7 +94,7 @@ pub fn render_image(
         .bg(rgb(theme::SURFACE))
         .cursor_pointer()
         .on_click(cx.listener(move |this, _, _, cx| {
-            this.open_viewer(media_for_click.clone(), size, spot.clone(), cx)
+            this.open_viewer(media_for_click.clone(), size, Some(spot.clone()), cx)
         }));
     let state = view.media.get(&media.key, !animated);
     match state {
